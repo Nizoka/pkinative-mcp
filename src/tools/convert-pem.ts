@@ -14,9 +14,9 @@ import { decodeDerBase64 } from '../base64.js';
 import { assertInputWithin } from '../caps.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
 import { SecurityError, ToolError } from '../errors.js';
-import { ARTEFACT_OUTPUT_PROPERTIES, emitArtefact, outputInputProperties, outputShape, type ArtefactEncoding } from '../output.js';
+import { ARTEFACT_OUTPUT_PROPERTIES, deliveryText, emitArtefact, outputInputProperties, outputShape, type ArtefactEncoding } from '../output.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES, type ParseContext } from '../parse-context.js';
-import { guard } from '../pki-errors.js';
+import { engineData, guard } from '../pki-errors.js';
 import { decodePemBlocks, isSecretLabel, isSecretMaterial, LABELS, looksLikePem, pkiInputSchema, PkiInputSchema, refuseSecretDer, type PkiInputFields } from '../pki-input.js';
 import { PROJECTION_INPUT_PROPERTIES } from '../projection.js';
 import { PKI_INPUT_EXTENSIONS, readInputFile } from '../sandbox.js';
@@ -190,7 +190,7 @@ async function decode(input: z.infer<typeof InputSchema>, ctx: ParseContext): Pr
     const listed = all.map((b, index) => ({ block: b, index })).filter(({ block }) => input.label === undefined || block.label === input.label);
     if (input.label !== undefined && listed.length === 0) {
         const present = [...new Set(all.map((b) => b.label))].join(', ') || 'none';
-        throw new ToolError('PKI_PEM_UNEXPECTED_LABEL', `input (${source}) holds no ${input.label} block (labels present: ${present}).`, { errorClass: 'input', path: 'input', label: input.label, present: [...new Set(all.map((b) => b.label))] });
+        throw new ToolError('PKI_PEM_UNEXPECTED_LABEL', `input (${source}) holds no ${input.label} block (labels present: ${present}).`, { ...engineData('PKI_PEM_UNEXPECTED_LABEL'), path: 'input', label: input.label, present: [...new Set(all.map((b) => b.label))] });
     }
     const blocks: PemBlockView[] = [];
     for (const { block, index } of listed) {
@@ -282,6 +282,6 @@ export const CONVERT_PEM_TOOL = defineTool<ConvertPemResult>({
     handler: convertPem,
     text: (r) => r.mode === 'decode'
         ? `${CONVERT_PEM_NAME}: ${r.count ?? 0} block(s) [${(r.blocks ?? []).map((b) => `#${b.index} ${b.label} ${b.sizeBytes} B`).join(', ')}]${r.extracted !== undefined ? `; block #${r.extracted.index} (${r.extracted.label}) delivered as ${r.artefact?.encoding ?? 'der'}${r.artefact?.mode === 'file' ? ` at ${r.artefact.filePath ?? ''}` : ''}` : ''}, ${r.diagnostics.length} diagnostic(s).`
-        : `${CONVERT_PEM_NAME}: ${r.sizeBytes ?? 0} DER bytes wrapped as ${r.label ?? ''} (sha256 ${(r.sha256 ?? '').slice(0, 16)}…)${r.artefact?.mode === 'file' ? `, written to ${r.artefact.filePath ?? ''}` : ', delivered as the embedded resource'}, ${r.diagnostics.length} diagnostic(s).`,
+        : `${CONVERT_PEM_NAME}: ${r.sizeBytes ?? 0} DER bytes wrapped as ${r.label ?? ''} (sha256 ${(r.sha256 ?? '').slice(0, 16)}…)${r.artefact !== undefined ? deliveryText(r.artefact) : ''}, ${r.diagnostics.length} diagnostic(s).`,
     summary: convertPemSummary,
 });

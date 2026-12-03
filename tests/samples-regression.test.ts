@@ -364,9 +364,9 @@ describe('sample fingerprint helpers', () => {
 
     it('neutralises the host members: the same describe_engine and draft_governance_issue results project identically from win32 / Node 22 and linux / Node 24', () => {
         expect(HOST_MEMBERS).toEqual({ capabilities: ['node', 'platform'], environment: ['node', 'os'] });
-        const engine = (node: string, platform: string): string => JSON.stringify({ structuredContent: { server: { toolCount: 34 }, capabilities: { canVerify: true, canSign: true, canDecrypt: true, node, nodeFloorSatisfied: true, platform }, network: 'none' } });
+        const engine = (node: string, platform: string): string => JSON.stringify({ structuredContent: { server: { toolCount: 38 }, capabilities: { canVerify: true, canSign: true, canDecrypt: true, node, nodeFloorSatisfied: true, platform }, network: 'none' } });
         expect(semanticProjection(engine('v22.20.0', 'win32'))).toBe(semanticProjection(engine('v24.11.0', 'linux')));
-        expect(semanticProjection(engine('v22.20.0', 'win32'))).toBe('{"structuredContent":{"capabilities":{"canDecrypt":true,"canSign":true,"canVerify":true,"nodeFloorSatisfied":true},"network":"none","server":{"toolCount":34}}}');
+        expect(semanticProjection(engine('v22.20.0', 'win32'))).toBe('{"structuredContent":{"capabilities":{"canDecrypt":true,"canSign":true,"canVerify":true,"nodeFloorSatisfied":true},"network":"none","server":{"toolCount":38}}}');
         const draft = (node: string, os: string): string => JSON.stringify({ structuredContent: {
             title: 't', sizeBytes: 10 + node.length + os.length,
             draftMarkdown: `# t\n\n## Environment\n\n- Node: ${node}\n- OS: ${os}\n- pkinative-mcp: 1.0.0\n- Affected packages: pkinative\n`,

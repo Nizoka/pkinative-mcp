@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { HexSchema, hexSchema } from '../content-input.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
 import { ToolError } from '../errors.js';
-import { ARTEFACT_OUTPUT_PROPERTIES, emitArtefact, outputInputProperties, outputShape, type OutputResult } from '../output.js';
+import { ARTEFACT_OUTPUT_PROPERTIES, deliveryText, emitArtefact, outputInputProperties, type OutputResult, outputShape } from '../output.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES } from '../parse-context.js';
 import { guard } from '../pki-errors.js';
 import { LABELS, loadPkiObject, pkiInputSchema, PkiInputSchema } from '../pki-input.js';
@@ -157,5 +157,5 @@ export const CREATE_OCSP_REQUEST_TOOL = defineTool<CreateOcspRequestResult>({
         { title: 'The default SHA-1 request, written to the sandbox', input: { certificate: { path: 'fixtures/leaf.crt.pem' }, issuer: { path: 'fixtures/inter.crt.pem' }, outputMode: 'file', outputPath: 'ocsp/leaf.orq' } },
     ],
     handler: createOcspRequestTool,
-    text: (r) => `${CREATE_OCSP_REQUEST_NAME}: ${r.summary.certIdOnly ? 'CertID' : 'OCSP request'} for serial ${r.summary.serialNumber} (${r.summary.subject}) issued by ${r.summary.issuer}, ${r.summary.hashAlgorithm} CertID${r.summary.nonceHex !== undefined ? `, nonce ${r.summary.nonceHex}${r.summary.randomNonce ? ' (random)' : ''}` : ', no nonce'}, ${r.sizeBytes} bytes DER, sha256 ${r.sha256.slice(0, 16)}…${r.mode === 'file' ? `, written to ${r.filePath ?? ''}` : ` (${r.encoding} delivered as the embedded resource below)`}.`,
+    text: (r) => `${CREATE_OCSP_REQUEST_NAME}: ${r.summary.certIdOnly ? 'CertID' : 'OCSP request'} for serial ${r.summary.serialNumber} (${r.summary.subject}) issued by ${r.summary.issuer}, ${r.summary.hashAlgorithm} CertID${r.summary.nonceHex !== undefined ? `, nonce ${r.summary.nonceHex}${r.summary.randomNonce ? ' (random)' : ''}` : ', no nonce'}, ${r.sizeBytes} bytes DER, sha256 ${r.sha256.slice(0, 16)}…${deliveryText(r)}.`,
 });

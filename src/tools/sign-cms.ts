@@ -15,7 +15,7 @@ import { MAX_ATTRIBUTES_INLINE } from '../caps.js';
 import { ContentInputSchema, contentInputSchema, HexSchema, hexSchema, loadContent } from '../content-input.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
 import { ToolError } from '../errors.js';
-import { ARTEFACT_OUTPUT_PROPERTIES, emitArtefact, outputInputProperties, outputShape, type OutputResult } from '../output.js';
+import { ARTEFACT_OUTPUT_PROPERTIES, deliveryText, emitArtefact, outputInputProperties, type OutputResult, outputShape } from '../output.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES } from '../parse-context.js';
 import { guard, guardAsync } from '../pki-errors.js';
 import { LABELS, loadPkiBundle, loadPkiObject, pkiBundleSchema, PkiBundleSchema, pkiInputSchema, PkiInputSchema } from '../pki-input.js';
@@ -252,5 +252,5 @@ export const SIGN_CMS_TOOL = defineTool<SignCmsResult>({
         { title: 'An attached message from a PKCS#12, PAdES-style (no signingTime), written to the sandbox', input: { content: { text: 'hello, world' }, signingTime: 'none', signer: { p12: { path: 'fixtures/leaf.p12' }, password: 'test-only-password' }, outputMode: 'file', outputPath: 'signed/hello.p7m' } },
     ],
     handler: signCmsTool,
-    text: (r) => `${SIGN_CMS_NAME}: ${r.summary.detached ? 'detached' : 'attached'} SignedData by ${r.summary.signerSubject} (serial ${r.summary.signerSerial}), ${r.summary.signatureAlgorithm.name ?? r.summary.signatureAlgorithm.oid} / ${r.summary.digestAlgorithm.name ?? r.summary.digestAlgorithm.oid}, signingTime ${r.summary.signingTime ?? 'omitted'}, ${r.summary.certificatesEmbedded} certificate(s) embedded, ${r.sizeBytes} bytes DER, sha256 ${r.sha256.slice(0, 16)}…, signature verified${r.mode === 'file' ? `, written to ${r.filePath ?? ''}` : ` (${r.encoding} delivered as the embedded resource below)`}.`,
+    text: (r) => `${SIGN_CMS_NAME}: ${r.summary.detached ? 'detached' : 'attached'} SignedData by ${r.summary.signerSubject} (serial ${r.summary.signerSerial}), ${r.summary.signatureAlgorithm.name ?? r.summary.signatureAlgorithm.oid} / ${r.summary.digestAlgorithm.name ?? r.summary.digestAlgorithm.oid}, signingTime ${r.summary.signingTime ?? 'omitted'}, ${r.summary.certificatesEmbedded} certificate(s) embedded, ${r.sizeBytes} bytes DER, sha256 ${r.sha256.slice(0, 16)}…, signature verified${deliveryText(r)}.`,
 });

@@ -1,9 +1,9 @@
 /**
- * Tool: explain_code — explain any code this server can emit: the 57 PKI_*
+ * Tool: explain_code — explain any code this server can emit: the 58 PKI_*
  * engine errors (class, when raised, the engine remedy and the MCP-input
- * remedy), the 43 PKI_REASON_* report reasons, the 97 PKI_DIAG_* diagnostics
+ * remedy), the 43 PKI_REASON_* report reasons, the 111 PKI_DIAG_* diagnostics
  * and the wrapper's own codes. Backed by the registries vendored from the
- * pkinative v1.0.0 tag (src/data/pkinative/*.json).
+ * pkinative v1.1.0 tag (src/data/pkinative/*.json).
  */
 import { z } from 'zod';
 
@@ -144,7 +144,7 @@ export const EXPLAIN_CODE_TOOL = defineTool<ExplainCodeResult>({
     title: 'Explain a code (errors, reasons, diagnostics, wrapper codes)',
     kind: 'explain',
     description:
-        "Explain any code this server can emit, from the registries vendored at the pkinative v1.0.0 tag: the 57 PKI_* engine error codes (coarse class, PkiError subclass, when raised, CWE, the engine's remedy and the MCP input that lifts it), the 43 PKI_REASON_* codes a verdict returns, the 97 PKI_DIAG_* diagnostics (with severity) and the wrapper's own codes (VALIDATION_ERROR, SECURITY_VIOLATION, LIMIT_CEILING_EXCEEDED, SECRET_REQUIRED, …). list:true enumerates (kind filters one vocabulary). Branch on codes, never on message text.",
+        "Explain any code this server can emit, from the registries vendored at the pkinative v1.1.0 tag: the 58 PKI_* engine error codes (coarse class, PkiError subclass, when raised, CWE, the engine's remedy and the MCP input that lifts it), the 43 PKI_REASON_* codes a verdict returns, the 111 PKI_DIAG_* diagnostics (with severity) and the wrapper's own codes (VALIDATION_ERROR, SECURITY_VIOLATION, LIMIT_CEILING_EXCEEDED, SECRET_REQUIRED, …). list:true enumerates (kind filters one vocabulary). Branch on codes, never on message text.",
     inputSchema: EXPLAIN_CODE_INPUT_SCHEMA,
     rawOutputSchema: EXPLAIN_CODE_OUTPUT_SCHEMA,
     outputSchema: projectableOutputSchema(EXPLAIN_CODE_OUTPUT_SCHEMA, {}, `A code explanation, or a listing.${PROJECTION_NOTE}`),

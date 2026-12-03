@@ -19,7 +19,7 @@ import { assertInputWithin, MAX_BUNDLE_ITEMS } from './caps.js';
 import { createDiagnosticSink } from './diagnostics.js';
 import { SecurityError, ToolError } from './errors.js';
 import type { ParseContext } from './parse-context.js';
-import { guard } from './pki-errors.js';
+import { engineData, guard } from './pki-errors.js';
 import { PKI_INPUT_EXTENSIONS, readInputFile } from './sandbox.js';
 
 /** PEM labels by object kind (RFC 7468 §5–§13, plus the common legacy forms). */
@@ -27,6 +27,7 @@ export const LABELS = {
     certificate: ['CERTIFICATE', 'X509 CERTIFICATE', 'TRUSTED CERTIFICATE'],
     csr: ['CERTIFICATE REQUEST', 'NEW CERTIFICATE REQUEST'],
     crl: ['X509 CRL'],
+    attributeCertificate: ['ATTRIBUTE CERTIFICATE'],
     cms: ['CMS', 'PKCS7'],
     privateKey: ['PRIVATE KEY'],
     encryptedPrivateKey: ['ENCRYPTED PRIVATE KEY'],
@@ -148,7 +149,7 @@ export async function loadPkiObjects(input: PkiInputFields, what: string, labels
     const matching = labels.length === 0 ? blocks : blocks.filter((b) => (labels as readonly string[]).includes(b.label));
     if (matching.length === 0) {
         const present = [...new Set(blocks.map((b) => b.label))].join(', ');
-        throw new ToolError('PKI_PEM_UNEXPECTED_LABEL', `${what} (${source}) holds no ${labels.join(' or ')} PEM block (labels present: ${present}).`, { errorClass: 'input', path: what, remedy: "convert_pem mode:'decode' (lists the labels present)" });
+        throw new ToolError('PKI_PEM_UNEXPECTED_LABEL', `${what} (${source}) holds no ${labels.join(' or ')} PEM block (labels present: ${present}).`, { ...engineData('PKI_PEM_UNEXPECTED_LABEL'), path: what, remedy: "convert_pem mode:'decode' (lists the labels present)" });
     }
     return matching.map((b) => ({ der: b.bytes, label: b.label, source }));
 }

@@ -1,0 +1,30 @@
+{
+    "description": "Write a TimeStampReq over a file with a pinned nonce, then read it back: the imprint and the nonce the reader reports are the ones the writer was given.",
+    "steps": [
+        {
+            "tool": "create_timestamp_request",
+            "arguments": {
+                "data": {
+                    "path": "fixtures/content.txt"
+                },
+                "hashAlgorithm": "SHA-256",
+                "nonce": "0x0102030405060708",
+                "certReq": true
+            }
+        },
+        {
+            "tool": "inspect_timestamp_request",
+            "arguments": {
+                "request": {
+                    "derBase64": "<base64 from step 1>"
+                },
+                "fields": [
+                    "messageImprint",
+                    "nonce",
+                    "certReq",
+                    "policy"
+                ]
+            }
+        }
+    ]
+}

@@ -7,7 +7,7 @@ import { DEFAULT_PKI_LIMITS } from 'pkinative';
 
 import { __resetCeilingsForTests, MAX_INPUT_BYTES_ENV, MAX_KDF_ITERATIONS_ENV, MAX_PATHS_EXPLORED_ENV, readCeilings } from '../src/caps.js';
 import { ToolError } from '../src/errors.js';
-import { effectiveLimits, effectiveMaxInputBytes, LIMIT_KEYS, LIMITS_INPUT_SCHEMA, LimitsSchema, resolveCallLimits } from '../src/limits.js';
+import { effectiveLimits, effectiveMaxInputBytes, LIMIT_GUARDS, LIMIT_KEYS, LIMITS_INPUT_SCHEMA, LimitsSchema, resolveCallLimits } from '../src/limits.js';
 
 const DEFAULT_CEILINGS = readCeilings({});
 const ENV = [MAX_INPUT_BYTES_ENV, MAX_KDF_ITERATIONS_ENV, MAX_PATHS_EXPLORED_ENV];
@@ -34,7 +34,7 @@ describe('limits', () => {
         expect(new Set(LIMIT_KEYS).size).toBe(22);
     });
 
-    it('LIMITS_INPUT_SCHEMA: a closed object whose every key is an integer ≥ 1 described with the engine default', () => {
+    it('LIMITS_INPUT_SCHEMA: a closed object whose every key is an integer ≥ 1 described with the engine default; LIMIT_GUARDS holds the long form once', () => {
         expect(LIMITS_INPUT_SCHEMA.type).toBe('object');
         expect(LIMITS_INPUT_SCHEMA.additionalProperties).toBe(false);
         expect(Object.keys(LIMITS_INPUT_SCHEMA.properties)).toEqual([...LIMIT_KEYS]);
@@ -42,10 +42,13 @@ describe('limits', () => {
             const property = LIMITS_INPUT_SCHEMA.properties[key];
             expect(property.type, key).toBe('integer');
             expect(property.minimum, key).toBe(1);
-            expect(property.description, key).toMatch(new RegExp(`\\. Default ${DEFAULT_PKI_LIMITS[key]}\\.$`));
+            expect(property.description, key).toBe(`Default ${DEFAULT_PKI_LIMITS[key]}.`);
+            expect(LIMIT_GUARDS[key], key).toMatch(/^[A-Z].+\. \(CWE-\d+\)$/);
         }
         for (const env of ENV) expect(LIMITS_INPUT_SCHEMA.description).toContain(env);
         expect(LIMITS_INPUT_SCHEMA.description).toContain('LIMIT_CEILING_EXCEEDED');
+        expect(LIMITS_INPUT_SCHEMA.description).toContain('limitGuards');
+        expect(Object.keys(LIMIT_GUARDS)).toEqual([...LIMIT_KEYS]);
     });
 
     it('LimitsSchema is in lock-step with the JSON schema keys and refuses 0, fractions and unknown keys', () => {

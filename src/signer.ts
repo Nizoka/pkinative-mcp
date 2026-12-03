@@ -37,10 +37,10 @@ import { z } from 'zod';
 
 import { ToolError } from './errors.js';
 import type { ParseContext } from './parse-context.js';
-import { guard, guardAsync, LEGACY_PKCS8_REMEDY, mapPkiError, pkcs12Failure } from './pki-errors.js';
+import { guard, guardAsync, LEGACY_PKCS8_REMEDY, mapPkiError, pkcs12Failure, raiseStrictRefusal } from './pki-errors.js';
 import { LABELS, loadPkiObject, pkiInputSchema, PkiInputSchema, type PkiInputFields } from './pki-input.js';
 import { PASSWORD_INPUT_PROPERTY, PasswordSchema, resolvePassword, secretRequired } from './secrets.js';
-import type { KeyKind, KeyType } from './spki.js';
+import { isSigningKind, type KeyKind, type KeyType } from './spki.js';
 
 export const KEY_TYPES = ['ec-p256', 'ec-p384', 'ec-p521', 'ed25519', 'ed448', 'rsa', 'rsa-pss'] as const;
 export type KeyTypeName = (typeof KEY_TYPES)[number];
@@ -173,6 +173,11 @@ export async function importKeyInput(input: SignerInput, allowSha1: boolean, pas
     if (!encrypted) {
         const info = guard('Cannot read the private key', () => parsePrivateKeyInfo(obj.der, ctx.options));
         if (info.kind === 'unknown') throw new ToolError('UNSUPPORTED_KEY', `The private key algorithm ${info.algorithm.oid} cannot sign through Web Crypto.`, { errorClass: 'unsupported', algorithm: info.algorithm.oid });
+        if (!isSigningKind(info.kind)) {
+            // The engine reads an ML-DSA key and verifies ML-DSA signatures where the host can, but never signs with one.
+            throw new ToolError('UNSUPPORTED_KEY', `An ${info.kind.toUpperCase()} private key cannot sign: pkinative verifies ML-DSA signatures but does not create them.`,
+                { errorClass: 'unsupported', algorithm: info.algorithm.oid, detail: 'PKI_CRYPTO_KEY_UNSUPPORTED' });
+        }
         const algorithm = signatureAlgorithm(input, allowSha1, info.kind, info.curve);
         const signer = await guardAsync('Cannot import the private key', () => importPrivateKey(obj.der, { ...ctx.options, algorithm }));
         return { signer, encrypted, publicKey: derivePublicKey(obj.der) };
@@ -180,7 +185,7 @@ export async function importKeyInput(input: SignerInput, allowSha1: boolean, pas
     if (password === undefined) throw secretRequired('The key is encrypted and');
     const type = input.keyType !== undefined ? KEY_TYPE_MAP[input.keyType] : hint;
     if (type === undefined) {
-        throw new ToolError('KEY_TYPE_REQUIRED', `An encrypted key needs its type before it can be decrypted: pass signer.keyType (${KEY_TYPES.join('|')}), or the matching certificate / public key input.`, { path: 'signer.keyType', remedy: 'keyType' });
+        throw new ToolError('KEY_TYPE_REQUIRED', `An encrypted key needs its type before it can be decrypted: pass signer.keyType (${KEY_TYPES.join('|')}), or the matching certificate / public key input (an ML-DSA key has no type: it cannot sign).`, { path: 'signer.keyType', remedy: 'keyType' });
     }
     const algorithm = signatureAlgorithm(input, allowSha1, type.kind, type.curve);
     // A legacy PKCS#8 key needs the PKCS#8 conversion, not the PKCS#12 one.
@@ -226,6 +231,7 @@ async function loadPkcs12(input: SignerInput, allowSha1: boolean, password: stri
         password,
         ...(rsaAlgorithm !== undefined ? { rsaAlgorithm } : {}),
     }));
+    raiseStrictRefusal(report.reasons, 'Cannot open the PKCS#12 file');
     if (!report.valid) throw pkcs12Failure(report);
     const keys = report.keys.filter((k) => k.signingKey !== undefined);
     const [first] = keys;

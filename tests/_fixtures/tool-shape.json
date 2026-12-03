@@ -5901,6 +5901,1024 @@
   "exampleCount": 2
  },
  {
+  "name": "inspect_attribute_certificate",
+  "title": "Inspect attribute certificate (RFC 5755)",
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  },
+  "inputSchema": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "attributeCertificate"
+   ],
+   "properties": {
+    "attributeCertificate": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "pem": {
+       "type": "string",
+       "minLength": 20
+      },
+      "derBase64": {
+       "type": "string",
+       "minLength": 4
+      },
+      "path": {
+       "type": "string",
+       "minLength": 1
+      }
+     }
+    },
+    "rawExtensions": {
+     "type": "boolean",
+     "default": false
+    },
+    "encodingRules": {
+     "type": "string",
+     "enum": [
+      "der",
+      "ber"
+     ],
+     "default": "der"
+    },
+    "pemMode": {
+     "type": "string",
+     "enum": [
+      "strict",
+      "lax"
+     ],
+     "default": "strict"
+    },
+    "strict": {
+     "type": "boolean",
+     "default": false
+    },
+    "limits": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "maxInputBytes": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxDepth": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxNodes": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxIntegerBytes": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxOidBytes": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxBerSegments": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxPemBlocks": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxExtensions": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxGeneralNames": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxNameAttributes": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxPolicies": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxChainLength": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxPolicyNodes": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxRevokedCertificates": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxOcspSingleResponses": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxPathsExplored": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxSignerInfos": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxAttributes": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxCmsCertificatesAndCrls": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxKdfIterations": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxPkcs12Bags": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxPkcs12KdfIterations": {
+       "type": "integer",
+       "minimum": 1
+      }
+     }
+    },
+    "verbosity": {
+     "type": "string",
+     "enum": [
+      "full",
+      "summary"
+     ],
+     "default": "full"
+    },
+    "fields": {
+     "type": "array",
+     "maxItems": 16,
+     "items": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!(?:[^.]*\\.)*(?:__proto__|constructor|prototype)(?:\\.|$)).+$"
+     }
+    }
+   }
+  },
+  "outputSchema": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "version": {
+     "type": "integer",
+     "enum": [
+      2
+     ]
+    },
+    "serialNumber": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "hex": {
+       "type": "string"
+      },
+      "decimal": {
+       "type": "string"
+      }
+     }
+    },
+    "holder": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "baseCertificateId": {
+       "type": [
+        "object",
+        "null"
+       ],
+       "additionalProperties": false,
+       "properties": {
+        "issuer": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+           "kind": {
+            "type": "string"
+           },
+           "name": {
+            "type": "string"
+           },
+           "value": {
+            "type": "string"
+           },
+           "typeId": {
+            "type": "string"
+           },
+           "address": {
+            "type": "string"
+           },
+           "mask": {
+            "type": "string"
+           },
+           "oid": {
+            "type": "string"
+           }
+          }
+         }
+        },
+        "serialNumber": {
+         "type": "string"
+        },
+        "issuerUid": {
+         "type": "boolean"
+        }
+       }
+      },
+      "entityName": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+         "kind": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "value": {
+          "type": "string"
+         },
+         "typeId": {
+          "type": "string"
+         },
+         "address": {
+          "type": "string"
+         },
+         "mask": {
+          "type": "string"
+         },
+         "oid": {
+          "type": "string"
+         }
+        }
+       }
+      },
+      "objectDigestInfo": {
+       "type": [
+        "object",
+        "null"
+       ],
+       "additionalProperties": false,
+       "properties": {
+        "digestedObjectType": {
+         "type": "string",
+         "enum": [
+          "publicKey",
+          "publicKeyCert",
+          "otherObjectTypes"
+         ]
+        },
+        "otherObjectTypeId": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "digestAlgorithm": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "oid": {
+           "type": "string"
+          },
+          "name": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "hasParameters": {
+           "type": "boolean"
+          }
+         }
+        },
+        "objectDigest": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    },
+    "holderString": {
+     "type": "string"
+    },
+    "issuer": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "form": {
+       "type": "string",
+       "enum": [
+        "v1Form",
+        "v2Form"
+       ]
+      },
+      "name": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "issuerName": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+         "kind": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "value": {
+          "type": "string"
+         },
+         "typeId": {
+          "type": "string"
+         },
+         "address": {
+          "type": "string"
+         },
+         "mask": {
+          "type": "string"
+         },
+         "oid": {
+          "type": "string"
+         }
+        }
+       }
+      },
+      "baseCertificateId": {
+       "type": [
+        "object",
+        "null"
+       ],
+       "additionalProperties": false,
+       "properties": {
+        "issuer": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+           "kind": {
+            "type": "string"
+           },
+           "name": {
+            "type": "string"
+           },
+           "value": {
+            "type": "string"
+           },
+           "typeId": {
+            "type": "string"
+           },
+           "address": {
+            "type": "string"
+           },
+           "mask": {
+            "type": "string"
+           },
+           "oid": {
+            "type": "string"
+           }
+          }
+         }
+        },
+        "serialNumber": {
+         "type": "string"
+        },
+        "issuerUid": {
+         "type": "boolean"
+        }
+       }
+      },
+      "objectDigestInfo": {
+       "type": [
+        "object",
+        "null"
+       ],
+       "additionalProperties": false,
+       "properties": {
+        "digestedObjectType": {
+         "type": "string",
+         "enum": [
+          "publicKey",
+          "publicKeyCert",
+          "otherObjectTypes"
+         ]
+        },
+        "otherObjectTypeId": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "digestAlgorithm": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "oid": {
+           "type": "string"
+          },
+          "name": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "hasParameters": {
+           "type": "boolean"
+          }
+         }
+        },
+        "objectDigest": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    },
+    "issuerString": {
+     "type": "string"
+    },
+    "signatureAlgorithm": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "oid": {
+       "type": "string"
+      },
+      "name": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "hasParameters": {
+       "type": "boolean"
+      }
+     }
+    },
+    "validity": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "notBefore": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "type": {
+         "type": "string"
+        },
+        "epochMilliseconds": {
+         "type": "integer"
+        },
+        "iso": {
+         "type": "string"
+        },
+        "text": {
+         "type": "string"
+        }
+       }
+      },
+      "notAfter": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "type": {
+         "type": "string"
+        },
+        "epochMilliseconds": {
+         "type": "integer"
+        },
+        "iso": {
+         "type": "string"
+        },
+        "text": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    },
+    "attributes": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "authenticationInfo",
+         "accessIdentity",
+         "chargingIdentity",
+         "group",
+         "role",
+         "clearance",
+         "unknown"
+        ]
+       },
+       "oid": {
+        "type": "string"
+       },
+       "name": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "valueCount": {
+        "type": "integer"
+       },
+       "infos": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "additionalProperties": true
+        }
+       },
+       "identities": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "additionalProperties": true
+        }
+       },
+       "syntaxes": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "additionalProperties": true
+        }
+       },
+       "roles": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "additionalProperties": true
+        }
+       },
+       "clearances": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "additionalProperties": true
+        }
+       }
+      }
+     }
+    },
+    "extensions": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+       "kind": {
+        "type": "string"
+       },
+       "oid": {
+        "type": "string"
+       },
+       "name": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "critical": {
+        "type": "boolean"
+       }
+      }
+     }
+    },
+    "issuerUniqueId": {
+     "type": "boolean"
+    },
+    "sizeBytes": {
+     "type": "integer"
+    },
+    "diagnostics": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "code": {
+        "type": "string"
+       },
+       "severity": {
+        "type": "string",
+        "enum": [
+         "warning",
+         "info"
+        ]
+       },
+       "message": {
+        "type": "string"
+       },
+       "standard": {
+        "type": "string"
+       },
+       "path": {
+        "type": "string"
+       },
+       "offset": {
+        "type": "integer",
+        "minimum": 0
+       }
+      }
+     }
+    },
+    "diagnosticCounts": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "integer",
+      "minimum": 0
+     }
+    },
+    "diagnosticsTruncated": {
+     "type": "boolean"
+    },
+    "serialNumberHex": {
+     "type": "string"
+    },
+    "notBefore": {
+     "type": "string"
+    },
+    "notAfter": {
+     "type": "string"
+    },
+    "attributeOids": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "extensionOids": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "diagnosticCount": {
+     "type": "integer"
+    }
+   }
+  },
+  "exampleCount": 2
+ },
+ {
+  "name": "verify_attribute_certificate_signature",
+  "title": "Verify attribute certificate signature (RFC 5755, signature only)",
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  },
+  "inputSchema": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "attributeCertificate",
+    "issuer"
+   ],
+   "properties": {
+    "attributeCertificate": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "pem": {
+       "type": "string",
+       "minLength": 20
+      },
+      "derBase64": {
+       "type": "string",
+       "minLength": 4
+      },
+      "path": {
+       "type": "string",
+       "minLength": 1
+      }
+     }
+    },
+    "issuer": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "pem": {
+       "type": "string",
+       "minLength": 20
+      },
+      "derBase64": {
+       "type": "string",
+       "minLength": 4
+      },
+      "path": {
+       "type": "string",
+       "minLength": 1
+      }
+     }
+    },
+    "requireAlgorithmMatch": {
+     "type": "boolean",
+     "default": true
+    },
+    "allowSha1": {
+     "type": "boolean",
+     "default": false
+    },
+    "encodingRules": {
+     "type": "string",
+     "enum": [
+      "der",
+      "ber"
+     ],
+     "default": "der"
+    },
+    "pemMode": {
+     "type": "string",
+     "enum": [
+      "strict",
+      "lax"
+     ],
+     "default": "strict"
+    },
+    "strict": {
+     "type": "boolean",
+     "default": false
+    },
+    "limits": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "maxInputBytes": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxDepth": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxNodes": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxIntegerBytes": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxOidBytes": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxBerSegments": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxPemBlocks": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxExtensions": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxGeneralNames": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxNameAttributes": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxPolicies": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxChainLength": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxPolicyNodes": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxRevokedCertificates": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxOcspSingleResponses": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxPathsExplored": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxSignerInfos": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxAttributes": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxCmsCertificatesAndCrls": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxKdfIterations": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxPkcs12Bags": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxPkcs12KdfIterations": {
+       "type": "integer",
+       "minimum": 1
+      }
+     }
+    },
+    "verbosity": {
+     "type": "string",
+     "enum": [
+      "full",
+      "summary"
+     ],
+     "default": "full"
+    },
+    "fields": {
+     "type": "array",
+     "maxItems": 16,
+     "items": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!(?:[^.]*\\.)*(?:__proto__|constructor|prototype)(?:\\.|$)).+$"
+     }
+    }
+   }
+  },
+  "outputSchema": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "valid": {
+     "type": "boolean"
+    },
+    "reasons": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "code": {
+        "type": "string"
+       },
+       "message": {
+        "type": "string"
+       },
+       "standard": {
+        "type": "string"
+       },
+       "path": {
+        "type": "string"
+       },
+       "errorCode": {
+        "type": "string"
+       },
+       "limit": {
+        "type": "string"
+       }
+      }
+     }
+    },
+    "scope": {
+     "type": "string",
+     "enum": [
+      "signature-only"
+     ]
+    },
+    "notChecked": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "issuerSubject": {
+     "type": "string"
+    },
+    "attributeCertificate": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "serialNumber": {
+       "type": "string"
+      },
+      "holder": {
+       "type": "string"
+      },
+      "issuer": {
+       "type": "string"
+      },
+      "notBefore": {
+       "type": "string"
+      },
+      "notAfter": {
+       "type": "string"
+      }
+     }
+    },
+    "diagnostics": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "code": {
+        "type": "string"
+       },
+       "severity": {
+        "type": "string",
+        "enum": [
+         "warning",
+         "info"
+        ]
+       },
+       "message": {
+        "type": "string"
+       },
+       "standard": {
+        "type": "string"
+       },
+       "path": {
+        "type": "string"
+       },
+       "offset": {
+        "type": "integer",
+        "minimum": 0
+       }
+      }
+     }
+    },
+    "diagnosticCounts": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "integer",
+      "minimum": 0
+     }
+    },
+    "diagnosticsTruncated": {
+     "type": "boolean"
+    },
+    "reasonCodes": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "serialNumber": {
+     "type": "string"
+    },
+    "diagnosticCount": {
+     "type": "integer"
+    }
+   }
+  },
+  "exampleCount": 1
+ },
+ {
   "name": "verify_certificate_chain",
   "title": "Verify certificate chain (the RFC 5280 §6 verdict, offline revocation)",
   "annotations": {
@@ -8469,6 +9487,433 @@
     },
     "diagnosticsTruncated": {
      "type": "boolean"
+    }
+   }
+  },
+  "exampleCount": 2
+ },
+ {
+  "name": "inspect_ocsp_request",
+  "title": "Inspect OCSP request (RFC 6960 OCSPRequest)",
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  },
+  "inputSchema": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "request"
+   ],
+   "properties": {
+    "request": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "pem": {
+       "type": "string",
+       "minLength": 20
+      },
+      "derBase64": {
+       "type": "string",
+       "minLength": 4
+      },
+      "path": {
+       "type": "string",
+       "minLength": 1
+      }
+     }
+    },
+    "encodingRules": {
+     "type": "string",
+     "enum": [
+      "der",
+      "ber"
+     ],
+     "default": "der"
+    },
+    "pemMode": {
+     "type": "string",
+     "enum": [
+      "strict",
+      "lax"
+     ],
+     "default": "strict"
+    },
+    "strict": {
+     "type": "boolean",
+     "default": false
+    },
+    "limits": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "maxInputBytes": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxDepth": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxNodes": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxIntegerBytes": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxOidBytes": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxBerSegments": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxPemBlocks": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxExtensions": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxGeneralNames": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxNameAttributes": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxPolicies": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxChainLength": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxPolicyNodes": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxRevokedCertificates": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxOcspSingleResponses": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxPathsExplored": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxSignerInfos": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxAttributes": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxCmsCertificatesAndCrls": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxKdfIterations": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxPkcs12Bags": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxPkcs12KdfIterations": {
+       "type": "integer",
+       "minimum": 1
+      }
+     }
+    },
+    "verbosity": {
+     "type": "string",
+     "enum": [
+      "full",
+      "summary"
+     ],
+     "default": "full"
+    },
+    "fields": {
+     "type": "array",
+     "maxItems": 16,
+     "items": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!(?:[^.]*\\.)*(?:__proto__|constructor|prototype)(?:\\.|$)).+$"
+     }
+    }
+   }
+  },
+  "outputSchema": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "version": {
+     "type": "integer"
+    },
+    "requestorName": {
+     "type": [
+      "object",
+      "null"
+     ],
+     "additionalProperties": true,
+     "properties": {
+      "kind": {
+       "type": "string"
+      },
+      "name": {
+       "type": "string"
+      },
+      "value": {
+       "type": "string"
+      },
+      "typeId": {
+       "type": "string"
+      },
+      "address": {
+       "type": "string"
+      },
+      "mask": {
+       "type": "string"
+      },
+      "oid": {
+       "type": "string"
+      }
+     }
+    },
+    "requests": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "certId": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "hashAlgorithm": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+           "oid": {
+            "type": "string"
+           },
+           "name": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "hasParameters": {
+            "type": "boolean"
+           }
+          }
+         },
+         "issuerNameHash": {
+          "type": "string"
+         },
+         "issuerKeyHash": {
+          "type": "string"
+         },
+         "serialNumber": {
+          "type": "string"
+         }
+        }
+       },
+       "certIdHex": {
+        "type": "string"
+       },
+       "extensions": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "additionalProperties": true,
+         "properties": {
+          "kind": {
+           "type": "string"
+          },
+          "oid": {
+           "type": "string"
+          },
+          "name": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "critical": {
+           "type": "boolean"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "requestCount": {
+     "type": "integer"
+    },
+    "extensions": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+       "kind": {
+        "type": "string"
+       },
+       "oid": {
+        "type": "string"
+       },
+       "name": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "critical": {
+        "type": "boolean"
+       }
+      }
+     }
+    },
+    "nonceHex": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "signed": {
+     "type": "boolean"
+    },
+    "signature": {
+     "type": [
+      "object",
+      "null"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "signatureAlgorithm": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "oid": {
+         "type": "string"
+        },
+        "name": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "hasParameters": {
+         "type": "boolean"
+        }
+       }
+      },
+      "certificates": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "subject": {
+          "type": "string"
+         },
+         "issuer": {
+          "type": "string"
+         },
+         "serialNumber": {
+          "type": "string"
+         },
+         "notAfter": {
+          "type": "string"
+         }
+        }
+       }
+      },
+      "verified": {
+       "type": "boolean",
+       "enum": [
+        false
+       ]
+      }
+     }
+    },
+    "sizeBytes": {
+     "type": "integer"
+    },
+    "diagnostics": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "code": {
+        "type": "string"
+       },
+       "severity": {
+        "type": "string",
+        "enum": [
+         "warning",
+         "info"
+        ]
+       },
+       "message": {
+        "type": "string"
+       },
+       "standard": {
+        "type": "string"
+       },
+       "path": {
+        "type": "string"
+       },
+       "offset": {
+        "type": "integer",
+        "minimum": 0
+       }
+      }
+     }
+    },
+    "diagnosticCounts": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "integer",
+      "minimum": 0
+     }
+    },
+    "diagnosticsTruncated": {
+     "type": "boolean"
+    },
+    "serials": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "certIdHexes": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "diagnosticCount": {
+     "type": "integer"
     }
    }
   },
@@ -11950,6 +13395,311 @@
   "exampleCount": 2
  },
  {
+  "name": "inspect_timestamp_request",
+  "title": "Inspect time-stamp request (RFC 3161 TimeStampReq)",
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  },
+  "inputSchema": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "request"
+   ],
+   "properties": {
+    "request": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "pem": {
+       "type": "string",
+       "minLength": 20
+      },
+      "derBase64": {
+       "type": "string",
+       "minLength": 4
+      },
+      "path": {
+       "type": "string",
+       "minLength": 1
+      }
+     }
+    },
+    "pemMode": {
+     "type": "string",
+     "enum": [
+      "strict",
+      "lax"
+     ],
+     "default": "strict"
+    },
+    "strict": {
+     "type": "boolean",
+     "default": false
+    },
+    "limits": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "maxInputBytes": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxDepth": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxNodes": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxIntegerBytes": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxOidBytes": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxBerSegments": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxPemBlocks": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxExtensions": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxGeneralNames": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxNameAttributes": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxPolicies": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxChainLength": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxPolicyNodes": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxRevokedCertificates": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxOcspSingleResponses": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxPathsExplored": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxSignerInfos": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxAttributes": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxCmsCertificatesAndCrls": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxKdfIterations": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxPkcs12Bags": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "maxPkcs12KdfIterations": {
+       "type": "integer",
+       "minimum": 1
+      }
+     }
+    },
+    "verbosity": {
+     "type": "string",
+     "enum": [
+      "full",
+      "summary"
+     ],
+     "default": "full"
+    },
+    "fields": {
+     "type": "array",
+     "maxItems": 16,
+     "items": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!(?:[^.]*\\.)*(?:__proto__|constructor|prototype)(?:\\.|$)).+$"
+     }
+    }
+   }
+  },
+  "outputSchema": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "version": {
+     "type": "integer"
+    },
+    "messageImprint": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "hashAlgorithm": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "oid": {
+         "type": "string"
+        },
+        "name": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "hasParameters": {
+         "type": "boolean"
+        }
+       }
+      },
+      "hashedMessage": {
+       "type": "string"
+      }
+     }
+    },
+    "policy": {
+     "type": [
+      "object",
+      "null"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "oid": {
+       "type": "string"
+      },
+      "name": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    },
+    "nonce": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "certReq": {
+     "type": "boolean"
+    },
+    "extensions": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+       "kind": {
+        "type": "string"
+       },
+       "oid": {
+        "type": "string"
+       },
+       "name": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "critical": {
+        "type": "boolean"
+       }
+      }
+     }
+    },
+    "sizeBytes": {
+     "type": "integer"
+    },
+    "diagnostics": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "code": {
+        "type": "string"
+       },
+       "severity": {
+        "type": "string",
+        "enum": [
+         "warning",
+         "info"
+        ]
+       },
+       "message": {
+        "type": "string"
+       },
+       "standard": {
+        "type": "string"
+       },
+       "path": {
+        "type": "string"
+       },
+       "offset": {
+        "type": "integer",
+        "minimum": 0
+       }
+      }
+     }
+    },
+    "diagnosticCounts": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "integer",
+      "minimum": 0
+     }
+    },
+    "diagnosticsTruncated": {
+     "type": "boolean"
+    },
+    "hashAlgorithm": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "imprintHex": {
+     "type": "string"
+    },
+    "diagnosticCount": {
+     "type": "integer"
+    }
+   }
+  },
+  "exampleCount": 1
+ },
+ {
   "name": "inspect_timestamp",
   "title": "Inspect time-stamp (RFC 3161 response, token or TSTInfo)",
   "annotations": {
@@ -14740,6 +16490,12 @@
      "type": "object",
      "additionalProperties": {
       "type": "number"
+     }
+    },
+    "limitGuards": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
      }
     },
     "ceilings": {

@@ -7,7 +7,7 @@
  *     file mode, diagnostics / summary extras) is validated against the
  *     advertised `outputSchema` with the SDK's own JSON Schema 2020-12 engine.
  *     The cases are the catalogue's own `_meta.examples` (every tool ships
- *     one or two), run in a sandbox holding the 42 fixtures under
+ *     one or two), run in a sandbox holding the 52 fixtures under
  *     `fixtures/`, plus their summary / fields variants and a few extras.
  *   - `_meta.examples[].input` ("a self-contained input") must validate
  *     against the tool's `inputSchema`, and must execute without

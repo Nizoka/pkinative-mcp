@@ -120,7 +120,8 @@ describe('response cache policy', () => {
         const [file] = cachedFiles();
         const entry = JSON.parse(readFileSync(join(cacheDir, file!), 'utf8')) as { apiVersion: string; tool: string };
         expect(entry.tool).toBe('inspect_certificate');
-        expect(entry.apiVersion).toBe(`${TOOL_API_VERSION}/${PKINATIVE_MCP_VERSION}/${PKINATIVE_VERSION}`);
+        // The runtime is part of the namespace: a verdict that depends on the host's Web Crypto (ML-DSA, Ed448) is never served to another Node.js.
+        expect(entry.apiVersion).toBe(`${TOOL_API_VERSION}/${PKINATIVE_MCP_VERSION}/${PKINATIVE_VERSION}/${process.version}`);
     });
 
     it('caches a verdict only when its instant is pinned (input or PKINATIVE_MCP_AT), never the wall clock', async () => {

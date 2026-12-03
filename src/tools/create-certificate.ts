@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
 import { ToolError } from '../errors.js';
 import { NAME_SPEC_SCHEMA } from '../names.js';
-import { ARTEFACT_OUTPUT_PROPERTIES, emitArtefact, outputInputProperties, outputShape, type OutputResult } from '../output.js';
+import { ARTEFACT_OUTPUT_PROPERTIES, deliveryText, emitArtefact, outputInputProperties, type OutputResult, outputShape } from '../output.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES, type ParseContext } from '../parse-context.js';
 import { guard, guardAsync } from '../pki-errors.js';
 import { LABELS, loadPkiObject, pkiInputSchema, PkiInputSchema } from '../pki-input.js';
@@ -229,5 +229,5 @@ export const CREATE_CERTIFICATE_TOOL = defineTool<CreateCertificateResult>({
         { title: 'A leaf issued from a CSR by the test intermediate (PKCS#12 signer)', input: { spec: { subject: { CN: 'svc.example.test' }, notBefore: '2027-01-01T00:00:00Z', validityDays: 90, extensions: { subjectAltName: { dns: ['svc.example.test'] }, extendedKeyUsage: ['serverAuth'], keyUsage: ['digitalSignature'] } }, issuerCertificate: { path: 'fixtures/leaf.crt.pem' }, subjectPublicKey: { path: 'fixtures/leaf.csr.pem' }, signer: { p12: { path: 'fixtures/leaf.p12' }, password: 'test-only-password' }, outputMode: 'file', outputPath: 'issued/svc.crt.pem' } },
     ],
     handler: createCertificateTool,
-    text: (r) => `${CREATE_CERTIFICATE_NAME}: ${r.summary.selfSigned ? 'self-signed' : 'issued'} ${r.summary.subject} (serial ${r.summary.serialNumber}${r.summary.randomSerial ? ', random' : ''}) by ${r.summary.issuer}, ${r.summary.notBefore} → ${r.summary.notAfter}, ${r.sizeBytes} bytes DER, sha256 ${r.sha256.slice(0, 16)}…, signature ${r.summary.signatureVerified ? 'verified' : 'NOT verified'}${r.mode === 'file' ? `, written to ${r.filePath ?? ''}` : ` (${r.encoding} delivered as the embedded resource below)`}.`,
+    text: (r) => `${CREATE_CERTIFICATE_NAME}: ${r.summary.selfSigned ? 'self-signed' : 'issued'} ${r.summary.subject} (serial ${r.summary.serialNumber}${r.summary.randomSerial ? ', random' : ''}) by ${r.summary.issuer}, ${r.summary.notBefore} → ${r.summary.notAfter}, ${r.sizeBytes} bytes DER, sha256 ${r.sha256.slice(0, 16)}…, signature ${r.summary.signatureVerified ? 'verified' : 'NOT verified'}${deliveryText(r)}.`,
 });

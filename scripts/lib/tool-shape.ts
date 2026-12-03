@@ -64,9 +64,9 @@ export function serializeShape(tools: readonly ListedTool[]): string {
  * with each fragment. A host forwards it to the model on every session, so
  * the growth is budgeted here and the measured figure is held to the
  * manifest (`declared.toolsListBytes`) so the documents quote a number
- * `--check` has seen. 448 KiB for this 34-tool catalogue (pdfnative-mcp
+ * `--check` has seen. 448 KiB for this 38-tool catalogue (pdfnative-mcp
  * budgets 320 KiB for 20 tools): the 22 named limits and the parse fragment
- * ride on 31 tools, the PKI input on 70 properties — their descriptions are
+ * ride on 35 tools, the PKI input on 76 properties — their descriptions are
  * kept terse on purpose, the long form living in describe_engine and the
  * agent contract.
  */

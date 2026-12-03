@@ -9,10 +9,17 @@ import { decodeAsn1, parseCertificate, parseCertificationRequest, readBitString,
 
 import { ToolError } from './errors.js';
 import type { ParseContext } from './parse-context.js';
-import { guard, mapPkiError } from './pki-errors.js';
+import { engineData, guard, mapPkiError } from './pki-errors.js';
 import { LABELS, loadPkiObject, type PkiInputFields, type PkiObject } from './pki-input.js';
 
 export type KeyKind = 'ec' | 'ed25519' | 'ed448' | 'rsa' | 'rsa-pss';
+
+const SIGNING_KINDS: ReadonlySet<string> = new Set<KeyKind>(['ec', 'ed25519', 'ed448', 'rsa', 'rsa-pss']);
+
+/** Whether a key of this kind can sign through the engine (ML-DSA is verified, never signed: engine ADR 0026). */
+export function isSigningKind(kind: string): kind is KeyKind {
+    return SIGNING_KINDS.has(kind);
+}
 
 export interface KeyType {
     readonly kind: KeyKind;
@@ -52,7 +59,7 @@ export function readSpki(der: Uint8Array, ctx: ParseContext): { bits: Uint8Array
         const [algorithm, bitString] = node.children;
         const oidNode = algorithm?.children[0];
         if (node.children.length !== 2 || bitString === undefined || oidNode === undefined) {
-            throw new ToolError('PKI_X509_SPKI_INVALID', 'Cannot read the public key: not a SubjectPublicKeyInfo (SEQUENCE { algorithm, subjectPublicKey }).', { errorClass: 'parse' });
+            throw new ToolError('PKI_X509_SPKI_INVALID', 'Cannot read the public key: not a SubjectPublicKeyInfo (SEQUENCE { algorithm, subjectPublicKey }).', engineData('PKI_X509_SPKI_INVALID'));
         }
         const bits = readBitString(bitString, opts).bytes;
         const kind = ALGORITHMS[readObjectIdentifier(oidNode, opts)];

@@ -14,7 +14,7 @@ import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagno
 import { ToolError } from '../errors.js';
 import { parseIp } from '../names.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES, type ParseContext } from '../parse-context.js';
-import { guard, guardAsync } from '../pki-errors.js';
+import { guard, guardAsync, raiseStrictRefusal } from '../pki-errors.js';
 import { LABELS, loadPkiBundle, loadPkiObject, pkiInputSchema, PkiInputSchema, type PkiObject } from '../pki-input.js';
 import { PROJECTION_INPUT_PROPERTIES } from '../projection.js';
 import { ALLOW_SHA1_INPUT_PROPERTY } from '../signer.js';
@@ -156,7 +156,9 @@ export async function verifyCertificateChainTool(rawInput: unknown): Promise<Cha
         ...policyOptions(input.policy),
         ...(ctx.options.limits !== undefined ? { limits: ctx.options.limits } : {}),
         onDiagnostic: ctx.options.onDiagnostic,
+        ...(ctx.strict ? { strict: true } : {}),
     }));
+    raiseStrictRefusal(report.reasons, 'Cannot verify the certificate chain');
     return withDiagnostics({
         valid: report.valid,
         reasons: reasonsView(report.reasons),

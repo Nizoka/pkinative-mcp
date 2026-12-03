@@ -25,6 +25,9 @@ export const KEY_FIXTURES: readonly string[] = ['leaf.key.pem', 'rsa.key.pem', '
 /** The DER key and the two encrypted keys (tests/_secrets.ts build()). */
 export const DER_KEY_FIXTURE = 'leaf.key.der';
 export const ENCRYPTED_KEY_FIXTURES: readonly string[] = ['leaf.key.enc.pem', 'rsa.key.enc.pem'];
+/** The ML-DSA key of 1.1.0, plain and encrypted: node:crypto on Node 22 cannot open it, so its needles are read from the bytes. */
+export const ML_DSA_KEY_FIXTURE = 'mldsa44.key.pem';
+export const ML_DSA_ENCRYPTED_KEY_FIXTURE = 'mldsa44.key.enc.pem';
 
 /** Shortest needle kept (tests/_secrets.ts keeps `n.length >= 8`). */
 export const MIN_NEEDLE_LENGTH = 8;
@@ -76,6 +79,23 @@ export function buildSecretNeedles(fixturesDir: string): readonly string[] {
     needles.add(enc);
     needles.add(enc.slice(0, 48));
     needles.add(pemBody(readFileSync(join(fixturesDir, rsaEnc), 'utf8')).slice(0, 48));
+    // The ML-DSA key: the bodies and the 32-octet seed read straight from the PKCS#8 (OCTET STRING 04 20), as tests/_secrets.ts does.
+    if (existsSync(join(fixturesDir, ML_DSA_KEY_FIXTURE)) && existsSync(join(fixturesDir, ML_DSA_ENCRYPTED_KEY_FIXTURE))) {
+        const mlDsaBody = pemBody(readFileSync(join(fixturesDir, ML_DSA_KEY_FIXTURE), 'utf8'));
+        const mlDsaDer = Buffer.from(mlDsaBody, 'base64');
+        needles.add(mlDsaBody);
+        needles.add(mlDsaBody.slice(0, 48));
+        needles.add(mlDsaDer.toString('hex'));
+        needles.add(mlDsaDer.toString('hex').slice(0, 64));
+        const seedAt = mlDsaDer.indexOf(Buffer.from([0x04, 0x20]));
+        if (seedAt !== -1) {
+            const seed = mlDsaDer.subarray(seedAt + 2, seedAt + 34);
+            needles.add(seed.toString('hex'));
+            needles.add(seed.toString('base64'));
+            needles.add(seed.toString('base64url'));
+        }
+        needles.add(pemBody(readFileSync(join(fixturesDir, ML_DSA_ENCRYPTED_KEY_FIXTURE), 'utf8')).slice(0, 48));
+    }
     return [...needles].filter((n) => n.length >= MIN_NEEDLE_LENGTH);
 }
 

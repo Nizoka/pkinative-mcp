@@ -78,6 +78,18 @@ export function outputShape(defaultEncoding: ArtefactEncoding): {
     };
 }
 
+/**
+ * How an artefact reached the caller, for the one-line `content[0].text`: the file it was written
+ * to, the `hex` member of structuredContent (hex is text: no resource block carries it), or the
+ * embedded resource block that follows the text. `hexPath` names where the result carries the
+ * artefact: at its root for an artefact tool, under `artefact` for a read tool that also emits one.
+ */
+export function deliveryText(artefact: Pick<OutputResult, 'mode' | 'encoding' | 'filePath'>, hexPath: 'structuredContent.hex' | 'structuredContent.artefact.hex' = 'structuredContent.hex'): string {
+    if (artefact.mode === 'file') return `, written to ${artefact.filePath ?? ''}`;
+    if (artefact.encoding === 'hex') return ` (hex in ${hexPath}, no resource block)`;
+    return ` (${artefact.encoding} delivered as the embedded resource below)`;
+}
+
 export interface EmitOptions {
     readonly mode: OutputMode;
     readonly encoding: ArtefactEncoding;

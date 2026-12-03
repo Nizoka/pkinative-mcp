@@ -1,5 +1,5 @@
 // Interoperability: what the tools write, a foreign implementation (OpenSSL
-// 3.x) reads and verifies — and what OpenSSL wrote (the 42 fixtures), the
+// 3.x) reads and verifies — and what OpenSSL wrote (the 52 fixtures), the
 // read tools parse. The vitest form of scripts/validate-pki.ts level 1 for
 // the interop-critical artefacts. Skipped when a usable OpenSSL is absent,
 // unless PKINATIVE_INTEROP_REQUIRED=1 (the gate's `interop` step sets it),
@@ -124,6 +124,7 @@ type Reader = { readonly tool: string; readonly args: (name: string) => Record<s
 export function readerFor(name: string): Reader | null {
     const input = (): Record<string, unknown> => ({ ...fixtureInput(name) });
     if (name === 'content.txt') return null;
+    if (name.startsWith('acert')) return { tool: 'inspect_attribute_certificate', args: () => ({ attributeCertificate: input() }) };
     if (/\.crt\.(pem|der)$/.test(name)) return { tool: 'inspect_certificate', args: () => ({ certificate: input() }) };
     if (/\.csr\.(pem|der)$/.test(name)) return { tool: 'inspect_csr', args: () => ({ request: input() }) };
     if (/\.crl\.(pem|der)$/.test(name)) return { tool: 'inspect_crl', args: () => ({ crl: input() }) };
@@ -132,7 +133,9 @@ export function readerFor(name: string): Reader | null {
     if (name.endsWith('.p7s')) return { tool: 'inspect_cms', args: () => ({ signedData: input() }) };
     if (name.endsWith('.ocsp.der')) return { tool: 'inspect_ocsp_response', args: () => ({ response: input() }) };
     if (name.endsWith('.tsr') || name.endsWith('.tst')) return { tool: 'inspect_timestamp', args: () => ({ input: input() }) };
-    if (name.endsWith('.pub.pem') || name.endsWith('.ocsp-req.der') || name.endsWith('.tsq')) return { tool: 'decode_asn1', args: () => ({ input: input() }) };
+    if (name.endsWith('.ocsp-req.der') || name.endsWith('.ocsp-req-signed.der')) return { tool: 'inspect_ocsp_request', args: () => ({ request: input() }) };
+    if (name.endsWith('.tsq')) return { tool: 'inspect_timestamp_request', args: () => ({ request: input() }) };
+    if (name.endsWith('.pub.pem')) return { tool: 'decode_asn1', args: () => ({ input: input() }) };
     return null;
 }
 
@@ -141,11 +144,11 @@ const DOCUMENTED_REFUSALS: Readonly<Record<string, readonly string[]>> = {
     'legacy.p12': ['PKI_KEY_ENCRYPTION_UNSUPPORTED', 'PKI_KEY_MAC_UNSUPPORTED'],
 };
 
-describe('the read tools parse every OpenSSL-made fixture', () => {
+describe('the read tools parse every fixture', () => {
     const readable = FIXTURE_FILES.map((name) => [name, readerFor(name)] as const).filter((x): x is readonly [string, Reader] => x[1] !== null);
 
     it('maps every fixture but content.txt to a read tool', () => {
-        expect(FIXTURE_FILES).toHaveLength(42);
+        expect(FIXTURE_FILES).toHaveLength(52);
         expect(readable.map(([n]) => n)).toEqual(FIXTURE_FILES.filter((n) => n !== 'content.txt'));
     });
 

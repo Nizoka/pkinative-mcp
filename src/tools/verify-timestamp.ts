@@ -13,7 +13,7 @@ import { ContentInputSchema, contentInputSchema, HexSchema, hexSchema, loadConte
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
 import { ToolError } from '../errors.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES } from '../parse-context.js';
-import { guardAsync } from '../pki-errors.js';
+import { guardAsync, raiseStrictRefusal } from '../pki-errors.js';
 import { LABELS, loadPkiBundle, loadPkiObject, pkiInputSchema, PkiInputSchema } from '../pki-input.js';
 import { PROJECTION_INPUT_PROPERTIES } from '../projection.js';
 import { ALLOW_SHA1_INPUT_PROPERTY } from '../signer.js';
@@ -189,7 +189,9 @@ export async function verifyTimestampTool(rawInput: unknown): Promise<TimeStampV
         allowNonCriticalTimeStampingEku: input.allowNonCriticalTimeStampingEku,
         ...(ctx.options.limits !== undefined ? { limits: ctx.options.limits } : {}),
         onDiagnostic: ctx.options.onDiagnostic,
+        ...(ctx.strict ? { strict: true } : {}),
     }));
+    raiseStrictRefusal(report.reasons, 'Cannot verify the time-stamp token');
     return withDiagnostics({
         ...timeStampVerdictView(report),
         evaluatedAt: at.iso,

@@ -75,7 +75,7 @@ describe('readSpki / keyTypeOfSpki', () => {
     it('a two-member SEQUENCE that is not an SPKI is PKI_X509_SPKI_INVALID; non-DER is the engine code', () => {
         const err = thrown(() => readSpki(encodeSequence([encodeNull(), encodeNull()]), ctx));
         expect(err.code).toBe('PKI_X509_SPKI_INVALID');
-        expect(err.data).toEqual({ errorClass: 'parse' });
+        expect(err.data).toEqual({ errorClass: 'parse', engineError: 'PkiCertificateError' });
         expect(thrown(() => readSpki(encodeSequence([encodeNull()]), ctx)).code).toBe('PKI_X509_SPKI_INVALID');
         const garbage = thrown(() => readSpki(new Uint8Array([0x30, 0x05, 0x02]), ctx));
         expect(garbage.code).toMatch(/^PKI_ASN1_/);

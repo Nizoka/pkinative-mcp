@@ -130,6 +130,7 @@ export async function checkCrlRevocation(rawInput: unknown): Promise<CrlRevocati
         ...(deltaApplied ? { delta: { crl: delta.crl, crlDer: delta.obj.der, ...(deltaVerified !== undefined ? { signatureVerified: deltaVerified } : {}) } } : {}),
         ...(ctx.options.limits !== undefined ? { limits: ctx.options.limits } : {}),
         onDiagnostic: ctx.options.onDiagnostic,
+        ...(ctx.strict ? { strict: true } : {}),
     }));
     const rows = [...deltaRefused, ...reasonsView(reasons)];
     return withDiagnostics({

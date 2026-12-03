@@ -105,6 +105,9 @@ export const VALIDATE_CERTIFICATE_PATH_SUMMARY_PROPERTIES = {
     signatureVerdicts: { type: 'array', items: { type: 'string' } },
 } as const;
 
+/** A link whose algorithm this host cannot check is refused, not judged: the remedy names the two ways to a verdict. */
+export const UNCHECKABLE_LINK_REMEDY = 'verify_certificate_chain reports a signature this host cannot check as PKI_REASON_SIGNATURE_NOT_CHECKED instead of refusing; checkSignatures:false gives the structural verdict';
+
 /** Verify each link: certificate i against i+1, the last against the anchor whose subject is its issuer. */
 async function linkSignatures(path: readonly Certificate[], anchors: readonly Certificate[], allowSha1: boolean): Promise<{ results: SignatureResult[]; rows: LinkSignatureView[] }> {
     const results: SignatureResult[] = [];
@@ -115,7 +118,8 @@ async function linkSignatures(path: readonly Certificate[], anchors: readonly Ce
             rows.push({ index: i, subject: dn(certificate.subject), issuer: null, verdict: 'not-checked' });
             continue;
         }
-        const ok = await guardAsync(`Cannot verify the signature of path[${i}]`, () => verifyCertificateSignature(certificate, issuer, { allowSha1 }));
+        const ok = await guardAsync(`Cannot verify the signature of path[${i}]`, () => verifyCertificateSignature(certificate, issuer, { allowSha1 }),
+            { PKI_CRYPTO_KEY_UNSUPPORTED: UNCHECKABLE_LINK_REMEDY, PKI_CRYPTO_ALGORITHM_UNSUPPORTED: UNCHECKABLE_LINK_REMEDY });
         results.push({ certificate, issuer, verdict: ok ? 'valid' : 'invalid' });
         rows.push({ index: i, subject: dn(certificate.subject), issuer: dn(issuer.subject), verdict: ok ? 'valid' : 'invalid' });
     }
@@ -172,7 +176,7 @@ export const VALIDATE_CERTIFICATE_PATH_TOOL = defineTool<ValidatePathResult>({
     title: 'Validate certificate path (RFC 5280 §6.1 on an ordered path, link signatures)',
     kind: 'verdict',
     description:
-        "RFC 5280 §6.1 validation of a path YOU ordered (`path`, leaf first, then each issuer) against YOUR `trustAnchors` at `at`: validity, basic constraints, key usage, name constraints and the `policy` inputs. By default every link signature is verified first — certificate i against i+1, the last against the anchor whose subject matches its issuer — and reported per link in signatures[] (PKI_REASON_SIGNATURE_INVALID fails the verdict). `checkSignatures:false` gives a structural verdict: `valid` stays false (PKI_REASON_SIGNATURE_NOT_CHECKED on every link) and `failingReasons` carries what actually fails; `signaturesChecked` says which one you got. No revocation here (verify_certificate_chain judges CRL / OCSP evidence; check_crl_revocation / check_ocsp_status judge one certificate). A negative verdict is valid:false + reasons[], never isError. Pin `at` for a reproducible, cacheable verdict. SHA-1 signatures need allowSha1:true. Token-frugal: verbosity:'summary'.",
+        "RFC 5280 §6.1 validation of a path YOU ordered (`path`, leaf first, then each issuer) against YOUR `trustAnchors` at `at`: validity, basic constraints, key usage, name constraints and the `policy` inputs. By default every link signature is verified first — certificate i against i+1, the last against the anchor whose subject matches its issuer — and reported per link in signatures[] (PKI_REASON_SIGNATURE_INVALID fails the verdict). `checkSignatures:false` gives a structural verdict: `valid` stays false (PKI_REASON_SIGNATURE_NOT_CHECKED on every link) and `failingReasons` carries what actually fails; `signaturesChecked` says which one you got. No revocation here (verify_certificate_chain judges CRL / OCSP evidence; check_crl_revocation / check_ocsp_status judge one certificate). A negative verdict is valid:false + reasons[], never isError; a link this host cannot check at all (ML-DSA before Node.js 24.7, DSA) is refused with PKI_CRYPTO_KEY_UNSUPPORTED / PKI_CRYPTO_ALGORITHM_UNSUPPORTED — verify_certificate_chain reports it as PKI_REASON_SIGNATURE_NOT_CHECKED instead. Pin `at` for a reproducible, cacheable verdict. SHA-1 signatures need allowSha1:true. Token-frugal: verbosity:'summary'.",
     inputSchema: VALIDATE_CERTIFICATE_PATH_INPUT_SCHEMA,
     rawOutputSchema: VALIDATE_CERTIFICATE_PATH_OUTPUT_SCHEMA,
     outputSchema: projectableOutputSchema(VALIDATE_CERTIFICATE_PATH_OUTPUT_SCHEMA, VALIDATE_CERTIFICATE_PATH_SUMMARY_PROPERTIES, `Path validation verdict.${PROJECTION_NOTE}`),

@@ -1,8 +1,8 @@
 /**
- * The diagnostic inventory: which of the engine's 97 `PKI_DIAG_*` codes a
+ * The diagnostic inventory: which of the engine's 111 `PKI_DIAG_*` codes a
  * tool call through this wrapper actually produces, and from what.
  *
- * Part 1 drives every one of the 42 OpenSSL-made fixtures through its
+ * Part 1 drives every one of the 52 fixtures through its
  * reader (and the verdict tools over the fixture combinations) and collects
  * every code that comes back: the fixtures are well-formed, modern PKI, so
  * they reach exactly two codes — the table FIXTURE_ROWS pins each with its
@@ -44,15 +44,19 @@ function diagnosticsOf(r: Result): DiagnosticRow[] {
 /** The reader of a fixture, by name: the tool and the arguments that read it as what it is. */
 function readerOf(name: string): Array<[string, Args]> {
     const i = fixtureInput(name);
+    if (name.startsWith('acert')) return [['inspect_attribute_certificate', { attributeCertificate: i }]];
     if (/\.crt\.(?:pem|der)$/.test(name)) return [['inspect_certificate', { certificate: i }]];
     if (/\.csr\./.test(name)) return [['inspect_csr', { request: i, verify: true }]];
     if (/\.crl\./.test(name)) return [['inspect_crl', { crl: i }]];
     if (/\.ocsp\.der$/.test(name)) return [['inspect_ocsp_response', { response: i }]];
-    if (name === 'leaf.ocsp-req.der' || name === 'content.tsq') return [['decode_asn1', { input: i }]];
+    if (name.endsWith('.ocsp-req.der') || name.endsWith('.ocsp-req-signed.der')) return [['inspect_ocsp_request', { request: i }], ['decode_asn1', { input: i }]];
+    if (name === 'content.tsq') return [['inspect_timestamp_request', { request: i }], ['decode_asn1', { input: i }]];
     if (name === 'attached.p7s') return [['inspect_cms', { signedData: i }]];
     if (name === 'detached.p7s') return [['inspect_cms', { signedData: i, signerCertificate: fixtureInput('leaf.crt.pem'), content: content() }]];
     if (name === 'content.tsr') return [['inspect_timestamp', { input: i, as: 'response' }]];
     if (name === 'content.tst') return [['inspect_timestamp', { input: i, as: 'token' }]];
+    // An ML-DSA key is described, never imported: the engine verifies ML-DSA signatures and signs with none (its ADR 0026).
+    if (name.startsWith('mldsa')) return [['inspect_private_key', { key: i }]];
     if (name.endsWith('.key.enc.pem')) {
         const rsa = name.startsWith('rsa');
         return [
@@ -93,6 +97,8 @@ const VERDICT_CALLS: ReadonlyArray<[string, string, Args]> = [
     ['purpose', 'check_certificate_purpose', { certificate: fixtureInput('leaf.crt.pem'), purpose: 'serverAuth' }],
     ['fingerprint', 'compute_fingerprint', { input: fixtureInput('leaf.crt.pem'), algorithm: 'SHA-256' }],
     ['convert', 'convert_pem', { mode: 'decode', input: fixtureInput('leaf.crt.pem') }],
+    ['acert: signature', 'verify_attribute_certificate_signature', { attributeCertificate: fixtureInput('acert.der'), issuer: fixtureInput('ed25519.crt.pem') }],
+    ['acert: profile signature', 'verify_attribute_certificate_signature', { attributeCertificate: fixtureInput('acert-profile.der'), issuer: fixtureInput('ed25519.crt.pem') }],
 ];
 
 interface FixtureRow {
@@ -103,7 +109,7 @@ interface FixtureRow {
     readonly args?: Args;
 }
 
-/** What the 42 fixtures produce, pinned: code ← fixture through its reader (and the verdict tools that re-read it). */
+/** What the 52 fixtures produce, pinned: code ← fixture through its reader (and the verdict tools that re-read it). */
 const FIXTURE_ROWS: readonly FixtureRow[] = [
     // revoked.example.test carries its name in the CN only (no SAN) — the OpenSSL profile of a legacy end entity.
     { code: 'PKI_DIAG_COMMON_NAME_NOT_IN_SAN', fixture: 'revoked.crt.pem', tool: 'inspect_certificate', path: 'tbsCertificate.subject' },
@@ -115,10 +121,13 @@ const FIXTURE_ROWS: readonly FixtureRow[] = [
     { code: 'PKI_DIAG_CMS_SET_NOT_SORTED', fixture: 'content.tst', tool: 'inspect_timestamp', path: 'content.certificates' },
     { code: 'PKI_DIAG_CMS_SET_NOT_SORTED', fixture: 'content.tsr', tool: 'inspect_timestamp', path: 'content.certificates' },
     { code: 'PKI_DIAG_CMS_SET_NOT_SORTED', fixture: 'content.tst', tool: 'verify_timestamp', path: 'content.certificates', args: { token: fixtureInput('content.tst'), data: content(), trustAnchors: [fixtureInput('root.crt.pem')], candidates: [fixtureInput('inter.crt.pem'), fixtureInput('tsa.crt.pem')], at: AT } },
+    // acert-profile.der is the engine's profile fixture: it repeats one attribute type (RFC 5755 §4.2.7 allows each once).
+    { code: 'PKI_DIAG_AC_ATTRIBUTE_DUPLICATE', fixture: 'acert-profile.der', tool: 'inspect_attribute_certificate', path: 'acinfo.attributes[1]' },
+    { code: 'PKI_DIAG_AC_ATTRIBUTE_DUPLICATE', fixture: 'acert-profile.der', tool: 'verify_attribute_certificate_signature', path: 'acinfo.attributes[1]', args: { attributeCertificate: fixtureInput('acert-profile.der'), issuer: fixtureInput('ed25519.crt.pem') } },
 ];
 
 /** The codes the fixtures reach — the union Part 1 asserts exactly. */
-const FIXTURE_REACHABLE: readonly string[] = ['PKI_DIAG_COMMON_NAME_NOT_IN_SAN', 'PKI_DIAG_CMS_SET_NOT_SORTED'];
+const FIXTURE_REACHABLE: readonly string[] = ['PKI_DIAG_COMMON_NAME_NOT_IN_SAN', 'PKI_DIAG_CMS_SET_NOT_SORTED', 'PKI_DIAG_AC_ATTRIBUTE_DUPLICATE'];
 
 interface CraftedRow {
     readonly code: string;
@@ -238,9 +247,23 @@ const NOT_REACHABLE_WITH_FIXTURES: Readonly<Record<string, string>> = {
     PKI_DIAG_OCSP_SINGLE_RESPONSE_UNREQUESTED: 'raised against a request the response does not answer; check_ocsp_status takes no request input and the fixture pairs match',
     PKI_DIAG_OCSP_NOCHECK_CRITICAL: 'the fixture responder certificate carries no ocspNoCheck; needs one marked critical (decode_extension decoded it without a diagnostic)',
     PKI_DIAG_KEY_KDF_ITERATIONS_LOW: 'the fixture PBES2 / PBMAC1 keys use OpenSSL 3.5 defaults; needs a PBKDF2 iteration count below the engine floor',
+    // pkinative 1.1.0
+    PKI_DIAG_SPKI_ALGORITHM_UNRECOGNISED: 'every fixture key algorithm is one the engine classifies (the ML-DSA, SLH-DSA and ML-KEM fixtures included); needs a certificate or CSR whose SubjectPublicKeyInfo names an unregistered OID',
+    PKI_DIAG_KEY_USAGE_KEY_ALGORITHM_MISMATCH: 'the ML-DSA, SLH-DSA and ML-KEM fixture certificates assert the keyUsage their RFC allows; needs one whose keyUsage contradicts its key (keyEncipherment on ML-DSA, digitalSignature on ML-KEM)',
+    PKI_DIAG_OCSP_REQUEST_SIGNED_UNNAMED: 'leaf.ocsp-req-signed.der names its requestor; needs a request carrying an optionalSignature and no requestorName',
+    PKI_DIAG_OCSP_NONCE_LENGTH: 'the fixture requests carry a nonce of an allowed length or none; needs a nonce extension that is empty or longer than 128 octets',
+    PKI_DIAG_OCSP_REQUEST_EXTENSION_CRITICAL: 'OpenSSL writes the request extensions non-critical; needs a requestExtensions or singleRequestExtensions entry with the critical flag set',
+    PKI_DIAG_AC_HOLDER_EMPTY: 'both fixture attribute certificates name their holder by baseCertificateID; needs a Holder with none of its three options',
+    PKI_DIAG_AC_HOLDER_MULTIPLE: 'both fixture attribute certificates use one Holder option; needs a Holder carrying two of baseCertificateID, entityName and objectDigestInfo',
+    PKI_DIAG_AC_ISSUER_V1_FORM: 'both fixture attribute certificates use the v2Form issuer; needs an AttCertIssuer in the v1Form choice (bare GeneralNames)',
+    PKI_DIAG_AC_ISSUER_NOT_PROFILED: 'both fixture issuers are one directoryName in issuerName; needs a v2Form with several names, a non-directoryName, or a baseCertificateID / objectDigestInfo',
+    PKI_DIAG_AC_ATTRIBUTES_EMPTY: 'both fixture attribute certificates carry attributes; needs an empty attributes SEQUENCE',
+    PKI_DIAG_AC_ATTRIBUTE_PROFILE: 'the fixture attributes hold values RFC 5755 §4.4 allows; needs an accessIdentity with authInfo, a multi-valued group, or an IetfAttrSyntax mixing its value choices',
+    PKI_DIAG_AC_EXTENSION_CRITICALITY: 'the fixture extensions carry the criticality RFC 5755 §4.3 asks; needs a non-critical targetInformation or a critical noRevAvail',
+    PKI_DIAG_AC_EXTENSION_PROFILE: 'the fixture extension values stay inside the RFC 5755 §4.3 profile; needs an auditIdentity longer than 20 octets or a targetInformation with a targetCert',
 };
 
-describe('diagnostics inventory: the 42 fixtures through their readers', () => {
+describe('diagnostics inventory: the 52 fixtures through their readers', () => {
     const produced = new Map<string, Set<string>>();
     const rows = new Map<string, DiagnosticRow[]>();
 
@@ -272,7 +295,7 @@ describe('diagnostics inventory: the 42 fixtures through their readers', () => {
     }, 120_000);
 
     it('every fixture has a reader (content.txt is the only non-PKI file) and the readers accept every fixture', () => {
-        expect(FIXTURE_FILES).toHaveLength(42);
+        expect(FIXTURE_FILES).toHaveLength(52);
         expect(FIXTURE_FILES.filter((f) => readerOf(f).length === 0)).toEqual(['content.txt']);
     });
 
@@ -354,8 +377,8 @@ describe('diagnostics inventory: hand-built values through decode_asn1 / decode_
 });
 
 describe('diagnostics inventory: the registry is covered', () => {
-    it('fixture-reachable + crafted + NOT_REACHABLE_WITH_FIXTURES = the 97 codes, disjoint, each unreachable one with a reason', () => {
-        expect(PKI_DIAGNOSTIC_CODES).toHaveLength(97);
+    it('fixture-reachable + crafted + NOT_REACHABLE_WITH_FIXTURES = the 111 codes, disjoint, each unreachable one with a reason', () => {
+        expect(PKI_DIAGNOSTIC_CODES).toHaveLength(111);
         const crafted = [...new Set(CRAFTED_ROWS.map((r) => r.code))];
         const unreachable = Object.keys(NOT_REACHABLE_WITH_FIXTURES);
         const union = [...FIXTURE_REACHABLE, ...crafted, ...unreachable];
@@ -365,9 +388,9 @@ describe('diagnostics inventory: the registry is covered', () => {
             expect(PKI_DIAGNOSTIC_CODES, code).toContain(code);
             expect(reason.length, code).toBeGreaterThan(30);
         }
-        expect(FIXTURE_REACHABLE).toHaveLength(2);
+        expect(FIXTURE_REACHABLE).toHaveLength(3);
         expect(crafted).toHaveLength(30);
-        expect(unreachable).toHaveLength(65);
+        expect(unreachable).toHaveLength(78);
     });
 
     it('B2-008: NOT_REACHABLE_WITH_FIXTURES lists registry codes only — no placeholder row, nothing deleted after the fact', () => {

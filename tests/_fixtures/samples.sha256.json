@@ -1,7 +1,7 @@
 {
-  "$comment": "Fingerprints of every sample in test-output/samples/ (written by the BUILT server, scripts/generate-samples.ts). Regenerate deliberately with `npx tsx scripts/verify-samples.ts --update`, and say why in the release notes: a changed hash means existing output changed. Mode `bytes` is a SHA-256 of the file (deterministic artefacts: Ed25519 and RSA PKCS#1 signatures, requests, encodings); mode `tbs` is a SHA-256 of the signed part only (ECDSA and RSA-PSS draw a random per signature, so the signature value can never repeat but what was signed must); mode `semantic` is a SHA-256 of the canonical JSON of the result without its volatile members (evaluatedAt, sha256, sizeBytes, filePath). Each entry's `since` names the release whose output the hash is: it is carried forward untouched while the sample is unchanged, and moves to the release doing the rebaseline when the hash changes, so the chain 1.0.0 -> 1.1.0 -> … stays auditable and every re-anchoring is visible in the diff.",
-  "baselineVersion": "1.0.0",
-  "provenance": "Initial baseline for 1.0.0: 98 samples generated from the 89 examples by scripts/generate-samples.ts through the built server (dist/server.js) with PKINATIVE_MCP_AT=2027-01-01T00:00:00Z and the OpenSSL-made fixtures under fixtures/; verified by two generations (--update then --strict: 98 tracked samples match) and by the release gate on 2026-10-14. 10 entries are byte-exact (Ed25519 / RSA PKCS#1 signers, requests, encodings), 3 are compared on their TBS (ECDSA / RSA-PSS signers draw a random per signature), 85 are semantic (JSON results and randomised artefacts).",
+  "$comment": "Fingerprints of every sample in test-output/samples/ (written by the BUILT server, scripts/generate-samples.ts). Regenerate deliberately with `npx tsx scripts/verify-samples.ts --update`, and say why in the release notes: a changed hash means existing output changed. Mode `bytes` is a SHA-256 of the file (deterministic artefacts: Ed25519 and RSA PKCS#1 signatures, requests, encodings); mode `tbs` is a SHA-256 of the signed part only (ECDSA and RSA-PSS draw a random per signature, so the signature value can never repeat but what was signed must); mode `semantic` is a SHA-256 of the canonical JSON of the result without its volatile members (evaluatedAt, sha256, sizeBytes, filePath) and with its host members neutralised (the Node version and the platform of capabilities and environment, and the Node / OS lines of a governance draft: the baseline is made on one machine and held on every CI runner). Each entry's `since` names the release whose output the hash is: it is carried forward untouched while the sample is unchanged, and moves to the release doing the rebaseline when the hash changes, so the chain 1.0.0 -> 1.1.0 -> … stays auditable and every re-anchoring is visible in the diff.",
+  "baselineVersion": "1.1.0",
+  "provenance": "Initial baseline for 1.0.0: 98 samples generated from the 89 examples by scripts/generate-samples.ts through the built server (dist/server.js) with PKINATIVE_MCP_AT=2027-01-01T00:00:00Z and the OpenSSL-made fixtures under fixtures/; verified by two generations (--update then --strict: 98 tracked samples match) and by the release gate on 2026-10-14. 10 entries are byte-exact (Ed25519 / RSA PKCS#1 signers, requests, encodings), 3 are compared on their TBS (ECDSA / RSA-PSS signers draw a random per signature), 85 are semantic (JSON results and randomised artefacts). Rebaseline for 1.1.0 (105 samples from the 95 examples): seven new samples for the four tools of the engine 1.1.0 (inspect_timestamp_request, inspect_ocsp_request, inspect_attribute_certificate, verify_attribute_certificate_signature) and the chained time-stamp request example; create-certificate-issue-leaf re-pointed at the Ed25519 test root so that its chain validates (issue #25) — its certificate is now signed deterministically and compared in bytes mode instead of tbs; describe-engine.json and draft-governance-issue.json carry the versions of the server and of the tool API, and the tool count. No other sample moved: every artefact of 1.0.0 produced from pinned inputs is byte-identical.",
   "at": "2027-01-01T00:00:00Z",
   "timezone": "UTC",
   "entries": {
@@ -134,7 +134,7 @@
     "convert-pem-encode.json": {
       "mode": "semantic",
       "hash": "7e63dcd1523613eda78d3bfc71a023d95c44c8d0d15cdb5df84a5197f201296d",
-      "size": 1602,
+      "size": 1613,
       "since": "1.0.0"
     },
     "convert-pem-encode.pem": {
@@ -157,15 +157,15 @@
     },
     "create-certificate-issue-leaf.json": {
       "mode": "semantic",
-      "hash": "d411029336a2074423ed02fd7a03e94f61163cbdfe3da6cad04f01b0c680e402",
-      "size": 1615,
-      "since": "1.0.0"
+      "hash": "fb79c43294062f92c8e6a44f3e052148c29c3411e3fd4166dd0a55b0c84c1183",
+      "size": 1440,
+      "since": "1.1.0"
     },
     "create-certificate-issue-leaf.step1.crt": {
-      "mode": "tbs",
-      "hash": "3037a57e9c73bf336e0fd5ff90d2bd1d13ee9d1589a36e4930dfa9f7df7391ee",
-      "size": 471,
-      "since": "1.0.0"
+      "mode": "bytes",
+      "hash": "680703ef333df25656f274d56525e2cb532b8382a94025aba3dd6006282c3d90",
+      "size": 459,
+      "since": "1.1.0"
     },
     "create-certificate-self-signed-ca.json": {
       "mode": "semantic",
@@ -218,7 +218,7 @@
     "create-ocsp-request.json": {
       "mode": "semantic",
       "hash": "c509f03054750795a84e205ba2c039e3044c0d4ebbad98410e0fb157a9859477",
-      "size": 1284,
+      "size": 1287,
       "since": "1.0.0"
     },
     "create-timestamp-request-digest-hex.der": {
@@ -230,7 +230,7 @@
     "create-timestamp-request-digest-hex.json": {
       "mode": "semantic",
       "hash": "859d6e78b50786d2211b675e2a3d0ebd0ffe5950f63a6b2e838fc8305b05e08d",
-      "size": 914,
+      "size": 917,
       "since": "1.0.0"
     },
     "create-timestamp-request-random-nonce.json": {
@@ -244,6 +244,18 @@
       "hash": "6d0856baf3afbea378768e501a5c9ebefc88e377772ef9237c37dbfaec75672f",
       "size": 69,
       "since": "1.0.0"
+    },
+    "create-timestamp-request-then-inspect.json": {
+      "mode": "semantic",
+      "hash": "44c5a2eaac1fd7c51efded98f2397002c81588935bfc4e7f5a98480d30e21dc4",
+      "size": 1225,
+      "since": "1.1.0"
+    },
+    "create-timestamp-request-then-inspect.step1.tsq": {
+      "mode": "bytes",
+      "hash": "543692bde4b0102bbd2179757b5f26350d4d1637f2c765832916a054550fbe13",
+      "size": 69,
+      "since": "1.1.0"
     },
     "decode-asn1-ber.json": {
       "mode": "semantic",
@@ -266,7 +278,7 @@
     "decode-asn1-reencode.json": {
       "mode": "semantic",
       "hash": "2eb050df53a884e142054ba31d5db11ababad7f9bbae295ca4c6e08eb353e970",
-      "size": 1584,
+      "size": 1599,
       "since": "1.0.0"
     },
     "decode-asn1-tree.json": {
@@ -289,15 +301,15 @@
     },
     "describe-engine.json": {
       "mode": "semantic",
-      "hash": "f4128cd2ae681f4e154dd6a6f9b750f53e34c532c1406bc237074a5deeffbec8",
-      "size": 687,
-      "since": "1.0.0"
+      "hash": "fff5cabd120bf2badc7755c7fd21c09dffcedf3d49388723c7b010d81c020283",
+      "size": 698,
+      "since": "1.1.0"
     },
     "draft-governance-issue.json": {
       "mode": "semantic",
-      "hash": "8c8e5759820cae45143c818362520d653616bed5dc24281f5d24ae96e6fde0c5",
+      "hash": "3677cc21d9614b216d4ab560a19ff2ca38c007afd91015cd1d6b4679783c8e4d",
       "size": 4381,
-      "since": "1.0.0"
+      "since": "1.1.0"
     },
     "encode-asn1-algorithm-identifier.der": {
       "mode": "bytes",
@@ -371,6 +383,12 @@
       "size": 1030,
       "since": "1.0.0"
     },
+    "inspect-attribute-certificate.json": {
+      "mode": "semantic",
+      "hash": "0cb30697c0d68bf5acdd17f2ef9c11b32c3ee7c17764a9edd60bb97ec1f81465",
+      "size": 717,
+      "since": "1.1.0"
+    },
     "inspect-certificate-issuer-signature.json": {
       "mode": "semantic",
       "hash": "4c5522529f5eb24198df6896f9ac3e539e03ca174bc5b5a8285f761fb01bcaf1",
@@ -380,7 +398,7 @@
     "inspect-certificate-private-key-refused.json": {
       "mode": "semantic",
       "hash": "07c24f4f033814b1b28e03dd3ecc1fb338b23b5f190c637d7b8413127e2e9f61",
-      "size": 572,
+      "size": 605,
       "since": "1.0.0"
     },
     "inspect-certificate-summary.json": {
@@ -412,6 +430,12 @@
       "hash": "4b99b431149cf16752d46893fed874d441474e06647b09aef80111c7adb97872",
       "size": 439,
       "since": "1.0.0"
+    },
+    "inspect-ocsp-request.json": {
+      "mode": "semantic",
+      "hash": "25053134144d0c526fb4833c16fd3d3fd0a861841e2ffe4f65832e8a0211d446",
+      "size": 1319,
+      "since": "1.1.0"
     },
     "inspect-ocsp-response.json": {
       "mode": "semantic",
@@ -454,6 +478,12 @@
       "hash": "1424d168c8b1865de797e9027ea3b5f9861885a0148561dddb613c7101fa1933",
       "size": 406,
       "since": "1.0.0"
+    },
+    "inspect-timestamp-request.json": {
+      "mode": "semantic",
+      "hash": "e8cc3647904f9806897a400b7de19c5b9fa41263192ca4c1b1c7bc815f51962b",
+      "size": 396,
+      "since": "1.1.0"
     },
     "inspect-timestamp-response.json": {
       "mode": "semantic",
@@ -544,6 +574,18 @@
       "hash": "738d65af162131999271415bfc0d048f6c5dcf5bb05b22aba58fd440109a527f",
       "size": 1190,
       "since": "1.0.0"
+    },
+    "verify-attribute-certificate-signature-wrong-issuer.json": {
+      "mode": "semantic",
+      "hash": "fef5feb82e9c520a139252f0eba5e27814ff7a8f0d5e5ee84d0cd74900a66eb8",
+      "size": 409,
+      "since": "1.1.0"
+    },
+    "verify-attribute-certificate-signature.json": {
+      "mode": "semantic",
+      "hash": "ceb21466be03695fc516083afc6528c79b5cba669819bbc72433a1eadbada8df",
+      "size": 1161,
+      "since": "1.1.0"
     },
     "verify-certificate-chain-expired.json": {
       "mode": "semantic",

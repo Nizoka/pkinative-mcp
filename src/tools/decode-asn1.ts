@@ -31,7 +31,7 @@ import { z } from 'zod';
 import { MAX_PREVIEW_BYTES, MAX_TREE_NODES } from '../caps.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
 import { ToolError } from '../errors.js';
-import { emitArtefact, outputInputProperties, outputShape } from '../output.js';
+import { deliveryText, emitArtefact, outputInputProperties, outputShape } from '../output.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES } from '../parse-context.js';
 import { guard } from '../pki-errors.js';
 import { LABELS, loadPkiObject, pkiInputSchema, PkiInputSchema, refuseSecretObject } from '../pki-input.js';
@@ -385,7 +385,7 @@ export const DECODE_ASN1_TOOL = defineTool<DecodeAsn1Result>({
         const first = r.nodes[0];
         const head = `${DECODE_ASN1_NAME}: ${r.label ?? 'DER'} (${r.sizeBytes} bytes), ${r.nodeCount} node(s)${r.truncated ? ' (truncated)' : ''}, root ${first?.tagName ?? '—'}`;
         if (r.value !== undefined) return `${head}; ${r.value.type} = ${typeof r.value.value === 'object' && r.value.value !== null ? JSON.stringify(r.value.value) : String(r.value.value)}${r.value.name !== undefined && r.value.name !== null ? ` (${r.value.name})` : ''}.`;
-        if (r.reencode !== undefined) return `${head}; re-encoded ${r.artefact?.sizeBytes ?? 0} bytes (${r.reencode.identical ? 'identical' : 'DIFFERENT'})${r.artefact?.mode === 'file' ? `, written to ${r.artefact.filePath ?? ''}` : ' delivered as the embedded resource'}.`;
+        if (r.reencode !== undefined) return `${head}; re-encoded ${r.artefact?.sizeBytes ?? 0} bytes (${r.reencode.identical ? 'identical' : 'DIFFERENT'})${r.artefact !== undefined ? deliveryText(r.artefact, 'structuredContent.artefact.hex') : ''}.`;
         return `${head}, ${r.diagnostics.length} diagnostic(s).`;
     },
     summary: decodeAsn1Summary,

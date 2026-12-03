@@ -7,7 +7,7 @@ const read = (name) => JSON.parse(readFileSync(new URL(`../src/data/pkinative/${
 const errors = read('errors').errors;
 const reasons = read('reasons').reasons;
 const diagnostics = read('diagnostics').diagnostics;
-const version = read('errors').package?.version ?? '1.0.0';
+const version = read('core-exports').pkinative;
 
 let out = `/**
  * Generated from src/data/pkinative/{errors,reasons,diagnostics}.json (pkinative v${version}).

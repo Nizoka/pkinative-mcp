@@ -11,7 +11,7 @@ import { codeOf } from './_pki-assert.js';
 
 describe('explain_code', () => {
     it('holds every engine code and every wrapper code exactly once', () => {
-        expect(CODE_REGISTRY.size).toBe(57 + 43 + 97 + WRAPPER_CODES.length);
+        expect(CODE_REGISTRY.size).toBe(58 + 43 + 111 + WRAPPER_CODES.length);
         for (const code of PKI_ERROR_CODES) expect(CODE_REGISTRY.get(code)?.kind, code).toBe('error');
         for (const code of PKI_REASON_CODES) expect(CODE_REGISTRY.get(code)?.kind, code).toBe('reason');
         for (const code of PKI_DIAGNOSTIC_CODES) expect(CODE_REGISTRY.get(code)?.kind, code).toBe('diagnostic');

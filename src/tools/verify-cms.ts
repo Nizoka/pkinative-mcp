@@ -9,14 +9,13 @@
  * is parsed once through the call's sink first (so strict:true can refuse
  * and the diagnostics reach the result), then handed to the verifier.
  */
-import { parseSignedData, verifySignedData, type SignerReport } from 'pkinative';
+import { verifySignedData, type SignerReport } from 'pkinative';
 import { z } from 'zod';
 
 import { ContentInputSchema, contentInputSchema, HexSchema, hexSchema, loadContent } from '../content-input.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
-import { ToolError } from '../errors.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES } from '../parse-context.js';
-import { guard, guardAsync } from '../pki-errors.js';
+import { guardAsync, raiseStrictRefusal } from '../pki-errors.js';
 import { LABELS, loadPkiBundle, loadPkiObject, pkiInputSchema, PkiInputSchema } from '../pki-input.js';
 import { PROJECTION_INPUT_PROPERTIES } from '../projection.js';
 import { ALLOW_SHA1_INPUT_PROPERTY } from '../signer.js';
@@ -167,14 +166,6 @@ export async function verifyCmsTool(rawInput: unknown): Promise<CmsVerdict> {
     const input = parseInput(InputSchema, rawInput);
     const ctx = createParseContext(input);
     const der = (await loadPkiObject(input.signedData, 'signedData', LABELS.cms, ctx)).der;
-    // verifySignedData has no diagnostic sink: parsing once first lets the warnings reach strict:true and diagnostics[].
-    try {
-        guard('Cannot read the SignedData', () => parseSignedData(der, { ...ctx.options, allowTrailingData: input.allowTrailingData }));
-    } catch (e) {
-        // Under strict:true the engine refuses at the first warning before any sink call: that refusal is the answer.
-        // Otherwise the verdict below names the reason (PKI_REASON_INPUT_MALFORMED).
-        if (e instanceof ToolError && e.code === 'PKI_STRICT_DIAGNOSTIC') throw e;
-    }
     const content = input.content === undefined ? undefined : (await loadContent(input.content, 'content')).bytes;
     const contentDigest = digestBytes(input.contentDigest, 'contentDigest');
     const anchors = parseCertificates(await loadPkiBundle(input.trustAnchors, 'trustAnchors', LABELS.certificate, ctx), 'trust anchor', ctx);
@@ -201,7 +192,10 @@ export async function verifyCmsTool(rawInput: unknown): Promise<CmsVerdict> {
         allowTrailingData: input.allowTrailingData,
         encodingRules: input.encodingRules,
         ...(ctx.options.limits !== undefined ? { limits: ctx.options.limits } : {}),
+        onDiagnostic: ctx.options.onDiagnostic,
+        ...(ctx.strict ? { strict: true } : {}),
     }));
+    raiseStrictRefusal(report.reasons, 'Cannot verify the SignedData');
     return withDiagnostics({
         valid: report.valid,
         reasons: reasonsView(report.reasons),

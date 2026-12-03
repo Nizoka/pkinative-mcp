@@ -51,6 +51,23 @@ function build(): readonly string[] {
     needles.add(enc.slice(0, 48));
     const rsaEnc = pemBody(fixtureText('rsa.key.enc.pem'));
     needles.add(rsaEnc.slice(0, 48));
+    // The ML-DSA key (1.1.0): node:crypto on Node 22 cannot open it, so its needles are
+    // the bodies and the 32-octet seed read straight from the PKCS#8 (OCTET STRING 04 20).
+    const mlDsaBody = pemBody(fixtureText('mldsa44.key.pem'));
+    const mlDsaDer = Buffer.from(mlDsaBody, 'base64');
+    needles.add(mlDsaBody);
+    needles.add(mlDsaBody.slice(0, 48));
+    needles.add(mlDsaDer.toString('hex'));
+    needles.add(mlDsaDer.toString('hex').slice(0, 64));
+    const seedAt = mlDsaDer.indexOf(Buffer.from([0x04, 0x20]));
+    if (seedAt !== -1) {
+        const seed = mlDsaDer.subarray(seedAt + 2, seedAt + 34);
+        needles.add(seed.toString('hex'));
+        needles.add(seed.toString('base64'));
+        needles.add(seed.toString('base64url'));
+    }
+    const mlDsaEnc = pemBody(fixtureText('mldsa44.key.enc.pem'));
+    needles.add(mlDsaEnc.slice(0, 48));
     return [...needles].filter((n) => n.length >= 8);
 }
 

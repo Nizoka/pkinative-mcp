@@ -68,7 +68,7 @@ describe('looksLikePem', () => {
 });
 
 describe('schemas', () => {
-    it('pkiInputSchema is a closed object with the three exclusive members (terse: it rides on 70 properties of the catalogue)', () => {
+    it('pkiInputSchema is a closed object with the three exclusive members (terse: it rides on 76 properties of the catalogue)', () => {
         const schema = pkiInputSchema('The certificate', ' Extra.');
         expect(schema).toMatchObject({ type: 'object', additionalProperties: false, description: 'The certificate: exactly one of pem / derBase64 / path. Extra.' });
         const properties = schema['properties'] as Record<string, Record<string, unknown>>;
@@ -152,7 +152,7 @@ describe('loadPkiObjects / loadPkiObject / loadPkiBundle', () => {
         expect(err.code).toBe('PKI_PEM_UNEXPECTED_LABEL');
         expect(err.message).toContain('certificate (pem) holds no CERTIFICATE or X509 CERTIFICATE or TRUSTED CERTIFICATE PEM block');
         expect(err.message).toContain('labels present: PRIVATE KEY');
-        expect(err.data).toEqual({ errorClass: 'input', path: 'certificate', remedy: "convert_pem mode:'decode' (lists the labels present)" });
+        expect(err.data).toEqual({ errorClass: 'input', engineError: 'PkiEncodingError', path: 'certificate', remedy: "convert_pem mode:'decode' (lists the labels present)" });
         assertNoSecret(JSON.stringify({ message: err.message, data: err.data }));
     });
 
@@ -338,7 +338,8 @@ describe('isPathInput', () => {
 
 describe('labels', () => {
     it('LABELS covers the RFC 7468 kinds; SECRET_LABELS names every private-key label', () => {
-        expect(Object.keys(LABELS)).toEqual(['certificate', 'csr', 'crl', 'cms', 'privateKey', 'encryptedPrivateKey', 'publicKey', 'any']);
+        expect(Object.keys(LABELS)).toEqual(['certificate', 'csr', 'crl', 'attributeCertificate', 'cms', 'privateKey', 'encryptedPrivateKey', 'publicKey', 'any']);
+        expect(LABELS.attributeCertificate).toEqual(['ATTRIBUTE CERTIFICATE']);
         expect(LABELS.certificate).toEqual(['CERTIFICATE', 'X509 CERTIFICATE', 'TRUSTED CERTIFICATE']);
         expect(LABELS.csr).toEqual(['CERTIFICATE REQUEST', 'NEW CERTIFICATE REQUEST']);
         expect(LABELS.crl).toEqual(['X509 CRL']);

@@ -179,7 +179,7 @@ export const SPKI_VIEW_SCHEMA = {
     additionalProperties: true,
     required: ['kind', 'algorithm', 'publicKeyBits'],
     properties: {
-        kind: { type: 'string', description: 'rsa, rsa-pss, ec, ed25519, ed448, x25519, x448, ml-dsa-44/65/87 or unknown.' },
+        kind: { type: 'string', description: 'rsa, rsa-pss, ec, ed25519, ed448, x25519, x448, ml-dsa-44/65/87, slh-dsa-*, ml-kem-512/768/1024 or unknown.' },
         algorithm: ALGORITHM_VIEW_SCHEMA,
         publicKeyBits: { type: 'integer' },
         modulusBits: { type: 'integer' },

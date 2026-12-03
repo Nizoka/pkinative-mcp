@@ -1,10 +1,10 @@
 /**
- * Autonomous-agent proof (scenario S0–S18): a scripted client with no human
+ * Autonomous-agent proof (scenario S0–S18, with S17b for the engine 1.1.0 readers): a scripted client with no human
  * in the loop drives the server end to end on every transport × era pair —
  *   T1 stdio legacy (2025-11-25 `initialize`)   T2 stdio modern (2026-07-28 envelope)
  *   T3 HTTP legacy (stateless fallback)         T4 HTTP modern + bearer token
  * — with the operator environment an operator would set (a sandbox holding
- * the 42 OpenSSL fixtures under `fixtures/`, a cache directory, a lowered
+ * the 52 fixtures under `fixtures/`, a cache directory, a lowered
  * path-building ceiling).
  *
  * Invariants asserted over the whole run: no interactive step, no unexpected
@@ -158,10 +158,10 @@ describe.each(AGENT_TRANSPORTS)('autonomous scenario over %s', (transport) => {
             }
         });
 
-        it('S1 tools/list: the 34-tool catalogue in registration order (public 24 h cache hint on the modern era)', async () => {
+        it('S1 tools/list: the 38-tool catalogue in registration order (public 24 h cache hint on the modern era)', async () => {
             const list = await agent.request<{ tools: Array<{ name: string; inputSchema: unknown; outputSchema?: unknown; annotations?: Record<string, unknown> }>; ttlMs?: number; cacheScope?: string; resultType?: string }>('tools/list');
             expect(list.tools.map((t) => t.name)).toEqual(toolNames());
-            expect(list.tools).toHaveLength(34);
+            expect(list.tools).toHaveLength(38);
             for (const t of list.tools) {
                 expect(t.inputSchema, t.name).toBeDefined();
                 expect(t.annotations?.['openWorldHint'], t.name).toBe(false);
@@ -181,7 +181,7 @@ describe.each(AGENT_TRANSPORTS)('autonomous scenario over %s', (transport) => {
             expect(d['sandbox']).toMatchObject({ enabled: true, cacheEnabled: true, pinnedInstant: null });
             expect(d['ceilings']).toMatchObject({ maxPathsExplored: 50, env: ['PKINATIVE_MCP_MAX_INPUT_BYTES', 'PKINATIVE_MCP_MAX_KDF_ITERATIONS', 'PKINATIVE_MCP_MAX_PATHS_EXPLORED'] });
             expect(d['network']).toBe('none');
-            expect((d['server'] as { toolCount: number }).toolCount).toBe(34);
+            expect((d['server'] as { toolCount: number }).toolCount).toBe(38);
             const reg = d['registries'] as { errorCodes: unknown[]; reasonCodes: unknown[]; diagnosticCodes: unknown[]; wrapperCodes: unknown[] };
             expect(reg.errorCodes).toHaveLength(PKI_ERROR_CODES.length);
             expect(reg.reasonCodes).toHaveLength(PKI_REASON_CODES.length);
@@ -411,6 +411,9 @@ describe.each(AGENT_TRANSPORTS)('autonomous scenario over %s', (transport) => {
             if (modern) expect(list.ttlMs).toBe(86_400_000);
             const got = await agent.request<{ messages: Array<{ content: { text: string } }> }>('prompts/get', { name: 'verify_before_trust' });
             expect(got.messages[0]?.content.text).toContain('verify_certificate_chain');
+            // Issue #28: the prompt names the member the report carries.
+            expect(got.messages[0]?.content.text).toContain('revocationEvidence');
+            expect(got.messages[0]?.content.text).not.toContain('revocationChecked');
         });
 
         it('S17 explain_code: a reason explained, a vocabulary listed', async () => {
@@ -419,6 +422,23 @@ describe.each(AGENT_TRANSPORTS)('autonomous scenario over %s', (transport) => {
             const all = ok(await agent.callTool('explain_code', { list: true, kind: 'diagnostic', fields: ['count'] }));
             expect(sc(all)['count']).toBe(PKI_DIAGNOSTIC_CODES.length);
             refused(await agent.callTool('explain_code', { code: 'NOT_A_CODE_AT_ALL' }), 'NOT_FOUND');
+        });
+
+        it('S17b engine 1.1.0 readers: a time-stamp request, an OCSP request and an attribute certificate read; one signature judged, its scope stated', async () => {
+            const tsq = ok(await agent.callTool('inspect_timestamp_request', { request: fx('content.tsq'), verbosity: 'summary' }));
+            expect(sc(tsq)).toMatchObject({ hashAlgorithm: 'sha256', certReq: true });
+            const ocsp = ok(await agent.callTool('inspect_ocsp_request', { request: fx('leaf.ocsp-req-signed.der'), verbosity: 'summary' }));
+            expect(sc(ocsp)).toMatchObject({ requestCount: 1, signed: true });
+            const ac = ok(await agent.callTool('inspect_attribute_certificate', { attributeCertificate: fx('acert.pem'), verbosity: 'summary' }));
+            expect(sc(ac)['serialNumberHex']).toBe('4001');
+            const good = ok(await agent.callTool('verify_attribute_certificate_signature', { attributeCertificate: fx('acert.der'), issuer: fx('ed25519.crt.pem') }));
+            expect(sc(good)).toMatchObject({ valid: true, reasons: [], scope: 'signature-only' });
+            expect((sc(good)['notChecked'] as string[]).length).toBeGreaterThan(0);
+            // A negative verdict is a report: valid:false with a reason, never isError.
+            const bad = ok(await agent.callTool('verify_attribute_certificate_signature', { attributeCertificate: fx('acert.der'), issuer: fx('root.crt.pem'), verbosity: 'summary' }));
+            expect(sc(bad)).toMatchObject({ valid: false, reasonCodes: ['PKI_REASON_SIGNATURE_INVALID'] });
+            // A public-key certificate is not an attribute certificate: refused with the engine's code.
+            refused(await agent.callTool('inspect_attribute_certificate', { attributeCertificate: fx('leaf.crt.der') }), 'PKI_X509_VERSION_INVALID');
         });
 
         it('S18 shutdown: every error carried a code and a remedy, no secret left the server, stdout stayed JSON-only, the session closed cleanly', async () => {

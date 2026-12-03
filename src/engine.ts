@@ -19,7 +19,7 @@ const require = createRequire(import.meta.url);
 export const PKINATIVE_VERSION: string = (require('pkinative/package.json') as { version: string }).version;
 
 /** The engine's Node floor (CVE-2026-21713: variable-time PKCS#12 MAC compare below it). */
-export const PKINATIVE_NODE_FLOOR = '^22.22.2 || ^24.14.1 || >=25.8.2';
+export const PKINATIVE_NODE_FLOOR = '^22.22.2 || ^24.14.1 || ^25.8.2 || >=26.0.0';
 
 let _ready: Promise<void> | null = null;
 

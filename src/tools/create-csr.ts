@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
 import { ToolError } from '../errors.js';
 import { NAME_SPEC_SCHEMA, specError } from '../names.js';
-import { ARTEFACT_OUTPUT_PROPERTIES, emitArtefact, outputInputProperties, outputShape, type OutputResult } from '../output.js';
+import { ARTEFACT_OUTPUT_PROPERTIES, deliveryText, emitArtefact, outputInputProperties, type OutputResult, outputShape } from '../output.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES } from '../parse-context.js';
 import { guard, guardAsync } from '../pki-errors.js';
 import { pkiInputSchema, PkiInputSchema } from '../pki-input.js';
@@ -186,5 +186,5 @@ export const CREATE_CSR_TOOL = defineTool<CreateCsrResult>({
         { title: 'From an encrypted key, public key given, written as DER', input: { spec: { subject: { CN: 'svc.example.test' } }, subjectPublicKey: { path: 'fixtures/leaf.pub.pem' }, signer: { key: { path: 'fixtures/leaf.key.enc.pem' }, password: 'test-only-password' }, encoding: 'der', outputMode: 'file', outputPath: 'requests/svc.csr' } },
     ],
     handler: createCsr,
-    text: (r) => `${CREATE_CSR_NAME}: request for ${r.summary.subject} (${r.summary.signatureAlgorithm.name ?? r.summary.signatureAlgorithm.oid}, ${r.summary.extensions.length} extension(s) requested, key from ${r.summary.publicKeyFrom}), ${r.sizeBytes} bytes DER, sha256 ${r.sha256.slice(0, 16)}…, proof of possession verified${r.mode === 'file' ? `, written to ${r.filePath ?? ''}` : ` (${r.encoding} delivered as the embedded resource below)`}.`,
+    text: (r) => `${CREATE_CSR_NAME}: request for ${r.summary.subject} (${r.summary.signatureAlgorithm.name ?? r.summary.signatureAlgorithm.oid}, ${r.summary.extensions.length} extension(s) requested, key from ${r.summary.publicKeyFrom}), ${r.sizeBytes} bytes DER, sha256 ${r.sha256.slice(0, 16)}…, proof of possession verified${deliveryText(r)}.`,
 });

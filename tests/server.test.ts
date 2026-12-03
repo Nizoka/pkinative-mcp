@@ -21,16 +21,17 @@ async function rpc<T = Record<string, unknown>>(method: string, params: Record<s
 
 const OUTPUT_ENV = 'PKINATIVE_MCP_OUTPUT_DIR';
 
-/** The 34 tools of pkinative-mcp 1.0.0, in registration order (= tools/list order). */
+/** The 38 tools of pkinative-mcp 1.1.0 (the 34 of 1.0.0 plus four readers of the engine 1.1.0), in registration order (= tools/list order). */
 export const ALL_TOOLS = [
     // encodings
     'convert_pem', 'resolve_oid', 'compute_fingerprint', 'decode_asn1', 'encode_asn1',
     // certificates and requests
     'inspect_certificate', 'create_certificate', 'encode_x509_structure', 'decode_extension', 'check_certificate_name', 'check_certificate_purpose', 'inspect_csr', 'create_csr',
+    'inspect_attribute_certificate', 'verify_attribute_certificate_signature',
     // paths, CRLs, OCSP
-    'verify_certificate_chain', 'build_certificate_path', 'validate_certificate_path', 'inspect_crl', 'check_crl_revocation', 'create_ocsp_request', 'inspect_ocsp_response', 'check_ocsp_status',
+    'verify_certificate_chain', 'build_certificate_path', 'validate_certificate_path', 'inspect_crl', 'check_crl_revocation', 'create_ocsp_request', 'inspect_ocsp_request', 'inspect_ocsp_response', 'check_ocsp_status',
     // CMS and time-stamps
-    'sign_cms', 'verify_cms', 'inspect_cms', 'amend_cms', 'create_timestamp_request', 'inspect_timestamp', 'verify_timestamp',
+    'sign_cms', 'verify_cms', 'inspect_cms', 'amend_cms', 'create_timestamp_request', 'inspect_timestamp_request', 'inspect_timestamp', 'verify_timestamp',
     // keys
     'inspect_private_key', 'inspect_pkcs12', 'open_pkcs12',
     // meta
@@ -90,7 +91,7 @@ describe('server', () => {
         expect(__serverMetadata.description).toMatch(/no network ever/);
     });
 
-    it('registers exactly the 34 tools of 1.0.0, in catalogue order', () => {
+    it('registers exactly the 38 tools of 1.1.0, in catalogue order', () => {
         expect(toolNames()).toEqual(ALL_TOOLS);
     });
 
@@ -132,8 +133,17 @@ describe('server', () => {
         }
         const got = (await rpc('prompts/get', { name: 'governance_contract' })) as { messages: Array<{ role: string; content: { type: string; text: string } }> };
         expect(got.messages[0]?.content.text).toMatch(/DRAFTSMAN/);
+        // Issue #23: the server has three runtime dependencies, and its governance prompt says so.
+        const listed = (await rpc('prompts/list', {})) as { prompts: Array<{ name: string; description: string }> };
+        const governance = listed.prompts.find((p) => p.name === 'governance_contract');
+        expect(governance?.description).toContain('three runtime dependencies');
+        expect(governance?.description).not.toContain('zero runtime dependencies');
         const keys = (await rpc('prompts/get', { name: 'open_keys_safely' })) as { messages: Array<{ content: { text: string } }> };
         expect(keys.messages[0]?.content.text).toContain('PKINATIVE_MCP_PASSWORD');
+        // Issue #27: an encrypted key shows its PBES2 parameters only, and the export holds the CRLs too.
+        expect(keys.messages[0]?.content.text).toContain('for an encrypted key only its PBES2 parameters');
+        expect(keys.messages[0]?.content.text).toContain('then the CRLs');
+        expect(keys.messages[0]?.content.text).not.toContain('certificates only');
         const err = await rpc('prompts/get', { name: 'nope' }).catch((e: unknown) => e);
         expect(err).toBeInstanceOf(McpRpcError);
         expect((err as McpRpcError).code).toBe(-32602);

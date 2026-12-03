@@ -6,8 +6,10 @@ import { CREATE_CERTIFICATE_TOOL } from './create-certificate.js';
 import { CREATE_CSR_TOOL } from './create-csr.js';
 import { DECODE_EXTENSION_TOOL } from './decode-extension.js';
 import { ENCODE_X509_STRUCTURE_TOOL } from './encode-x509-structure.js';
+import { INSPECT_ATTRIBUTE_CERTIFICATE_TOOL } from './inspect-attribute-certificate.js';
 import { INSPECT_CERTIFICATE_TOOL } from './inspect-certificate.js';
 import { INSPECT_CSR_TOOL } from './inspect-csr.js';
+import { VERIFY_ATTRIBUTE_CERTIFICATE_SIGNATURE_TOOL } from './verify-attribute-certificate-signature.js';
 
 export const CERTIFICATE_TOOLS: readonly ToolDefinition[] = [
     INSPECT_CERTIFICATE_TOOL,
@@ -18,4 +20,6 @@ export const CERTIFICATE_TOOLS: readonly ToolDefinition[] = [
     CHECK_CERTIFICATE_PURPOSE_TOOL,
     INSPECT_CSR_TOOL,
     CREATE_CSR_TOOL,
+    INSPECT_ATTRIBUTE_CERTIFICATE_TOOL,
+    VERIFY_ATTRIBUTE_CERTIFICATE_SIGNATURE_TOOL,
 ];

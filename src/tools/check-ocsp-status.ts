@@ -200,6 +200,7 @@ export async function checkOcspStatusTool(rawInput: unknown): Promise<OcspStatus
         ...(input.staleTolerance !== undefined ? { staleTolerance: input.staleTolerance } : {}),
         ...(input.futureTolerance !== undefined ? { futureTolerance: input.futureTolerance } : {}),
         onDiagnostic: ctx.options.onDiagnostic,
+        ...(ctx.strict ? { strict: true } : {}),
     }));
     return withDiagnostics({
         valid: reasons.length === 0,

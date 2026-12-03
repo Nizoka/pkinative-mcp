@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { ContentInputSchema, contentInputSchema, HexSchema, hexSchema, loadContent } from '../content-input.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
 import { ToolError } from '../errors.js';
-import { ARTEFACT_OUTPUT_PROPERTIES, emitArtefact, outputInputProperties, outputShape, type OutputResult } from '../output.js';
+import { ARTEFACT_OUTPUT_PROPERTIES, deliveryText, emitArtefact, outputInputProperties, type OutputResult, outputShape } from '../output.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES } from '../parse-context.js';
 import { guard } from '../pki-errors.js';
 import { randomNonceInteger } from '../random.js';
@@ -161,5 +161,5 @@ export const CREATE_TIMESTAMP_REQUEST_TOOL = defineTool<CreateTimestampRequestRe
         { title: 'A SHA-384 request over a precomputed digest, pinned nonce and policy, as hex', input: { digestHex: '00'.repeat(48), hashAlgorithm: 'SHA-384', nonce: '42', policy: '1.3.6.1.4.1.99999.1', certReq: false, encoding: 'hex' } },
     ],
     handler: createTimestampRequestTool,
-    text: (r) => `${CREATE_TIMESTAMP_REQUEST_NAME}: TimeStampReq ${r.summary.hashAlgorithm} ${r.summary.imprintHex.slice(0, 16)}…${r.summary.nonce !== null ? `, nonce ${r.summary.nonce}${r.summary.randomNonce ? ' (random)' : ''}` : ', no nonce'}${r.summary.policy !== null ? `, policy ${r.summary.policy}` : ''}, certReq ${r.summary.certReq}, ${r.sizeBytes} bytes DER, sha256 ${r.sha256.slice(0, 16)}…${r.mode === 'file' ? `, written to ${r.filePath ?? ''}` : ` (${r.encoding} delivered as the embedded resource below)`}. POST it to your TSA as application/timestamp-query.`,
+    text: (r) => `${CREATE_TIMESTAMP_REQUEST_NAME}: TimeStampReq ${r.summary.hashAlgorithm} ${r.summary.imprintHex.slice(0, 16)}…${r.summary.nonce !== null ? `, nonce ${r.summary.nonce}${r.summary.randomNonce ? ' (random)' : ''}` : ', no nonce'}${r.summary.policy !== null ? `, policy ${r.summary.policy}` : ''}, certReq ${r.summary.certReq}, ${r.sizeBytes} bytes DER, sha256 ${r.sha256.slice(0, 16)}…${deliveryText(r)}. POST it to your TSA as application/timestamp-query.`,
 });

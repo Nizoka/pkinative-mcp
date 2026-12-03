@@ -17,7 +17,7 @@ import { ToolError } from '../errors.js';
 import { SIGNING_KEY_VIEW_SCHEMA, signingKeyView, type SigningKeyView } from '../key-views.js';
 import { ARTEFACT_OUTPUT_PROPERTIES, outputInputProperties, outputShape, writeSandboxedText, type OutputResult } from '../output.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES } from '../parse-context.js';
-import { guard, guardAsync } from '../pki-errors.js';
+import { guard, guardAsync, raiseStrictRefusal } from '../pki-errors.js';
 import { LABELS, loadPkiObject, pkiInputSchema, PkiInputSchema } from '../pki-input.js';
 import { PROJECTION_INPUT_PROPERTIES } from '../projection.js';
 import { PASSWORD_INPUT_PROPERTY, PasswordSchema, resolvePassword, secretRequired } from '../secrets.js';
@@ -187,6 +187,7 @@ export async function openPkcs12Tool(rawInput: unknown): Promise<OpenPkcs12Resul
         allowUnverifiedIntegrity: input.allowUnverifiedIntegrity,
         ...(rsaAlgorithm !== undefined ? { rsaAlgorithm } : {}),
     }));
+    raiseStrictRefusal(report.reasons, 'Cannot open the PKCS#12 file');
 
     let artefact: OutputResult | undefined;
     // Nothing is exported from a file that did not open: neither an unauthenticated certificate nor an empty bundle.

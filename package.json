@@ -1,7 +1,7 @@
 {
     "name": "pkinative-mcp",
-    "version": "1.0.0",
-    "description": "Model Context Protocol (MCP) server for PKI: inspect and verify X.509 certificates, CSRs, CRLs, OCSP responses, CMS SignedData and RFC 3161 timestamps; build and validate certificate chains (RFC 5280 path validation, name and purpose checks, CRL and OCSP revocation); create certificates, CSRs, CMS signatures, OCSP and timestamp requests; open PKCS#8 and PKCS#12 without ever returning a key byte; decode ASN.1, PEM and OIDs. 34 tools on the pkinative engine, OpenSSL interoperability validated in CI, no network ever, for Claude, Cursor, ChatGPT and any MCP client.",
+    "version": "1.1.0",
+    "description": "Model Context Protocol (MCP) server for PKI: inspect and verify X.509 certificates, CSRs, CRLs, OCSP responses, CMS SignedData, RFC 3161 timestamps and RFC 5755 attribute certificates; build and validate certificate chains (RFC 5280 path validation, name and purpose checks, CRL and OCSP revocation); create certificates, CSRs, CMS signatures, OCSP and timestamp requests; open PKCS#8 and PKCS#12 without ever returning a key byte; decode ASN.1, PEM and OIDs. 38 tools on the pkinative engine, OpenSSL interoperability validated in CI, no network ever, for Claude, Cursor and any MCP client (ChatGPT only through an HTTPS tunnel you run yourself).",
     "mcpName": "io.github.Nizoka/pkinative-mcp",
     "keywords": [
         "mcp",
@@ -53,7 +53,25 @@
         "cursor",
         "chatgpt",
         "llm",
-        "agent-tools"
+        "agent-tools",
+        "rfc6960",
+        "rfc5652",
+        "rfc7292",
+        "rfc9579",
+        "rfc5755",
+        "attribute-certificate",
+        "ocsp-request",
+        "timestamp-request",
+        "path-building",
+        "ml-dsa",
+        "post-quantum",
+        "json-schema",
+        "sbom",
+        "supply-chain",
+        "ai-agents",
+        "llm-tools",
+        "devsecops",
+        "webcrypto"
     ],
     "homepage": "https://github.com/Nizoka/pkinative-mcp#readme",
     "bugs": {
@@ -64,7 +82,21 @@
         "url": "git+https://github.com/Nizoka/pkinative-mcp.git"
     },
     "license": "MIT",
-    "author": "Nizoka",
+    "author": "Nizoka <hello@pkinative.dev> (https://pkinative.dev)",
+    "funding": [
+        {
+            "type": "github",
+            "url": "https://github.com/sponsors/Nizoka"
+        },
+        {
+            "type": "individual",
+            "url": "https://plika.app"
+        },
+        {
+            "type": "bitcoin",
+            "url": "https://github.com/Nizoka/pkinative-mcp/blob/main/SUPPORT.md#bitcoin"
+        }
+    ],
     "type": "module",
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",
@@ -87,7 +119,7 @@
         "llms.txt"
     ],
     "engines": {
-        "node": ">=22"
+        "node": "^22.22.2 || ^24.14.1 || ^25.8.2 || >=26.0.0"
     },
     "sideEffects": false,
     "scripts": {
@@ -110,10 +142,13 @@
         "verify:samples": "npx tsx scripts/verify-samples.ts",
         "verify:docs": "npx tsx scripts/verify-docs.ts",
         "verify:tool-shape": "npx tsx scripts/tool-shape.ts --check",
+        "surface": "npx tsx scripts/build-surface.ts",
         "verify:issue": "node scripts/verify-issue.mjs",
         "corpus:pki": "npx tsx scripts/generate-pki-corpus.ts",
         "validate:pki": "npx tsx scripts/validate-pki.ts",
+        "compat:previous": "npx tsx scripts/run-compat.ts",
         "agents:rules": "npx tsx scripts/build-claude-rules.ts",
+        "demo:gif": "npx tsx scripts/build-demo-gif.ts",
         "release:prepare": "npx tsx scripts/release-prepare.ts",
         "hooks:install": "node scripts/install-git-hooks.mjs",
         "hooks:uninstall": "node scripts/install-git-hooks.mjs --uninstall",
@@ -121,18 +156,18 @@
     },
     "dependencies": {
         "@modelcontextprotocol/server": "^2.0.0",
-        "pkinative": "^1.0.0",
+        "pkinative": "^1.1.0",
         "zod": "^4.2.0"
     },
     "devDependencies": {
         "@eslint/js": "^9.18.0",
         "@types/node": "^22.10.5",
-        "@vitest/coverage-v8": "^4.1.11",
+        "@vitest/coverage-v8": "^4.1.12",
         "eslint": "^9.18.0",
         "tsx": "^4.22.4",
         "typescript": "^5.7.3",
-        "typescript-eslint": "^8.20.0",
-        "vitest": "^4.1.11"
+        "typescript-eslint": "^8.74.0",
+        "vitest": "^4.1.12"
     },
     "packageManager": "npm@10.9.2",
     "overrides": {
