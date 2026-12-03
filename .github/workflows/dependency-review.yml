@@ -1,10 +1,30 @@
 name: Dependency Review
 
-# Blocks a pull request that introduces a dependency with a known high or
+# Fails on a pull request that introduces a dependency with a known high or
 # critical vulnerability, or one under a licence outside the allow-list.
 # pkinative-mcp has exactly three runtime dependencies (pkinative, the MCP SDK,
-# zod), so this covers the dev toolchain and any attempt to add a fourth
+# zod), so this covers them, the dev toolchain, and any attempt to add a fourth
 # runtime one — the project's first hard rule (.github/AGENT_RULES.md rule 1).
+# `dependency-review` is a required check in .github/rulesets/main.json, so the
+# failure blocks the merge.
+#
+# The allow-list is the permissive licences the dependency trees use: the
+# three runtime ones and the dev toolchain. lightningcss is MPL-2.0: Vitest's
+# bundler pulls it in, it runs unmodified at test time and never ships, so it
+# is named package by package rather than allowing MPL-2.0 everywhere. The same
+# rule covers the Python linter of the publish gate
+# (scripts/data/lint-python-requirements.txt): pkilint and its dependencies
+# run unmodified in CI over the certificates the server creates and never ship
+# (MIT-0, MPL-2.0 and public-domain files among them), so each is named.
+# The REUSE tool and python-debian, the one dependency of it under the GPL,
+# run the same way in the `workflow lint` job of ci.yml
+# (scripts/data/reuse-requirements.txt): never shipped, never linked, so their
+# copyleft never reaches a user. Exempted by name, as in pkinative and
+# pkinative-cli: a GPL package anywhere else still fails this check.
+# caniuse-lite is a data table under CC-BY-4.0 in the tree of Jazzer.js, the
+# fuzzing engine pinned in .clusterfuzzlite/engine/: installed only inside the
+# fuzzing image, never shipped, so it is named alone rather than allowing
+# CC-BY-4.0.
 #
 # Needs the repository's Dependency graph enabled (Settings → Code security).
 
@@ -15,23 +35,33 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: dependency-review-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   dependency-review:
+    # The required check name (.github/rulesets/main.json) — keep it equal.
+    name: dependency-review
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: read
-      # Needed for comment-summary-in-pr.
-      pull-requests: write
+      contents: read # Read the manifests and lockfile on both sides of the diff.
+      pull-requests: write # Needed for comment-summary-in-pr.
 
     steps:
       - name: Harden the runner
-        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
         with:
-          egress-policy: audit
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            api.securityscorecards.dev:443
+            api.deps.dev:443
 
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -39,12 +69,25 @@ jobs:
         uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
         with:
           fail-on-severity: high
-          allow-licenses: MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0, 0BSD, CC0-1.0, Unlicense
-          # scripts/data/lint-python-requirements.txt pins pkilint and its tree for the
-          # publish-profile linter (tests/interop/lint.test.ts): a tool that runs on the CI
-          # runner, never a dependency of the package, hash-pinned (`--require-hashes`).
-          # Four of them carry licences the allow-list does not name (MIT-0, MPL-2.0 and
-          # public-domain terms); they are exempted by package, not by licence, so a new
-          # licence anywhere else still blocks.
-          allow-dependencies-licenses: pkg:pypi/cffi, pkg:pypi/iso4217, pkg:pypi/pkilint, pkg:pypi/publicsuffixlist
+          allow-licenses: MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0, 0BSD, CC0-1.0, Unlicense, BlueOak-1.0.0, Python-2.0
+          allow-dependencies-licenses: >-
+            pkg:npm/lightningcss,
+            pkg:npm/lightningcss-android-arm64,
+            pkg:npm/lightningcss-darwin-arm64,
+            pkg:npm/lightningcss-darwin-x64,
+            pkg:npm/lightningcss-freebsd-x64,
+            pkg:npm/lightningcss-linux-arm-gnueabihf,
+            pkg:npm/lightningcss-linux-arm64-gnu,
+            pkg:npm/lightningcss-linux-arm64-musl,
+            pkg:npm/lightningcss-linux-x64-gnu,
+            pkg:npm/lightningcss-linux-x64-musl,
+            pkg:npm/lightningcss-win32-arm64-msvc,
+            pkg:npm/lightningcss-win32-x64-msvc,
+            pkg:pypi/pkilint,
+            pkg:pypi/cffi,
+            pkg:pypi/iso4217,
+            pkg:pypi/publicsuffixlist,
+            pkg:pypi/reuse,
+            pkg:pypi/python-debian,
+            pkg:npm/caniuse-lite
           comment-summary-in-pr: on-failure

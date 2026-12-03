@@ -1,20 +1,19 @@
 # Documentation consistency
 # =========================
-# ci.yml deliberately ignores `docs/**` and `**.md`, so a documentation-only
-# pull request triggers no workflow at all. That is how a tool count, an error
-# code table or an operator-variable list outlives the source it describes.
+# ci.yml runs the whole gate — verify:docs included — on every pull request
+# (it has no path filter: its jobs are required checks). This workflow is the
+# fast, documentation-only answer to the same question: it runs
+# scripts/verify-docs.ts, which cross-checks every version, count and
+# inventory quoted in the documentation and the agent files (AGENTS.md,
+# CLAUDE.md, llms.txt, .claude/, the instructions) against the tree — the
+# tools, the wrapper codes, the PKINATIVE_MCP_* variables of server.json, the
+# engine limits, the generated `.claude/rules/`. Advisory: no job here is a
+# required check, which is why it may keep its path filter.
 #
-# This workflow closes that gap: it runs scripts/verify-docs.ts, which
-# cross-checks every version, count and inventory quoted in the documentation
-# and the agent files (AGENTS.md, CLAUDE.md, llms.txt, .claude/, the
-# instructions) against the tree — the 34 tools, the wrapper codes, the nine
-# PKINATIVE_MCP_* variables of server.json, the 22 limits, the generated
-# `.claude/rules/`.
-#
-# The PR job is hermetic (no network). A weekly scheduled job adds --online,
-# which compares the manifest against the npm registry, so a published release
-# that the docs have not caught up with surfaces on its own rather than at the
-# next audit.
+# The PR job is hermetic (no network beyond the install). A weekly scheduled
+# job adds --online, which compares the manifest against the npm registry, so
+# a published release that the docs have not caught up with surfaces on its
+# own rather than at the next audit.
 
 name: Docs
 
@@ -72,17 +71,21 @@ jobs:
 
     steps:
       - name: Harden the runner
-        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
         with:
-          egress-policy: audit
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            registry.npmjs.org:443
 
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -105,18 +108,24 @@ jobs:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
 
     steps:
+      # The install, and the one anonymous read of --online: the `latest`
+      # manifest of each package on registry.npmjs.org.
       - name: Harden the runner
-        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
         with:
-          egress-policy: audit
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            registry.npmjs.org:443
 
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: npm

@@ -1,0 +1,31 @@
+# REUSE 3.3 (https://reuse.software/spec-3.3/): the copyright and licence of
+# every file, in one place, so no source file carries a header. `reuse lint`
+# (the `workflow lint` job of .github/workflows/ci.yml) must report the
+# project compliant.
+#
+# Order matters: when several annotations match a file, the last one wins.
+version = 1
+SPDX-PackageName = "pkinative-mcp"
+SPDX-PackageSupplier = "Nizoka"
+SPDX-PackageDownloadLocation = "https://github.com/Nizoka/pkinative-mcp"
+
+# Everything pkinative-mcp writes — the server, the tests, the scripts, the
+# documents — and everything it carries from its siblings under the same
+# copyright and licence (THIRD-PARTY-NOTICES.md, "Vendored material"): the
+# pkinative registries under src/data/pkinative/ and docs/data/, the modules
+# adapted from pkinative-cli, and the OpenSSL-made TEST-ONLY fixtures of
+# tests/fixtures/ (made for pkinative-cli with its own keys, names and
+# commands: tests/fixtures/PROVENANCE.md).
+[[annotations]]
+path = "**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Nizoka"
+SPDX-License-Identifier = "MIT"
+
+# The MCP registry's server.json schema, vendored byte for byte so the gate's
+# `server-json` step validates server.json offline (THIRD-PARTY-NOTICES.md).
+[[annotations]]
+path = "tests/_fixtures/server.schema.2025-12-11.json"
+precedence = "override"
+SPDX-FileCopyrightText = "2024-2025 Model Context Protocol a Series of LF Projects, LLC."
+SPDX-License-Identifier = "Apache-2.0 AND MIT"
