@@ -85,6 +85,12 @@ _Released YYYY-MM-DD_
 
 - ...
 
+## Downstream integration notes
+
+<!-- What a reader of this server must know to follow the release: pkinative.dev (the engine's `npm run satellites:sync` reads these bullets as the ledger of docs/assets/surface.json), hosts, scripts and agents. One bullet per change, naming the list of the surface it moves: a new tool moves `tools` (and `inputs:<tool>` when an existing tool gains an input), a prompt `prompts`, an operator variable `envVars`, a wrapper code `wrapperCodes`, a `PKI_*` code the wrapper raises `errorCodes`. Keep this section even when the surface did not move ("the surface is unchanged"), and re-run `npx tsx scripts/build-surface.ts --write` after editing it. -->
+
+- ...
+
 ## Install
 
 \`\`\`bash
@@ -123,7 +129,8 @@ No breaking changes. Drop-in replacement for vX.Y.Z-1.
 - GitHub Release title format: vX.Y.Z - short description. The GitHub Release body is this file.
 - Decide SemVer level first (major/minor/patch); decide `TOOL_API_VERSION` separately, under docs/API_STABILITY.md.
 - Keep the sections in the order above and omit the empty ones.
-- Mirror bullets in CHANGELOG.md, and add the compare link for the new `## [X.Y.Z]` heading (`verify:docs` rule `changelog-ladder`).
+- Mirror bullets in CHANGELOG.md under the heading `release-prepare` stamps, `## [X.Y.Z] – YYYY-MM-DD` (an en dash, with its compare link: `verify:docs` rule `changelog-ladder`).
+- `## Downstream integration notes` is the ledger of docs/assets/surface.json (`verify:docs` rule `surface-sync`): one bullet per line a reader downstream must act on.
 - Use conventional prefixes: feat(scope), fix(scope), chore(scope), docs(scope), ci(scope).
 - Every figure quoted (tests, coverage, tools, samples, corpus verdicts, the size of tools/list) comes from a command run on the release branch — never typed from memory. `docs/assets/ecosystem.json` is the single source of counts; `npm run verify:docs` holds the note to it.
 - Never name an input, enum value, tool, wrapper code, `PKI_*` code or operator variable that does not exist: check `src/` first.

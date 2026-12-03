@@ -1,9 +1,10 @@
 # Time-stamp guide — RFC 3161 requests, tokens and counter time-stamps (for AI agents and operators)
 
-Applies to pkinative-mcp v1.0.0 · pkinative 1.0.0.
+Applies to pkinative-mcp v1.1.0 · pkinative 1.1.0.
 
-This guide explains how the four time-stamp tools — `create_timestamp_request`,
-`inspect_timestamp`, `verify_timestamp` and `amend_cms add-timestamp` — fit together with
+This guide explains how the five time-stamp tools — `create_timestamp_request`,
+`inspect_timestamp_request`, `inspect_timestamp`, `verify_timestamp` and
+`amend_cms add-timestamp` — fit together with
 `sign_cms` and `verify_cms`, what the **counter time-stamp** of a CMS signature actually
 stamps, and what a verified token proves. The server-side recipe is the `sign_and_timestamp`
 prompt; the signing side is in [SIGNING.md](SIGNING.md).
@@ -18,6 +19,7 @@ prompt; the signing side is in [SIGNING.md](SIGNING.md).
 | **Attach** | The TSA's token as `id-aa-signatureTimeStampToken` (CAdES-T / PAdES B-T), imprint checked first | `amend_cms { operation: 'add-timestamp', token }` | no |
 | **Verdict** | Every signer, every chain, every time-stamp, offline revocation in one call | `verify_cms { atTimeStamp: true }` | no |
 | a token alone | The RFC 3161 verdict against the request, the data or the digest it stamps | `verify_timestamp` | no |
+| a request alone | What a `.tsq` asks a TSA to stamp: imprint, policy, nonce, `certReq` | `inspect_timestamp_request` | no |
 
 The server never talks to a TSA: `create_timestamp_request` produces bytes the caller
 transports, and the response comes back as an input. Worked examples:
@@ -28,7 +30,9 @@ transports, and the response comes back as an input. Worked examples:
 [`amend-cms-add-timestamp-refused.json`](../../examples/amend-cms-add-timestamp-refused.json),
 [`verify-timestamp-response-request.json`](../../examples/verify-timestamp-response-request.json),
 [`verify-timestamp-token-digest.json`](../../examples/verify-timestamp-token-digest.json),
-[`inspect-timestamp-response.json`](../../examples/inspect-timestamp-response.json).
+[`inspect-timestamp-response.json`](../../examples/inspect-timestamp-response.json),
+[`inspect-timestamp-request.json`](../../examples/inspect-timestamp-request.json),
+[`create-timestamp-request-then-inspect.json`](../../examples/create-timestamp-request-then-inspect.json).
 
 ```jsonc
 // 1. Sign (chain embedded, signingTime pinned)
@@ -83,6 +87,30 @@ The summary carries `hashAlgorithm`, `imprintHex`, `nonce` (decimal), `randomNon
 request — imprint, nonce and policy together. Output DER (default, `.tsq`), PEM or hex;
 `openssl ts -query -in req.tsq -text` prints it (the corpus gate's check).
 
+## Reading a request (`inspect_timestamp_request`)
+
+The RFC 3161 §2.4.1 report of a TimeStampReq — the `.tsq` `create_timestamp_request` wrote,
+or one another client made: `version`, the message imprint asked to be stamped (algorithm +
+hex digest — compare `hashedMessage` with `compute_fingerprint` of the content), the TSA
+`policy` (null = the TSA chooses), the `nonce` (decimal, the form `create_timestamp_request`
+reports; null = none, so a replayed answer cannot be told apart), `certReq` and the
+extensions. `verbosity: 'summary'` keeps the algorithm, the imprint, the policy, the nonce
+and `certReq`. It reads what is **asked** and judges nothing: an extension it does not
+recognise is kept, not refused, and whether a token answers this request is
+`verify_timestamp`'s verdict — pass the same bytes as its `request`. A TimeStampReq is always
+read as DER, so the tool takes no `encodingRules`. Bytes that are not a TimeStampReq are
+`PKI_CMS_STRUCTURE_INVALID` (a response or a token is `inspect_timestamp`'s input); a version
+other than 1 is `PKI_CMS_VERSION_UNSUPPORTED`.
+
+```jsonc
+// examples/create-timestamp-request-then-inspect.json — write a request, read it back
+{ "tool": "create_timestamp_request", "arguments": {
+  "data": { "path": "fixtures/content.txt" }, "hashAlgorithm": "SHA-256", "nonce": "0x0102030405060708", "certReq": true } }
+{ "tool": "inspect_timestamp_request", "arguments": {
+  "request": { "derBase64": "<from the call above>" }, "fields": ["messageImprint", "nonce", "certReq", "policy"] } }
+// → the imprint and the nonce the reader reports are the ones the writer was given
+```
+
 ## Reading a response (`inspect_timestamp`)
 
 A `.tsr` (TimeStampResp: `status`, `statusStrings`, `failInfo`, and the token when granted),
@@ -108,6 +136,13 @@ for deployed TSAs that are not — RFC 3161 §2.3 requires it critical), and rev
 the `crls` / `ocspResponses` you supply (`requireRevocation: true` demands evidence for the
 TSA's end-entity certificate; its intermediates are judged from what you pass).
 `genTime` / `earliest` / `latest` (accuracy applied) are established only when `valid`.
+
+`strict: true` is honoured inside the verdict: the engine refuses the first warning it meets
+while verifying, and the call answers `isError` `PKI_STRICT_DIAGNOSTIC` — an error, never
+`valid: false`. This is new in 1.1.0: in 1.0.0 `verify_timestamp` accepted `strict` and never
+escalated. An OpenSSL-made token carries `PKI_DIAG_CMS_SET_NOT_SORTED`, so the fixture token
+that is `valid: true` by default is refused under `strict: true`; `verify_cms` behaves the
+same way.
 
 ```jsonc
 // examples/verify-timestamp-response-request.json

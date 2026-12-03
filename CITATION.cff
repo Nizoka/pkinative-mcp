@@ -4,12 +4,13 @@ title: pkinative-mcp
 type: software
 authors:
   - name: Nizoka
-    website: "https://github.com/Nizoka"
+    email: "hello@pkinative.dev"
+    website: "https://pkinative.dev"
 repository-code: "https://github.com/Nizoka/pkinative-mcp"
 url: "https://github.com/Nizoka/pkinative-mcp"
 abstract: >-
   Model Context Protocol (MCP) server bridging the zero-dependency pkinative
-  PKI engine to AI clients. Provides 34 tools for inspecting and verifying
+  PKI engine to AI clients. Provides 38 tools for inspecting and verifying
   X.509 certificates, certification requests, CRLs, OCSP responses, CMS
   SignedData messages and RFC 3161 time-stamps; building and validating
   certificate chains (RFC 5280 path validation, RFC 6125 name checks,
@@ -23,8 +24,8 @@ abstract: >-
   integration. Speaks MCP 2026-07-28 with automatic fallback for 2024- and
   2025-era clients and makes no network call, ever.
 license: MIT
-version: 1.0.0
-date-released: "2026-10-13"
+version: 1.1.0
+date-released: "2026-12-03"
 keywords:
   - mcp
   - model-context-protocol

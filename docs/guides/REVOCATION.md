@@ -1,6 +1,6 @@
 # Revocation guide — CRL and OCSP without a network (for AI agents and operators)
 
-Applies to pkinative-mcp v1.0.0 · pkinative 1.0.0.
+Applies to pkinative-mcp v1.1.0 · pkinative 1.1.0.
 
 This guide explains how revocation is judged when the server **never fetches anything**:
 where the evidence comes from, how `create_ocsp_request` builds the request you send, how
@@ -14,11 +14,12 @@ server-side recipe is the `offline_revocation` prompt.
 | --- | --- | --- |
 | Where to fetch | `inspect_certificate` → `extensions` `crlDistributionPoints` (the CRL URL) and `authorityInfoAccess` (the OCSP responder URL) | — |
 | Build the OCSP request | `create_ocsp_request { certificate, issuer, hashAlgorithm, nonce }` → the DER you POST | **you** (`Content-Type: application/ocsp-request`) |
+| Read a request back | `inspect_ocsp_request { request }` → every CertID asked about with its `certIdHex`, the nonce, what a signed request states | — |
 | Fetch the CRL | — | **you** (`curl`, `openssl crl`, …) |
 | Judge one certificate against a CRL | `check_crl_revocation { certificate, crl, delta?, issuer, at }` | — |
 | Judge one certificate against an OCSP response | `check_ocsp_status { response, certificate, issuer, responder?, nonce, requireNonce, at }` | — |
 | The whole chain in one call | `verify_certificate_chain { …, crls: […], ocspResponses: […], requireRevocation: true }` (and `verify_cms`, `verify_timestamp`) | — |
-| The facts only | `inspect_crl { crl, find, issuer }`, `inspect_ocsp_response { response, responder }` | — |
+| The facts only | `inspect_crl { crl, find, issuer }`, `inspect_ocsp_request { request }`, `inspect_ocsp_response { response, responder }` | — |
 
 Doctrine: no network, ever (`describe_engine.refusals`; `network: 'none'`). The engine
 judges bytes; the transport is the caller's — a browser, `curl`, your own service.
@@ -108,6 +109,23 @@ embedded certificates, `noncePresent` — and `responder` adds ONE signature che
 the embedded certificates are tried and the one that verifies is named
 ([`inspect-ocsp-response.json`](../../examples/inspect-ocsp-response.json)).
 
+`inspect_ocsp_request` reads the other half — the request `create_ocsp_request` wrote, or
+one another client made: every CertID asked about (hash algorithm, `issuerNameHash`,
+`issuerKeyHash`, serial) with `certIdHex`, its DER exactly as encoded, the requestor name as
+stated, the request extensions and `nonceHex`
+([`inspect-ocsp-request.json`](../../examples/inspect-ocsp-request.json)). `certIdHex` is the
+handle: it equals `summary.certIdHex` of `create_ocsp_request` and `certIdHex` of
+`check_ocsp_status` for the same certificate, issuer and hash, so which certificate a request
+is about is a string comparison, not a hash to re-derive. A nonce outside the 1 to 128
+octets of RFC 9654 is returned as is and reported (`PKI_DIAG_OCSP_NONCE_LENGTH`), never
+refused: this reader is not the responder. It reads what is **asked** and authenticates
+nobody — for a signed request `signature` gives the algorithm and the certificates carried,
+and `signature.verified` is always `false`, because pkinative verifies no request signature
+(`describe_engine.refusals`). Nothing pairs a request with its response for you either:
+compare the CertID and the nonce yourself, or let `check_ocsp_status` judge the response
+against the certificate and the `nonce` you sent. Bytes that are not an OCSPRequest are
+`PKI_X509_STRUCTURE_INVALID` (a response is `inspect_ocsp_response`'s input).
+
 ### The CertID hash defaults to SHA-1
 
 RFC 6960 identifies the certificate by hashes of the issuer name and key, and SHA-1 is what
@@ -123,7 +141,7 @@ response answered, unless `hashAlgorithm` says otherwise, and reports it in `has
 `verify_certificate_chain { leaf, candidates, trustAnchors, crls: […], ocspResponses: […], requireRevocation: true, at }`
 judges the path from the evidence given — `requireRevocation: true` demands authenticated
 evidence for the **end-entity** certificate (the engine's rule); an intermediate is judged
-from the evidence you pass and `revocationEvidence` counts what covered the path — plus, for `verify_cms`,
+from the evidence you pass and `revocationEvidence` counts the CRLs and OCSP responses you passed — plus, for `verify_cms`,
 the CRLs the message carries ([`verify-certificate-chain-revoked.json`](../../examples/verify-certificate-chain-revoked.json),
 [`verify-cms-attached-offline-revocation.json`](../../examples/verify-cms-attached-offline-revocation.json)).
 `PKI_REASON_REVOKED` is reported only from **authenticated** evidence (a CRL whose
@@ -131,7 +149,7 @@ signature a key entitled to sign it verified; an OCSP response signed by an auth
 responder); a listing on an unverified list is a claim in the message, and the verdict is
 `PKI_REASON_REVOCATION_UNKNOWN`. Partial lists are accumulated (RFC 5280 §6.3.3
 `reasons_mask`) and `PKI_REASON_REVOCATION_PARTIAL` dropped once the union is complete.
-`revocationEvidence` in the result names which evidence covered which certificate.
+`revocationEvidence` in the result counts the evidence you passed (`crls`, `ocspResponses`) and says whether it was `required`; which certificate an item covered shows only through the reasons (a `PKI_REASON_REVOCATION_UNKNOWN` reason's `path`, such as `path[0]`, names the certificate nothing covered).
 
 ## The reasons
 
@@ -156,6 +174,11 @@ responder); a listing on an unverified list is a claim in the message, and the v
   `responderTrusted: true`, which is your decision, recorded in the result.
 - **The nonce is the only replay protection.** Keep `summary.nonceHex` from the request and
   pass it as `nonce` (+ `requireNonce: true`); a response without it may be a replay.
+- **`strict: true` is an error, not a verdict.** The engine honours it inside
+  `check_crl_revocation`, `check_ocsp_status` and `verify_certificate_chain` too: the first
+  warning on an input (say `PKI_DIAG_COMMON_NAME_NOT_IN_SAN` on the certificate) is `isError`
+  `PKI_STRICT_DIAGNOSTIC`, never `valid: false`; without `strict` the same warning is a row
+  of `diagnostics[]` and the verdict stands.
 - **Pin `at`.** Freshness is judged at the instant you name; the wall clock makes the verdict
   flip the day `nextUpdate` passes, and keeps it out of the cache.
 - **The evidence is never fetched, never cached by the server, never embedded unread:**
@@ -176,5 +199,6 @@ openssl ocsp -respin leaf.ocsp -resp_text                          # the facts; 
 The corpus gate ([CONFORMANCE.md](CONFORMANCE.md)) holds every OCSP request the server
 writes to `openssl ocsp -reqin … -req_text` and to an independent `node:crypto` reckoning
 of the CertID hashes; the fixture responses (`leaf.ocsp.der`, `revoked.ocsp.der`) and CRLs
-(`inter.crl.*`, the Ed25519 base + delta pair) were written by OpenSSL 3.5.5
+(`inter.crl.*`, the Ed25519 base + delta pair) were written by OpenSSL 3.5.5, the signed
+request `leaf.ocsp-req-signed.der` by OpenSSL 4.0.0
 ([`tests/fixtures/PROVENANCE.md`](../../tests/fixtures/PROVENANCE.md)).

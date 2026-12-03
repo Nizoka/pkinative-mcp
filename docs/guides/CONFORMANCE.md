@@ -32,9 +32,15 @@ and **OpenSSL < 3.0** are refused with the reason, because `-pbmac1_pbkdf2`, `-a
 `cms` and the PBES2 defaults the fixtures were made with are 3.x behaviour — and its version
 is recorded before any judgement.
 
-The other direction holds too: the 42 fixtures of `tests/fixtures/pki/` were written by
-OpenSSL 3.5.5 (foreign provenance, [`tests/fixtures/PROVENANCE.md`](../../tests/fixtures/PROVENANCE.md)),
-so every read tool is exercised on bytes neither the server nor the engine produced.
+The other direction holds too: the 52 fixtures of `tests/fixtures/pki/` have foreign
+provenance ([`tests/fixtures/PROVENANCE.md`](../../tests/fixtures/PROVENANCE.md)). Forty-nine
+were written by OpenSSL — the 42 of 1.0.0 by OpenSSL 3.5.5, and seven of the ten added in
+1.1.0 (the ML-DSA-44 root and its keys, the SLH-DSA and ML-KEM certificates, the signed
+OCSP request) by OpenSSL 4.0.0 / 3.5.5. The three RFC 5755 attribute certificates are the
+exception: OpenSSL issues none, so they come from pkinative-cli's fixture script, which
+builds the DER by hand and signs with `node:crypto`. All ten additions are copied byte for
+byte from pkinative-cli 1.1.0. Every read tool is therefore exercised on bytes neither the
+server nor the engine produced.
 
 ## 2. Level 0 — the engine round trip
 
@@ -157,8 +163,8 @@ falling behind a floor is visible, never a quiet skip.
 
 The read direction lives in `tests/interop/openssl.test.ts` (`npm run test:interop`): a CA
 and a leaf per signature family produced by the tools and verified by OpenSSL with
-`-purpose sslserver`, and the 42 OpenSSL-written fixtures parsed and verified by the read
-tools. The certificate **linters** — zlint v3 and pkilint over a CA per family and two
+`-purpose sslserver`, and the 52 fixtures (§1: all but the three attribute certificates
+written by OpenSSL) parsed by the read tools. The certificate **linters** — zlint v3 and pkilint over a CA per family and two
 leaves — are the publish-profile extra (`tests/interop/lint.test.ts`; `REQUIRE_LINT=1`):
 an ERROR or FATAL fails, a WARNING or NOTICE must be reviewed into
 `scripts/data/lint-waivers.json` (none today).
@@ -212,7 +218,7 @@ commands directly: `openssl x509 -inform DER -in out.der -noout -text`,
   left "Expected — waiting for status"; tool versions land in the job summary and the raw
   transcripts are uploaded as artifacts.
 - `.github/workflows/ci.yml` — the gate's CI profile with `--require-all` on ubuntu × Node
-  22 / 24, windows-latest and macos-latest: the corpus and `validate:pki` run there too,
+  22 / 24 / 26, windows-latest and macos-latest: the corpus and `validate:pki` run there too,
   with OpenSSL 3 exposed the same way.
 - `.github/workflows/publish.yml` — the `--publish --require-all` profile (the linters
   included) re-runs between the tag and `npm publish`: a release can never publish a server

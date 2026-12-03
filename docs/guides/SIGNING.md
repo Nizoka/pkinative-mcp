@@ -1,6 +1,6 @@
 # Signing guide — issuing certificates and signing CMS (for AI agents and operators)
 
-Applies to pkinative-mcp v1.0.0 · pkinative 1.0.0.
+Applies to pkinative-mcp v1.1.0 · pkinative 1.1.0.
 
 This guide explains how the four signing tools — `create_csr`, `create_certificate`,
 `sign_cms` and `encode_x509_structure signature-algorithm` — take a key, what they derive,
@@ -166,7 +166,8 @@ The read tools confirm it: `inspect_certificate { checkSelfSignature: true }` /
 | `KEY_TYPE_REQUIRED` | an encrypted `signer.key` | Its type is unknown until decrypted: pass `signer.keyType`, or a `certificate` / `subjectPublicKey` that names it. |
 | `RSA_SCHEME_REQUIRED` | any RSA key (PKCS#8 or PKCS#12) | `rsaScheme: 'pkcs1'` or `'pss'`; there is no default. |
 | `KEY_MISMATCH` | every signing tool | The key does not belong to the certificate, issuer or `subjectPublicKey` it was paired with — the artefact was verified after signing and refused. |
-| `UNSUPPORTED_KEY` | every signing tool | A key Web Crypto cannot sign with on this host (DSA, a non-NIST curve, Ed448 where unsupported). |
+| `UNSUPPORTED_KEY` | every signing tool | A key the engine cannot sign with on this host (DSA, a non-NIST curve, Ed448 where unsupported), or an ML-DSA key on any host: pkinative verifies ML-DSA signatures where the host's Web Crypto has the algorithm and never creates one (`data.detail` `PKI_CRYPTO_KEY_UNSUPPORTED`). An encrypted ML-DSA key has no `keyType` to name; the `KEY_TYPE_REQUIRED` refusal says so. |
+| `PKI_STRICT_DIAGNOSTIC` | a `signer.p12` with `strict: true` | The engine honours `strict` while opening the PKCS#12: the first warning is refused. Drop `strict`, or fix the producer the diagnostic names. |
 | `PKI_CRYPTO_DECRYPTION_FAILED` | an encrypted key or PKCS#12 | Wrong password, altered ciphertext, or a key of another algorithm than `keyType`. |
 | `PKI_KEY_ENCRYPTION_UNSUPPORTED` / `PKI_KEY_MAC_UNSUPPORTED` | a legacy PKCS#12 or PBES1 key | Convert once with OpenSSL 3.4 ([KEYS.md](KEYS.md)). |
 | `ENGINE_VERDICT` | a `signer.p12` | Opening the PKCS#12 came back negative for another reason (`data.reasons`); `allowUnverifiedIntegrity` is not available on the signer path — re-export the file with a PBMAC1 MAC. |

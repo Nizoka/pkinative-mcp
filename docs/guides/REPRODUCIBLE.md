@@ -1,6 +1,6 @@
 # Reproducible output guide (for AI agents and operators)
 
-Applies to pkinative-mcp v1.0.0 · pkinative 1.0.0.
+Applies to pkinative-mcp v1.1.0 · pkinative 1.1.0.
 
 **The promise:** the same inputs and the same pinned instants give the **same bytes** — across
 calls, on every host and in every time zone — for every artefact whose signature is
@@ -115,17 +115,17 @@ artefacts are the same object and not merely the same size.
   pinned `notBefore`, explicit serial) and `create_timestamp_request` (fixed nonce) through each,
   and compares the bytes with each other and with the in-process UTC call. Unit tests cannot
   show this: the test runner pins `TZ=UTC`.
-- **A 98-sample byte baseline.** `npm run test:generate` drives the **built** server under
+- **A 105-sample byte baseline.** `npm run test:generate` drives the **built** server under
   `TZ=UTC`, with every operator variable scrubbed, `PKINATIVE_MCP_AT=2027-01-01T00:00:00Z` and a
   sandbox holding the fixtures, over every hermetic example; `npm run verify:samples` holds the
-  98 samples to [`tests/_fixtures/samples.sha256.json`](../../tests/_fixtures/samples.sha256.json)
+  105 samples to [`tests/_fixtures/samples.sha256.json`](../../tests/_fixtures/samples.sha256.json)
   in three modes recorded per sample (`scripts/lib/sample-fingerprint.ts`):
 
   | Mode | What is hashed | Samples | Why |
   | --- | --- | --- | --- |
-  | `bytes` | the artefact, byte for byte | 10 | deterministic signers (Ed25519, RSA PKCS#1 v1.5), requests, encodings |
-  | `tbs` | the signed part only (the first element of the outer SEQUENCE) | 3 | ECDSA / RSA-PSS: the signature value is randomised, the structure is not |
-  | `semantic` | a canonical projection of the result, volatile members dropped | 85 | reports and verdicts, and artefacts drawn with `'random'` |
+  | `bytes` | the artefact, byte for byte | 12 | deterministic signers (Ed25519, RSA PKCS#1 v1.5), requests, encodings |
+  | `tbs` | the signed part only (the first element of the outer SEQUENCE) | 2 | ECDSA / RSA-PSS: the signature value is randomised, the structure is not |
+  | `semantic` | a canonical projection of the result, volatile members dropped | 91 | reports and verdicts, and artefacts drawn with `'random'` |
 
   ```bash
   npm run build && npm run test:generate && npm run verify:samples

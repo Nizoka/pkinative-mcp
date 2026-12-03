@@ -1,6 +1,6 @@
 # Verification guide — verify before you trust (for AI agents and operators)
 
-Applies to pkinative-mcp v1.0.0 · pkinative 1.0.0.
+Applies to pkinative-mcp v1.1.0 · pkinative 1.1.0.
 
 This guide explains, in two pages, the difference between a **fact** and a **verdict** in
 this server, which of the four path tools answers which question, what `at`, the anchors and
@@ -50,15 +50,16 @@ The same chain at `"at": "2050-01-01T00:00:00Z"` returns `valid: false` with
 | `serverName` | `{ host }` or `{ ip }`: the RFC 6125 identity check (SAN dNSName / iPAddress, wildcards). Also available alone as `check_certificate_name`. |
 | `purposes` | `serverAuth`, `clientAuth`, `codeSigning`, `emailProtection`, `timeStamping`, `ocspSigning`, `any`, or a dotted OID — judged along the path (a CA's own extKeyUsage restricts what it issued, the Web PKI reading). Also alone as `check_certificate_purpose`. |
 | `policy` | RFC 5280 §6.1.1 inputs: `initialPolicySet`, `requireExplicitPolicy`, `inhibitPolicyMapping`, `inhibitAnyPolicy`. |
-| `crls`, `ocspResponses`, `requireRevocation` | The revocation evidence you fetched ([REVOCATION.md](REVOCATION.md)); `requireRevocation: true` demands authenticated evidence for the end-entity certificate (`PKI_REASON_REVOCATION_UNKNOWN` otherwise — the engine's rule; an intermediate is judged from the evidence you pass, and `revocationEvidence` counts what covered the path). |
+| `crls`, `ocspResponses`, `requireRevocation` | The revocation evidence you fetched ([REVOCATION.md](REVOCATION.md)); `requireRevocation: true` demands authenticated evidence for the end-entity certificate (`PKI_REASON_REVOCATION_UNKNOWN` otherwise — the engine's rule; an intermediate is judged from the evidence you pass, and `revocationEvidence` counts the CRLs and OCSP responses you passed). |
 | `allowSha1`, `encodingRules`, `pemMode`, `strict`, `limits` | The shared parse options; `limits.maxPathsExplored` (default 1 000) and `limits.maxChainLength` (10) bound the §6 search under the operator ceiling. |
 
 ## Reading the result
 
-`valid` is the verdict; `reasons[]` the rows that made it (`{ code, message, remedy, path?, … }`,
-`PKI_REASON_*`); `path[]` the chain found, leaf first up to the anchor, `pathLength` its
+`valid` is the verdict; `reasons[]` the rows that made it (`{ code, message, standard, path, errorCode?, limit? }`,
+`PKI_REASON_*`; the remedy of a code is `explain_code`'s); `path[]` the chain found, leaf first up to the anchor, `pathLength` its
 length, `explored` how many candidates were walked, `signatureVerifications[]` the per-link
-checks, `revocationEvidence` what evidence covered which certificate. Branch on
+checks, `revocationEvidence` the count of CRLs and OCSP responses you passed and whether
+evidence was `required`. Branch on
 `reasons[].code` — `reasonCodes[]` under `verbosity: 'summary'` — never on the prose.
 
 The reasons a chain verdict returns, by family:
@@ -134,6 +135,33 @@ carries — not that any CA vouches for it. `inspect_crl { issuer }`,
 signature check against ONE key and report it as a fact; `check_crl_revocation`,
 `check_ocsp_status`, `verify_cms` and `verify_timestamp` are the verdicts.
 
+Two readers check no signature at all. `inspect_ocsp_request` reports what an OCSP request
+asks and, for a signed one, what it states: `signature.verified` is always `false`, because
+the engine verifies no request signature. `inspect_timestamp_request` reports what a
+TimeStampReq asks; a request carries no signature.
+
+## Attribute certificates: read, and one signature
+
+An RFC 5755 attribute certificate binds attributes (a role, a group, a clearance) to a
+holder and carries no public key. `inspect_attribute_certificate` reports it — serial,
+holder and issuer as stated, validity, the six attributes of §4.4 decoded, the extensions —
+and judges nothing; profile deviations come back as `PKI_DIAG_AC_*` diagnostics.
+`verify_attribute_certificate_signature { attributeCertificate, issuer }` answers ONE
+question: did the key of `issuer` sign these bytes? A signature that does not stand up is
+`valid: false` with `PKI_REASON_SIGNATURE_INVALID`, never `isError`.
+
+`valid: true` there is **not** "the attribute certificate is valid". RFC 5755 §5 also asks
+for the issuer's certification path, the validity period at your instant, the binding of the
+holder to whoever presents the attribute certificate, targeting, revocation and a non-CA
+issuer. The engine composes none of it, the server adds none, and every verdict says so:
+`scope: 'signature-only'` and `notChecked[]` list what was left out. Compose what you need:
+`verify_certificate_chain` on the issuer certificate, and the `validity` window of
+`inspect_attribute_certificate` against your instant. The tool takes no `at`: a signature
+does not depend on the clock
+([`verify-attribute-certificate-signature.json`](../../examples/verify-attribute-certificate-signature.json),
+[`verify-attribute-certificate-signature-wrong-issuer.json`](../../examples/verify-attribute-certificate-signature-wrong-issuer.json),
+[`inspect-attribute-certificate.json`](../../examples/inspect-attribute-certificate.json)).
+
 ## Pitfalls
 
 - **`inspect_certificate.signature.valid` is not trust.** It says this certificate was
@@ -148,12 +176,24 @@ signature check against ONE key and report it as a fact; `check_crl_revocation`,
   reason. The server never fetches.
 - **SHA-1 is not evidence.** A SHA-1-signed link is `PKI_REASON_SIGNATURE_NOT_CHECKED`
   unless `allowSha1: true`, and then an archival fact rather than an authentication decision.
-- **DSA, ML-DSA and unknown key kinds** are parsed, never verified
-  (`PKI_REASON_SIGNATURE_NOT_CHECKED`): ask on a runtime that implements the algorithm,
-  never treat it as a rejection.
+- **DSA and unknown key kinds** are parsed, never verified
+  (`PKI_REASON_SIGNATURE_NOT_CHECKED`): never treat it as a rejection.
+- **ML-DSA is verified where the host can.** ML-DSA-44 / 65 / 87 signatures are verified on
+  a runtime whose Web Crypto has the algorithm (Node.js 24.7 and later).
+  Elsewhere a chain verdict carries
+  `PKI_REASON_SIGNATURE_NOT_CHECKED` (`errorCode: 'PKI_CRYPTO_KEY_UNSUPPORTED'`) and a
+  one-signature check — `inspect_certificate { checkSelfSignature: true }`, a link of
+  `validate_certificate_path` — is `isError`
+  `PKI_CRYPTO_KEY_UNSUPPORTED` — never a false `valid`. Ask again on a host that has the
+  algorithm. SLH-DSA and ML-KEM public keys are named (`slh-dsa-*`, `ml-kem-512/768/1024`);
+  an SLH-DSA signature is not checked.
 - **Diagnostics are not reasons.** A serial longer than 20 octets or a missing SKI is in
   `diagnostics[]`, not in `reasons[]`; `strict: true` escalates the first warning to
-  `PKI_STRICT_DIAGNOSTIC` (an `isError`) if your policy wants that.
+  `PKI_STRICT_DIAGNOSTIC` (an `isError`) if your policy wants that. The engine honours it
+  inside the compositions too — `verify_certificate_chain`, `verify_cms`,
+  `verify_timestamp`, `check_crl_revocation`, `check_ocsp_status`, `open_pkcs12` — and the
+  form does not change: an error, never `valid: false`. `verify_timestamp` escalates since
+  1.1.0; in 1.0.0 it accepted `strict` and never did.
 
 ## Caching and reproducibility
 
