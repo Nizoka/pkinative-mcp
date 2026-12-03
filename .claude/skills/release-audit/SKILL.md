@@ -21,7 +21,7 @@ Read `ledger.md` first for the ledger and verdict formats. Each phase below hand
 Spawn both with the Agent tool in the same message (distinct angles; neither sees the other's report):
 
 - **Auditor A — security, hardening and protocol conformance.** Template: `auditor-a.md`. The secrets policy at every exit (results, error texts, diagnostics, cache files, resources, stderr, the stdio transcript), the sandbox, the ceilings, the cache gate, the refusal paths, both protocol eras on both transports, the supply chain of the workflows; at least one assertion per claim is *reproduced with a command* (a test, a script, a `tools/call` against the BUILT server), not inferred from reading.
-- **Auditor B — API coverage, doctrine and docs parity.** Template: `auditor-b.md`. Every engine export reached by a tool or honestly listed in `UNEXPOSED_EXPORTS` (117/117 of `docs/data/core-exports.json`), the doctrine (no network, no keygen, no key export, no writers, SHA-1 opt-in), the README tool matrix, `docs/AGENT_CONTRACT.md`, `llms.txt`, `docs/API_STABILITY.md`, the live `tools/list` descriptions, `SERVER_INSTRUCTIONS`, `server.json`, the sample baseline, the OpenSSL corpus — every surface an agent or a human reads — compared with the behaviour that actually shipped.
+- **Auditor B — API coverage, doctrine and docs parity.** Template: `auditor-b.md`. Every engine export reached by a tool or honestly listed in `UNEXPOSED_EXPORTS` (every runtime export of `docs/data/core-exports.json`: 121 / 121 on engine 1.1.0), the doctrine (no network, no keygen, no key export, no writers, SHA-1 opt-in), the README tool matrix, `docs/AGENT_CONTRACT.md`, `llms.txt`, `docs/API_STABILITY.md`, the live `tools/list` descriptions, `SERVER_INSTRUCTIONS`, `server.json`, the sample baseline, the OpenSSL corpus — every surface an agent or a human reads — compared with the behaviour that actually shipped.
 
 Both write their report in the finding format of `ledger.md` (id, severity, claim, evidence command, observed, expected).
 
@@ -44,7 +44,7 @@ Report the verdict, the counts per severity and per stamp, and the ledger path. 
 
 ## Driving the built server
 
-The server speaks newline-delimited JSON-RPC on stdio and exits when stdin closes, so one call is one shell command — write the request lines to a file with Write, then `node dist/cli.js < request.jsonl`. Read the frames on stdout; the boot log is on stderr. `tests/_mcp-harness.ts` is the same harness in test form, and `scripts/helpers/server.ts` calls the built `dist/server.js` without a transport. Set `PKINATIVE_MCP_AT` for a reproducible verdict, and pass passwords through `PKINATIVE_MCP_PASSWORD` rather than a request file that could be pasted into a report.
+The server speaks newline-delimited JSON-RPC on stdio and exits when stdin closes, so one call is one shell command — write the request lines to a file with Write, then `(cat request.jsonl; sleep 3) | node dist/cli.js`. Keep stdin open until the answers arrive: the server stops when its input ends, and a call still running then (any verdict, any `path` input) is not answered, which a bare `node dist/cli.js < request.jsonl` runs into. Read the frames on stdout; the boot log is on stderr. `tests/_mcp-harness.ts` is the same harness in test form, and `scripts/helpers/server.ts` calls the built `dist/server.js` without a transport. Set `PKINATIVE_MCP_AT` for a reproducible verdict, and pass passwords through `PKINATIVE_MCP_PASSWORD` rather than a request file that could be pasted into a report.
 
 ## Known blind spots
 
