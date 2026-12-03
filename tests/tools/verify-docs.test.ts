@@ -11,6 +11,7 @@ import {
     isExpectedDocument,
     isSuppressed,
     lineOf,
+    matrixNodeVersions,
     semverLess,
     verifyDocs,
     workflowJobs,
@@ -62,6 +63,32 @@ describe('verify-docs — helpers', () => {
         expect([...matrixValues.get('ci')!]).toEqual(['22', '24']);
     });
 
+    it('reads the display names an include matrix gives its rows', () => {
+        const ci = [
+            'jobs:',
+            '  ci:',
+            '    name: ${{ matrix.name }}',
+            '    strategy:',
+            '      matrix:',
+            '        include:',
+            "          - { name: 'ci (22)', os: ubuntu-latest, node-version: 22, audit: true }",
+            '          - { name: windows, os: windows-latest, node-version: 22, audit: false }',
+            '          - { name: "macos", os: macos-latest, node-version: 24 }',
+            '    steps: []',
+            '',
+        ].join('\n');
+        const { jobs } = workflowJobs([ci]);
+        for (const context of ['ci (22)', 'windows', 'macos']) expect(jobs.has(context), context).toBe(true);
+        expect(jobs.has('ubuntu-latest')).toBe(false);
+        expect(matrixNodeVersions(ci)).toEqual([22, 22, 24]);
+    });
+
+    it('reads the Node legs of a list matrix and of an include matrix alike', () => {
+        expect(matrixNodeVersions('    strategy:\n      matrix:\n        node-version: [22, 24, 26]\n')).toEqual([22, 24, 26]);
+        expect(matrixNodeVersions("        include:\n          - { name: a, node-version: '26' }\n")).toEqual([26]);
+        expect(matrixNodeVersions('jobs:\n  docs:\n    steps: []\n')).toEqual([]);
+    });
+
     it('knows the documents the release is written against, and the doctrine names that are not tools', () => {
         expect(isExpectedDocument('docs/AGENT_CONTRACT.md')).toBe(true);
         expect(isExpectedDocument('docs\\guides\\KEYS.md')).toBe(true);
@@ -99,11 +126,11 @@ describe('verify-docs — the secret-needle table', () => {
 });
 
 describe('verify-docs — the real tree', () => {
-    it('declares the rule list the report prints: the 24 ported rules and the three PKI rules', () => {
-        for (const rule of ['tool-parity', 'error-parity', 'env-var-parity', 'changelog-ladder', 'agent-config-parity', 'prose-language', 'no-secret-material', 'engine-data-parity', 'interop-counts']) {
+    it('declares the rule list the report prints: the 24 ported rules, the three PKI rules, the two pkinative-cli rules (assets, funding) and the two release-surface rules (error-code-split, surface-sync)', () => {
+        for (const rule of ['tool-parity', 'error-parity', 'env-var-parity', 'changelog-ladder', 'agent-config-parity', 'prose-language', 'no-secret-material', 'engine-data-parity', 'interop-counts', 'assets', 'funding', 'error-code-split', 'surface-sync']) {
             expect(OFFLINE_RULES).toContain(rule);
         }
-        expect(OFFLINE_RULES).toHaveLength(27);
+        expect(OFFLINE_RULES).toHaveLength(31);
         expect(new Set(OFFLINE_RULES).size).toBe(OFFLINE_RULES.length);
         expect(MANIFEST_REL).toBe('docs/assets/ecosystem.json');
     });
@@ -117,7 +144,7 @@ describe('verify-docs — the real tree', () => {
             expect(errors.filter((p) => p.file === d).map((p) => `${p.file}:${p.line} [${p.rule}] ${p.message}`), `${d} is not present yet: a skip, never an error`).toEqual([]);
             expect(skips.some((s: Skip) => s.file === d), `${d} is reported as a skip`).toBe(true);
         }
-        for (const rule of ['engine-data-parity', 'interop-counts', 'no-secret-material', 'manifest-shape', 'claude-rules-sync', 'ruleset-parity', 'node-pin-parity', 'skills-shape', 'eol-lf']) {
+        for (const rule of ['engine-data-parity', 'interop-counts', 'no-secret-material', 'manifest-shape', 'claude-rules-sync', 'ruleset-parity', 'node-pin-parity', 'skills-shape', 'eol-lf', 'error-code-split', 'surface-sync']) {
             expect(errors.filter((p) => p.rule === rule).map((p) => `${p.file}:${p.line} ${p.message}`), rule).toEqual([]);
         }
     }, 60_000);
@@ -163,6 +190,8 @@ describe('verify-docs — a corrupted sandbox', () => {
             manifest.derived['typoKey'] = 1;
             manifest.declared['wrapperCodes'] = 1;
             manifest.declared['engineErrorCodes'] = 2;
+            // The split no longer adds up (and, with declared.wrapperCodes above, its two halves disagree).
+            manifest.derived['wrapperRaisedEngineCodes'] = 99;
             (manifest.derived['toolGroups'] as Record<string, string[]>)['Encodings']!.push('render_cert');
             manifest.packages['pkinative-mcp']!.version = '9.9.9';
             return JSON.stringify(manifest, null, 2);
@@ -190,6 +219,16 @@ describe('verify-docs — a corrupted sandbox', () => {
         // The engine-data mirror drifts, and the interop declaration lies.
         edit('docs/data/errors.json', (text) => text.replace('"schemaVersion": 1', '"schemaVersion": 2'));
         edit('docs/data/interop.json', (text) => text.replace('"conformant": 23', '"conformant": 1'));
+        // A ToolError code that is not PKI_* and has no row in the wrapper table, and a row nothing raises
+        // (the parsers read text: a comment is enough, and the sandbox is never compiled).
+        edit('src/errors.ts', (text) => `${text}\n// throw new ToolError('SANDBOX_ONLY_CODE', 'never raised');\n`);
+        edit('src/wrapper-codes.ts', (text) => `${text}\n// { code: 'TABLE_ONLY_CODE', meaning: 'never raised' }\n`);
+        // The committed surface states a size the manifest does not declare.
+        edit('docs/assets/surface.json', (text) => {
+            const surface = JSON.parse(text) as { structured: Record<string, unknown> };
+            surface.structured['toolsListBytes'] = 1;
+            return `${JSON.stringify(surface, null, 2)}\n`;
+        });
         problems = (await verifyDocs(sandbox)).problems;
     }, 120_000);
 
@@ -285,6 +324,27 @@ describe('verify-docs — a corrupted sandbox', () => {
             expect.stringContaining('declared.conformant is 1 but the corpus table has 23'),
             expect.stringContaining('derived.corpusConformant says 23 but docs/data/interop.json declares 1'),
         ]));
+    });
+
+    it('issue 18: fails error-code-split on halves that disagree, a sum that does not add up, a code outside the table and a row nothing raises', () => {
+        const found = messages('error-code-split');
+        expect(found).toEqual(expect.arrayContaining([
+            expect.stringMatching(/ecosystem\.json:1 derived\.wrapperCodes says \d+ but declared\.wrapperCodes says 1 /),
+            expect.stringMatching(/ecosystem\.json:1 derived\.wrapperCodes \(\d+\) \+ derived\.wrapperRaisedEngineCodes \(99\) is not derived\.errorCodes \(\d+\)/),
+            expect.stringContaining('src/wrapper-codes.ts:1 the WRAPPER_CODES table has no row for SANDBOX_ONLY_CODE'),
+            expect.stringContaining('src/wrapper-codes.ts:1 the WRAPPER_CODES table lists TABLE_ONLY_CODE, which no ToolError under src/ carries'),
+        ]));
+        expect(found).toHaveLength(4);
+        // An engine code the wrapper raises itself is the other half of the split, never a missing row.
+        expect(found.some((m) => /PKI_[A-Z]/.test(m))).toBe(false);
+    });
+
+    it('issue 29: fails surface-sync on a surface.json that no longer equals a fresh computeSurface(), naming the stale members', () => {
+        const found = messages('surface-sync');
+        expect(found).toHaveLength(1);
+        expect(found[0]).toMatch(/^docs\/assets\/surface\.json:1 is stale \([a-zA-Z, ]*\bstructured\b[a-zA-Z, ]*\) — it must equal a fresh computeSurface\(\): run npx tsx scripts\/build-surface\.ts --write$/);
+        // The two codes planted above moved the lists as well: the file is held to the tree, not to itself.
+        expect(found[0]).toMatch(/\blists\b.*\bcounts\b/);
     });
 
     it('never runs eol-lf outside a git checkout', () => {

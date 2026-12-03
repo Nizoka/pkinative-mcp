@@ -159,7 +159,7 @@ describe('gate: stdio smoke judge', () => {
 
     it('fails on a version or tool-count mismatch, an unanswered request, a failed call and a non-zero exit', () => {
         expect(judgeSmoke({ status: 0, stdout: CLEAN, stderr: '' }, { version: '1.0.1', tools: 3 })).toEqual([expect.stringMatching(/serverInfo\.version is "1\.0\.0"/)]);
-        expect(judgeSmoke({ status: 0, stdout: CLEAN, stderr: '' }, { version: '1.0.0', tools: 34 })).toEqual([expect.stringMatching(/returned 3 tools, dist\/server\.js registers 34/)]);
+        expect(judgeSmoke({ status: 0, stdout: CLEAN, stderr: '' }, { version: '1.0.0', tools: 38 })).toEqual([expect.stringMatching(/returned 3 tools, dist\/server\.js registers 38/)]);
         expect(judgeSmoke({ status: 0, stdout: `${INIT}\n${LIST}\n`, stderr: '' }, EXPECT)).toEqual([expect.stringMatching(/describe_engine was not answered/)]);
         expect(judgeSmoke({ status: 0, stdout: `${INIT}\n${CALL}\n`, stderr: '' }, EXPECT)).toEqual([expect.stringMatching(/tools\/list was not answered/)]);
         const errored = judgeSmoke({ status: 0, stdout: `${frame({ id: 1, error: { message: 'boom' } })}\n${LIST}\n${CALL}\n`, stderr: '' }, EXPECT);

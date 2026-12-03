@@ -38,7 +38,7 @@ assignees: ''
 
 - **pkinative-mcp version:** <!-- `describe_engine` → server.version, or `npx pkinative-mcp --version` -->
 - **pkinative version:** <!-- `describe_engine` → engine.version -->
-- **Runtime:** <!-- Node.js 22 / 24, Claude Desktop, Cursor, ChatGPT, an HTTP client, … -->
+- **Runtime:** <!-- Node.js 22 / 24, Claude Desktop, Cursor, an HTTP client, ChatGPT through your own HTTPS tunnel, … -->
 - **Transport:** <!-- stdio or Streamable HTTP (PKINATIVE_MCP_PORT) -->
 - **OS:**
 - **Operator variables set:** <!-- names only (PKINATIVE_MCP_OUTPUT_DIR, _AT, …), never the value of _PASSWORD or _HTTP_TOKEN -->

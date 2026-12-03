@@ -20,9 +20,15 @@ import {
     bumpReadmeEngineBadge,
     bumpCurrentRelease,
     scaffoldFromTemplate,
+    stampChangelog,
+    enginePin,
+    parseSiblings,
+    bumpEngineRow,
+    bumpCliRow,
     parseArgs,
     main,
 } from '../../scripts/release-prepare.js';
+import { checkChangelogLadder, surfaceSyncFindings } from '../../scripts/lib/mcp-surface.js';
 
 // The pure half of scripts/release-prepare.ts: every edit is a targeted regex
 // on the one field it owns, and these fixtures pin exactly which text each
@@ -249,6 +255,114 @@ describe('release-prepare: scaffolds', () => {
     });
 });
 
+describe('release-prepare: the CHANGELOG heading (issue 29)', () => {
+    const REPO = 'https://github.com/Nizoka/pkinative-mcp';
+    const BEFORE = [
+        '# Changelog', '', '## [Unreleased]', '', '- **feat(tools):** a new tool.', '', '## [1.0.0] – 2026-10-17', '', '- the first release.', '',
+        `[Unreleased]: ${REPO}/compare/v1.0.0...HEAD`,
+        `[1.0.0]: ${REPO}/releases/tag/v1.0.0`,
+        '',
+    ].join('\n');
+
+    it('opens the release under [Unreleased] in the en-dash form, and extends the compare ladder', () => {
+        const r = stampChangelog(BEFORE, '1.1.0', '2026-12-05', 'v1.0.0');
+        expect(r.matched).toBe(1);
+        expect(r.text).toBe([
+            '# Changelog', '', '## [Unreleased]', '', '## [1.1.0] – 2026-12-05', '', '- **feat(tools):** a new tool.', '', '## [1.0.0] – 2026-10-17', '', '- the first release.', '',
+            `[Unreleased]: ${REPO}/compare/v1.1.0...HEAD`,
+            `[1.1.0]: ${REPO}/compare/v1.0.0...v1.1.0`,
+            `[1.0.0]: ${REPO}/releases/tag/v1.0.0`,
+            '',
+        ].join('\n'));
+        expect(checkChangelogLadder(r.text)).toEqual([]);
+        // A second run changes nothing.
+        expect(stampChangelog(r.text, '1.1.0', '2026-12-05', 'v1.0.0')).toEqual({ text: r.text, matched: 1 });
+    });
+
+    it('restamps a heading written by hand — a hyphen, another day — and keeps its link', () => {
+        const byHand = stampChangelog(BEFORE, '1.1.0', '2026-12-05', 'v1.0.0').text.replace('## [1.1.0] – 2026-12-05', '## [1.1.0] - 2026-11-30');
+        expect(checkChangelogLadder(byHand).map((f) => f.message)).toEqual([expect.stringContaining('an en dash before the date')]);
+        const r = stampChangelog(byHand, '1.1.0', '2026-12-05', 'v1.0.0');
+        expect(r.text).toContain('## [1.1.0] – 2026-12-05');
+        expect(r.text).not.toContain('2026-11-30');
+        expect(r.text.match(/^\[1\.1\.0\]:/gm)).toHaveLength(1);
+        expect(checkChangelogLadder(r.text)).toEqual([]);
+    });
+
+    it('keeps CRLF line endings, and reports matched=0 on a file with neither heading', () => {
+        const crlf = stampChangelog(BEFORE.replace(/\n/g, '\r\n'), '1.1.0', '2026-12-05', 'v1.0.0').text;
+        expect(crlf).toContain('## [Unreleased]\r\n\r\n## [1.1.0] – 2026-12-05\r\n');
+        expect(crlf).toContain(`HEAD\r\n[1.1.0]: ${REPO}/compare/v1.0.0...v1.1.0\r\n`);
+        expect(/[^\r]\n/.test(crlf)).toBe(false);
+        expect(stampChangelog('# Changelog\n\nnothing yet\n', '1.1.0', '2026-12-05', 'v1.0.0')).toEqual({ text: '# Changelog\n\nnothing yet\n', matched: 0 });
+    });
+});
+
+describe('release-prepare: the sibling rows of the manifest (issue 29)', () => {
+    const MANIFEST = [
+        '{',
+        '  "packages": {',
+        '    "pkinative-mcp": {',
+        '      "version": "1.1.0",',
+        '      "pinField": null,',
+        '      "pin": null',
+        '    },',
+        '    "pkinative": {',
+        '      "version": "1.0.0",',
+        '      "pinField": "dependencies",',
+        '      "pin": "^1.0.0",',
+        '      "repo": "https://github.com/Nizoka/pkinative"',
+        '    },',
+        '    "pkinative-cli": {',
+        '      "version": "1.0.0",',
+        '      "pinField": null,',
+        '      "pin": null',
+        '    }',
+        '  },',
+        '  "declared": {',
+        '    "cliCommandGroups": 18,',
+        '    "cliInvocations": 53',
+        '  }',
+        '}',
+        '',
+    ].join('\n');
+    const ENGINE = JSON.stringify({ packages: { pkinative: { version: '1.1.0' }, 'pkinative-mcp': { version: '1.0.0' } } });
+    const CLI = JSON.stringify({ package: 'pkinative-cli', version: '1.1.0', counts: { commands: 19, invocations: 57 } });
+
+    it('reads what each neighbouring checkout says about itself, and nothing from a file that is absent or is not the one expected', () => {
+        expect(parseSiblings(ENGINE, CLI)).toEqual({ engineVersion: '1.1.0', cli: { version: '1.1.0', commands: 19, invocations: 57 } });
+        expect(parseSiblings(null, null)).toEqual({ engineVersion: null, cli: null });
+        expect(parseSiblings('not json', '[]')).toEqual({ engineVersion: null, cli: null });
+        expect(parseSiblings('{"packages":{"pkinative":{"version":"next"}}}', JSON.stringify({ package: 'pkinative-mcp', version: '1.1.0' }))).toEqual({ engineVersion: null, cli: null });
+        expect(parseSiblings(null, JSON.stringify({ package: 'pkinative-cli', version: '1.1.0' })).cli).toEqual({ version: '1.1.0', commands: null, invocations: null });
+        expect(enginePin('{\n    "dependencies": {\n        "pkinative": "^1.1.0",\n        "zod": "^4.2.0"\n    }\n}')).toBe('^1.1.0');
+        expect(enginePin('{ "devDependencies": { "pkinative": "^1.1.0" } }')).toBeNull();
+    });
+
+    it('moves the engine row (version and pin) and nothing of the two other rows', () => {
+        const r = bumpEngineRow(MANIFEST, '1.1.0', '^1.1.0');
+        expect(r.matched).toBe(1);
+        const parsed = JSON.parse(r.text) as { packages: Record<string, { version: string; pin: string | null }> };
+        expect(parsed.packages['pkinative']).toMatchObject({ version: '1.1.0', pin: '^1.1.0' });
+        expect(parsed.packages['pkinative-mcp']).toMatchObject({ version: '1.1.0', pin: null });
+        expect(parsed.packages['pkinative-cli']).toMatchObject({ version: '1.0.0', pin: null });
+        expect(bumpEngineRow(r.text, '1.1.0', '^1.1.0')).toEqual({ text: r.text, matched: 1 });
+        expect(bumpEngineRow('{ "packages": {} }', '1.1.0', '^1.1.0').matched).toBe(0);
+    });
+
+    it('moves the CLI row and the two CLI counts, keeping a count the surface does not state', () => {
+        const r = bumpCliRow(MANIFEST, { version: '1.1.0', commands: 19, invocations: 57 });
+        expect(r.matched).toBe(1);
+        const parsed = JSON.parse(r.text) as { packages: Record<string, { version: string; pin: string | null }>; declared: Record<string, number> };
+        expect(parsed.packages['pkinative-cli']).toMatchObject({ version: '1.1.0', pin: null });
+        expect(parsed.packages['pkinative']).toMatchObject({ version: '1.0.0', pin: '^1.0.0' });
+        expect(parsed.declared).toEqual({ cliCommandGroups: 19, cliInvocations: 57 });
+        const partial = JSON.parse(bumpCliRow(MANIFEST, { version: '1.2.0', commands: null, invocations: 60 }).text) as typeof parsed;
+        expect(partial.declared).toEqual({ cliCommandGroups: 18, cliInvocations: 60 });
+        expect(partial.packages['pkinative-cli']!.version).toBe('1.2.0');
+    });
+});
+
 describe('release-prepare: argument parsing', () => {
     it('requires --version and validates it', () => {
         expect(parseArgs([])).toMatch(/--version is required/);
@@ -311,7 +425,7 @@ describe('release-prepare: main() over a sandbox tree', () => {
         put('SECURITY.md', '| `1.0.x`  | :white_check_mark: |\n| `< 1.0`  | :x:                |\n');
         put('README.md', '[![pkinative](https://img.shields.io/badge/pkinative-1.0-0a7e8c.svg)](x)\n');
         put('release-notes/TEMPLATE.md', TEMPLATE);
-        put('.github/drafts/TEMPLATE.md', TEMPLATE.replace('# pkinative-mcp vX.Y.Z', '# release: vX.Y.Z'));
+        put('release-notes/PR_TEMPLATE.md', TEMPLATE.replace('# pkinative-mcp vX.Y.Z', '# release: vX.Y.Z'));
         return root;
     }
 
@@ -355,6 +469,101 @@ describe('release-prepare: main() over a sandbox tree', () => {
         const after = readFileSync(join(sandbox, 'server.json'), 'utf8');
         expect(main(['--version', '1.1.0', '--date', '2026-11-01', '--previous', 'v1.0.0'], sandbox)).toBe(0);
         expect(readFileSync(join(sandbox, 'server.json'), 'utf8')).toBe(after);
+    });
+
+    /** A checkout with its two neighbours beside it: `<tmp>/pkinative-mcp`, `<tmp>/pkinative`, `<tmp>/pkinative-cli`. */
+    function seedWithSiblings(engineVersion: string | null, cli: boolean): string {
+        const parent = mkdtempSync(join(tmpdir(), 'pkinative-family-'));
+        sandbox = parent;
+        const root = join(parent, 'pkinative-mcp');
+        const put = (rel: string, text: string): void => {
+            mkdirSync(join(parent, rel, '..'), { recursive: true });
+            writeFileSync(join(parent, rel), text);
+        };
+        put('pkinative-mcp/package.json', '{\n    "name": "pkinative-mcp",\n    "version": "1.0.0",\n    "engines": {\n        "node": ">=22"\n    },\n    "dependencies": {\n        "pkinative": "^1.1.0"\n    }\n}\n');
+        put('pkinative-mcp/src/version.ts', "export const PKINATIVE_MCP_VERSION = '1.0.0';\nexport const TOOL_API_VERSION = '1.1.0';\n");
+        put('pkinative-mcp/server.json', '{\n  "name": "io.github.Nizoka/pkinative-mcp",\n  "version": "1.0.0",\n  "packages": [\n    {\n      "version": "1.0.0",\n      "transport": { "type": "stdio" },\n      "environmentVariables": [{ "name": "PKINATIVE_MCP_PORT" }]\n    }\n  ]\n}\n');
+        put('pkinative-mcp/docs/assets/ecosystem.json', [
+            '{', '  "verifiedOn": "2026-10-13",', '  "packages": {',
+            '    "pkinative-mcp": {', '      "version": "1.0.0"', '    },',
+            '    "pkinative": {', '      "version": "1.0.0",', '      "pinField": "dependencies",', '      "pin": "^1.0.0"', '    },',
+            '    "pkinative-cli": {', '      "version": "1.0.0",', '      "pinField": null,', '      "pin": null', '    }',
+            '  },', '  "declared": {', '    "cliCommandGroups": 18,', '    "cliInvocations": 53', '  },',
+            '  "derived": {', '    "toolGroups": {', '      "Only": ["alpha", "beta"]', '    }', '  }', '}', '',
+        ].join('\n'));
+        put('pkinative-mcp/CHANGELOG.md', '# Changelog\n\n## [Unreleased]\n\n- **feat(tools):** `beta`.\n\n## [1.0.0] – 2026-10-17\n\n[Unreleased]: https://github.com/Nizoka/pkinative-mcp/compare/v1.0.0...HEAD\n[1.0.0]: https://github.com/Nizoka/pkinative-mcp/releases/tag/v1.0.0\n');
+        const tool = (constant: string, name: string): string => `export const ${constant}_NAME = '${name}';\nexport const ${constant}_TOOL = defineTool({\n    name: ${constant}_NAME,\n    annotations: READ_ONLY,\n});\n`;
+        put('pkinative-mcp/src/tools/alpha.ts', tool('ALPHA', 'alpha'));
+        put('pkinative-mcp/src/tools/beta.ts', tool('BETA', 'beta'));
+        put('pkinative-mcp/src/tools/_registry.ts', 'export const ONLY_TOOLS: readonly ToolDefinition[] = [ALPHA_TOOL, BETA_TOOL];\n\nexport const TOOLS: readonly ToolDefinition[] = [\n    ...ONLY_TOOLS,\n];\n');
+        put('pkinative-mcp/tests/_fixtures/tool-shape.json', JSON.stringify([{ name: 'alpha', inputSchema: { properties: { input: {}, strict: {} } } }, { name: 'beta', inputSchema: { properties: { input: {} } } }]));
+        put('pkinative-mcp/tests/_fixtures/tool-shape.v1.0.0.json', JSON.stringify([{ name: 'alpha', inputSchema: { properties: { input: {} } } }]));
+        if (engineVersion !== null) put('pkinative/docs/assets/ecosystem.json', JSON.stringify({ packages: { pkinative: { version: engineVersion } } }));
+        if (cli) put('pkinative-cli/docs/assets/surface.json', JSON.stringify({ package: 'pkinative-cli', version: '1.1.0', counts: { commands: 19, invocations: 57 } }));
+        return root;
+    }
+
+    it('issue 29: stamps the CHANGELOG, refreshes the sibling rows from the checkouts beside it and writes the surface with its delta', () => {
+        const root = seedWithSiblings('1.1.0', true);
+        const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+        expect(main(['--version', '1.1.0', '--date', '2026-12-05', '--previous', 'v1.0.0'], root)).toBe(0);
+        const read = (rel: string): string => readFileSync(join(root, rel), 'utf8');
+        const lines = log.mock.calls.flat().join('\n');
+
+        expect(read('CHANGELOG.md')).toContain('## [Unreleased]\n\n## [1.1.0] – 2026-12-05\n\n- **feat(tools):** `beta`.');
+        expect(checkChangelogLadder(read('CHANGELOG.md'))).toEqual([]);
+
+        const manifest = JSON.parse(read('docs/assets/ecosystem.json')) as { verifiedOn: string; packages: Record<string, { version: string; pin?: string | null }>; declared: Record<string, number> };
+        expect(manifest.verifiedOn).toBe('2026-12-05');
+        expect(manifest.packages['pkinative-mcp']!.version).toBe('1.1.0');
+        expect(manifest.packages['pkinative']).toMatchObject({ version: '1.1.0', pin: '^1.1.0' });
+        expect(manifest.packages['pkinative-cli']).toMatchObject({ version: '1.1.0', pin: null });
+        expect(manifest.declared).toEqual({ cliCommandGroups: 19, cliInvocations: 57 });
+        expect(lines).toContain('packages.pkinative 1.1.0 (pin ^1.1.0), from ../pkinative/docs/assets/ecosystem.json');
+        expect(lines).toContain('packages.pkinative-cli 1.1.0, 19 command groups, 57 invocations, from ../pkinative-cli/docs/assets/surface.json');
+        expect(lines).not.toContain('left as it was');
+
+        const surface = JSON.parse(read('docs/assets/surface.json')) as { version: string; previous: string | null; releasedOn: string; lists: { tools: string[] }; delta: Record<string, unknown>; structured: { tools: Array<{ group: string | null }> } };
+        expect(surface).toMatchObject({ version: '1.1.0', previous: '1.0.0', releasedOn: '2026-12-05' });
+        expect(surface.lists.tools).toEqual(['alpha', 'beta']);
+        expect(surface.structured.tools.map((t) => t.group)).toEqual(['Only', 'Only']);
+        expect(surface.delta).toEqual({ tools: { added: ['beta'], removed: [] }, 'inputs:alpha': { added: ['strict'], removed: [] } });
+        expect(surfaceSyncFindings(root)).toEqual([]);
+        expect(lines).toContain('docs/assets/surface.json — releasedOn 2026-12-05, delta against v1.0.0');
+
+        // A second run finds everything current, the surface included.
+        log.mockClear();
+        const before = read('docs/assets/surface.json');
+        expect(main(['--version', '1.1.0', '--date', '2026-12-05', '--previous', 'v1.0.0'], root)).toBe(0);
+        expect(read('docs/assets/surface.json')).toBe(before);
+        expect(log.mock.calls.flat().join('\n')).toContain('docs/assets/surface.json — already current');
+        expect(read('CHANGELOG.md').match(/^## \[1\.1\.0\]/gm)).toHaveLength(1);
+    });
+
+    it('issue 29: leaves a sibling row as it was, and names it, when the checkout is absent or is not the engine package.json pins', () => {
+        const root = seedWithSiblings('1.2.0', false);
+        const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+        expect(main(['--version', '1.1.0', '--date', '2026-12-05', '--previous', 'v1.0.0'], root)).toBe(0);
+        const lines = log.mock.calls.flat().join('\n');
+        expect(lines).toContain('packages.pkinative left as it was: ../pkinative is at 1.2.0 but package.json pins pkinative ^1.1.0');
+        expect(lines).toContain('packages.pkinative-cli left as it was: ../pkinative-cli/docs/assets/surface.json is not present');
+        const manifest = JSON.parse(readFileSync(join(root, 'docs/assets/ecosystem.json'), 'utf8')) as { packages: Record<string, { version: string; pin?: string | null }>; declared: Record<string, number> };
+        expect(manifest.packages['pkinative']).toMatchObject({ version: '1.0.0', pin: '^1.0.0' });
+        expect(manifest.packages['pkinative-cli']!.version).toBe('1.0.0');
+        expect(manifest.declared).toEqual({ cliCommandGroups: 18, cliInvocations: 53 });
+    });
+
+    it('issue 29: a dry run names the surface and the CHANGELOG heading, and writes neither', () => {
+        const root = seedWithSiblings(null, false);
+        const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+        const changelog = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
+        expect(main(['--version', '1.1.0', '--date', '2026-12-05', '--previous', 'v1.0.0', '--dry-run'], root)).toBe(0);
+        const lines = log.mock.calls.flat().join('\n');
+        expect(lines).toContain('~  CHANGELOG.md — ## [1.1.0] – 2026-12-05 and its compare link');
+        expect(lines).toContain('~  docs/assets/surface.json — releasedOn 2026-12-05, delta against v1.0.0');
+        expect(lines).toContain('packages.pkinative left as it was: ../pkinative/docs/assets/ecosystem.json is not present');
+        expect(readFileSync(join(root, 'CHANGELOG.md'), 'utf8')).toBe(changelog);
+        expect(existsSync(join(root, 'docs', 'assets', 'surface.json'))).toBe(false);
     });
 
     it('returns 1 when a present file lacks its pattern, and 2 on bad usage', () => {

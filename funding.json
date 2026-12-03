@@ -1,0 +1,83 @@
+{
+  "$schema": "https://fundingjson.org/schema/v1.1.0.json",
+  "version": "v1.1.0",
+  "entity": {
+    "type": "individual",
+    "role": "maintainer",
+    "name": "Nizoka",
+    "email": "hello@pkinative.dev",
+    "description": "Author and maintainer of pkinative, the zero-dependency PKI engine, of its official CLI, pkinative-cli, and of its official MCP server, pkinative-mcp.",
+    "webpageUrl": {
+      "url": "https://github.com/Nizoka"
+    }
+  },
+  "projects": [
+    {
+      "guid": "pkinative-mcp",
+      "name": "pkinative-mcp",
+      "description": "The official Model Context Protocol server of pkinative: X.509, CSR, CRL, OCSP, CMS, RFC 3161, PKCS#8 and PKCS#12 for AI agents, offline, without a key byte leaving the host. Three runtime dependencies: pkinative, the MCP SDK and zod.",
+      "webpageUrl": {
+        "url": "https://github.com/Nizoka/pkinative-mcp"
+      },
+      "repositoryUrl": {
+        "url": "https://github.com/Nizoka/pkinative-mcp"
+      },
+      "licenses": [
+        "spdx:MIT"
+      ],
+      "tags": [
+        "pki",
+        "x509",
+        "mcp",
+        "cryptography",
+        "security",
+        "post-quantum",
+        "ai-agents",
+        "model-context-protocol"
+      ]
+    }
+  ],
+  "funding": {
+    "channels": [
+      {
+        "guid": "github-sponsors",
+        "type": "payment-provider",
+        "address": "https://github.com/sponsors/Nizoka",
+        "description": "GitHub Sponsors, once or monthly."
+      },
+      {
+        "guid": "bitcoin",
+        "type": "other",
+        "address": "bc1q2yja00rn7rc2t4un667qsn0hld32dsapfh87rk",
+        "description": "Bitcoin (BTC) mainnet, native SegWit (bech32, P2WPKH). BIP-21: bitcoin:bc1q2yja00rn7rc2t4un667qsn0hld32dsapfh87rk"
+      }
+    ],
+    "plans": [
+      {
+        "guid": "github-sponsors",
+        "status": "active",
+        "name": "GitHub Sponsors",
+        "description": "Sponsor the maintainer, once or monthly, any amount.",
+        "amount": 0,
+        "currency": "USD",
+        "frequency": "monthly",
+        "channels": [
+          "github-sponsors"
+        ]
+      },
+      {
+        "guid": "bitcoin-donation",
+        "status": "active",
+        "name": "Bitcoin donation",
+        "description": "A one-time donation of any amount, to the address of the bitcoin channel.",
+        "amount": 0,
+        "currency": "USD",
+        "frequency": "one-time",
+        "channels": [
+          "bitcoin"
+        ]
+      }
+    ],
+    "history": null
+  }
+}

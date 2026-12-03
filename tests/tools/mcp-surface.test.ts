@@ -13,6 +13,7 @@ import { resolve } from 'node:path';
 import {
     ENV_PREFIX,
     changelogCompareLinks,
+    changelogHeading,
     changelogHeadings,
     checkChangelogLadder,
     computeDerived,
@@ -24,8 +25,10 @@ import {
     errorCodes,
     promptNames,
     registrySpreadOrder,
+    serverJsonEnvVarNames,
     serverJsonEnvVars,
     snakeTokens,
+    splitErrorCodes,
     subclassErrorCodes,
     toolDefinitionConstant,
     toolErrorCodes,
@@ -48,6 +51,8 @@ interface Ecosystem {
         readonly toolGroups: Record<string, string[]>;
         readonly prompts: number;
         readonly errorCodes: number;
+        readonly wrapperCodes: number;
+        readonly wrapperRaisedEngineCodes: number;
         readonly envVars: number;
         readonly examples: number;
         readonly testFiles: number;
@@ -120,16 +125,17 @@ describe('mcp-surface: pure parsers', () => {
         expect(ENV_PREFIX).toBe('PKINATIVE_MCP_');
     });
 
-    it('lists the operator variables of server.json once each', () => {
-        const text = JSON.stringify({ packages: [{ environmentVariables: [{ name: 'A' }, { name: 'B' }, { name: 'A' }, { description: 'nameless' }] }] });
-        expect(serverJsonEnvVars(text)).toEqual(['A', 'B']);
+    it('lists the operator variables of server.json once each, as { name, default, isSecret }', () => {
+        const text = JSON.stringify({ packages: [{ environmentVariables: [{ name: 'A' }, { name: 'B', isSecret: true }, { name: 'A' }, { description: 'nameless' }, { name: 'C', default: '8', isSecret: false }] }] });
+        expect(serverJsonEnvVars(text)).toEqual([{ name: 'A', default: null, isSecret: false }, { name: 'B', default: null, isSecret: true }, { name: 'C', default: '8', isSecret: false }]);
+        expect(serverJsonEnvVarNames(text)).toEqual(['A', 'B', 'C']);
         expect(serverJsonEnvVars('{}')).toEqual([]);
     });
 });
 
 describe('mcp-surface: changelog ladder', () => {
     const GOOD = [
-        '# Changelog', '', '## [Unreleased]', '', '## [1.1.0] - 2026-11-01', '', '## [1.0.0] - 2026-10-17', '',
+        '# Changelog', '', '## [Unreleased]', '', '## [1.1.0] – 2026-11-01', '', '## [1.0.0] – 2026-10-17', '',
         '[Unreleased]: https://github.com/Nizoka/pkinative-mcp/compare/v1.1.0...HEAD',
         '[1.1.0]: https://github.com/Nizoka/pkinative-mcp/compare/v1.0.0...v1.1.0',
         '[1.0.0]: https://github.com/Nizoka/pkinative-mcp/releases/tag/v1.0.0',
@@ -137,6 +143,8 @@ describe('mcp-surface: changelog ladder', () => {
 
     it('parses headings, compare links and the tag link of the first release', () => {
         expect(changelogHeadings(GOOD).map((h) => h.label)).toEqual(['Unreleased', '1.1.0', '1.0.0']);
+        expect(changelogHeadings(GOOD).map((h) => h.date)).toEqual([null, '2026-11-01', '2026-10-17']);
+        expect(changelogHeading('1.1.0', '2026-11-01')).toBe('## [1.1.0] – 2026-11-01');
         const links = changelogCompareLinks(GOOD);
         expect(links.map((l) => l.label)).toEqual(['Unreleased', '1.1.0', '1.0.0']);
         expect(links[0]).toMatchObject({ from: 'v1.1.0', to: 'HEAD' });
@@ -152,6 +160,16 @@ describe('mcp-surface: changelog ladder', () => {
         expect(checkChangelogLadder(GOOD.replace('compare/v1.0.0...v1.1.0', 'compare/v0.9.0...v1.1.0')).map((f) => f.message)).toEqual([expect.stringMatching(/must compare v1\.0\.0\.\.\.v1\.1\.0/)]);
         expect(checkChangelogLadder(GOOD.replace('compare/v1.1.0...HEAD', 'compare/v1.0.0...HEAD')).map((f) => f.message)).toEqual([expect.stringMatching(/\[Unreleased\] must compare v1\.1\.0\.\.\.HEAD/)]);
         expect(checkChangelogLadder(`${GOOD}\n[0.9.0]: https://github.com/Nizoka/pkinative-mcp/releases/tag/v0.9.0`).map((f) => f.message)).toEqual([expect.stringMatching(/\[0\.9\.0\] has no heading/)]);
+    });
+
+    it('issue 29: a dated heading carries an en dash before its date — a hyphen or an em dash is read, and reported', () => {
+        for (const dash of ['-', '—']) {
+            const text = GOOD.replace('## [1.0.0] – 2026-10-17', `## [1.0.0] ${dash} 2026-10-17`);
+            expect(changelogHeadings(text).map((h) => h.date)).toEqual([null, '2026-11-01', '2026-10-17']);
+            expect(checkChangelogLadder(text)).toEqual([{ line: 7, message: expect.stringContaining('heading [1.0.0] must read "## [1.0.0] – 2026-10-17"') }]);
+        }
+        // An undated heading is the ladder's business only through its link: nothing to say about a dash.
+        expect(checkChangelogLadder(GOOD.replace('## [1.0.0] – 2026-10-17', '## [1.0.0]'))).toEqual([]);
     });
 
     it('holds the real CHANGELOG.md to the ladder', () => {
@@ -204,12 +222,26 @@ describe('mcp-surface: the real tree agrees with the live server', () => {
         expect(table.filter((c) => !rows.includes(c))).toEqual([]);
     });
 
+    it('issue 18: splits the emitted codes into the server\'s own (the WRAPPER_CODES table) and the engine PKI_* codes the wrapper raises itself', () => {
+        expect(splitErrorCodes(['VALIDATION_ERROR', 'PKI_LIMIT_EXCEEDED', 'IO_ERROR'])).toEqual({ wrapper: ['VALIDATION_ERROR', 'IO_ERROR'], engine: ['PKI_LIMIT_EXCEEDED'] });
+        const codes = errorCodes(ROOT);
+        const split = splitErrorCodes(codes);
+        expect(split.wrapper).toEqual(WRAPPER_CODES.map((w) => w.code).sort());
+        expect(split.engine.length).toBeGreaterThan(0);
+        for (const c of split.engine) expect(c.startsWith('PKI_'), c).toBe(true);
+        const derived = computeDerived(ROOT);
+        expect(derived.wrapperCodes).toBe(WRAPPER_CODES.length);
+        expect(derived.wrapperCodes).toBe(ecosystem.declared.wrapperCodes);
+        expect(derived.wrapperCodes + derived.wrapperRaisedEngineCodes).toBe(derived.errorCodes);
+        expect(derived.errorCodes).toBe(codes.length);
+    });
+
     it('lists the catalogue rows of the agent contract in tools/list order', () => {
         expect(contractCatalogueTools(read('docs', 'AGENT_CONTRACT.md'))).toEqual(listToolsPayload().tools.map((t) => t.name));
     });
 
     it('A2-006: reads the operator variables from server.json — nine, prefixed, the ones the instructions name', () => {
-        const vars = serverJsonEnvVars(read('server.json'));
+        const vars = serverJsonEnvVarNames(read('server.json'));
         expect(vars).toHaveLength(ecosystem.derived.envVars);
         expect(vars).toHaveLength(9);
         for (const v of vars) expect(v.startsWith(ENV_PREFIX), v).toBe(true);

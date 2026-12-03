@@ -1,0 +1,1122 @@
+{
+  "$schema": "https://pkinative.dev/schema/surface/1.json",
+  "kind": "satellite-surface",
+  "package": "pkinative-mcp",
+  "version": "1.1.0",
+  "previous": "1.0.0",
+  "releasedOn": "2026-12-03",
+  "engine": {
+    "pin": "^1.1.0",
+    "pinField": "dependencies",
+    "minimum": "1.1.0"
+  },
+  "runtime": {
+    "node": "^22.22.2 || ^24.14.1 || ^25.8.2 || >=26.0.0"
+  },
+  "lists": {
+    "tools": [
+      "convert_pem",
+      "resolve_oid",
+      "compute_fingerprint",
+      "decode_asn1",
+      "encode_asn1",
+      "inspect_certificate",
+      "create_certificate",
+      "encode_x509_structure",
+      "decode_extension",
+      "check_certificate_name",
+      "check_certificate_purpose",
+      "inspect_csr",
+      "create_csr",
+      "inspect_attribute_certificate",
+      "verify_attribute_certificate_signature",
+      "verify_certificate_chain",
+      "build_certificate_path",
+      "validate_certificate_path",
+      "inspect_crl",
+      "check_crl_revocation",
+      "create_ocsp_request",
+      "inspect_ocsp_request",
+      "inspect_ocsp_response",
+      "check_ocsp_status",
+      "sign_cms",
+      "verify_cms",
+      "inspect_cms",
+      "amend_cms",
+      "create_timestamp_request",
+      "inspect_timestamp_request",
+      "inspect_timestamp",
+      "verify_timestamp",
+      "inspect_private_key",
+      "inspect_pkcs12",
+      "open_pkcs12",
+      "describe_engine",
+      "explain_code",
+      "draft_governance_issue"
+    ],
+    "prompts": [
+      "governance_contract",
+      "draft_issue_workflow",
+      "verify_before_trust",
+      "issue_certificate",
+      "sign_and_timestamp",
+      "offline_revocation",
+      "open_keys_safely"
+    ],
+    "resourceTemplates": [
+      "pkinative://output/{+path}"
+    ],
+    "envVars": [
+      "PKINATIVE_MCP_OUTPUT_DIR",
+      "PKINATIVE_MCP_CACHE_DIR",
+      "PKINATIVE_MCP_PORT",
+      "PKINATIVE_MCP_HTTP_TOKEN",
+      "PKINATIVE_MCP_PASSWORD",
+      "PKINATIVE_MCP_AT",
+      "PKINATIVE_MCP_MAX_INPUT_BYTES",
+      "PKINATIVE_MCP_MAX_KDF_ITERATIONS",
+      "PKINATIVE_MCP_MAX_PATHS_EXPLORED"
+    ],
+    "errorCodes": [
+      "ENGINE_ERROR",
+      "ENGINE_VERDICT",
+      "GOVERNANCE_VIOLATION",
+      "INPUT_NOT_FOUND",
+      "INPUT_TOO_LARGE",
+      "INVALID_EXTENSION",
+      "INVALID_PATH",
+      "IO_ERROR",
+      "KEY_MISMATCH",
+      "KEY_TYPE_REQUIRED",
+      "LIMIT_CEILING_EXCEEDED",
+      "MISSING_OUTPUT_PATH",
+      "NOT_FOUND",
+      "OUTPUT_EXISTS",
+      "OUTPUT_TOO_LARGE",
+      "PKI_CRYPTO_DECRYPTION_FAILED",
+      "PKI_KEY_ENCRYPTION_UNSUPPORTED",
+      "PKI_LIMIT_EXCEEDED",
+      "PKI_PEM_UNEXPECTED_LABEL",
+      "PKI_STRICT_DIAGNOSTIC",
+      "PKI_X509_SPKI_INVALID",
+      "RSA_SCHEME_REQUIRED",
+      "SECRET_REQUIRED",
+      "SECURITY_VIOLATION",
+      "UNKNOWN_RESOURCE",
+      "UNSUPPORTED_KEY",
+      "VALIDATION_ERROR"
+    ],
+    "wrapperCodes": [
+      "VALIDATION_ERROR",
+      "INPUT_TOO_LARGE",
+      "INPUT_NOT_FOUND",
+      "INVALID_PATH",
+      "INVALID_EXTENSION",
+      "SECURITY_VIOLATION",
+      "OUTPUT_TOO_LARGE",
+      "OUTPUT_EXISTS",
+      "MISSING_OUTPUT_PATH",
+      "IO_ERROR",
+      "LIMIT_CEILING_EXCEEDED",
+      "UNKNOWN_RESOURCE",
+      "GOVERNANCE_VIOLATION",
+      "SECRET_REQUIRED",
+      "KEY_TYPE_REQUIRED",
+      "RSA_SCHEME_REQUIRED",
+      "KEY_MISMATCH",
+      "UNSUPPORTED_KEY",
+      "NOT_FOUND",
+      "ENGINE_VERDICT",
+      "ENGINE_ERROR"
+    ],
+    "transports": [
+      "stdio",
+      "streamable-http"
+    ],
+    "legacyRevisions": [
+      "2024-10-07",
+      "2024-11-05",
+      "2025-03-26",
+      "2025-06-18",
+      "2025-11-25"
+    ],
+    "examples": [
+      "amend-cms-add-timestamp-refused.json",
+      "amend-cms-add-unsigned-attribute.json",
+      "build-certificate-path-no-anchor.json",
+      "build-certificate-path.json",
+      "check-certificate-name-match.json",
+      "check-certificate-name-mismatch.json",
+      "check-certificate-name-wildcard.json",
+      "check-certificate-purpose-refused.json",
+      "check-certificate-purpose-server-auth.json",
+      "check-crl-revocation-delta.json",
+      "check-crl-revocation-not-delta.json",
+      "check-crl-revocation.json",
+      "check-ocsp-status.json",
+      "compute-fingerprint-key-id-refused.json",
+      "compute-fingerprint-key-id.json",
+      "compute-fingerprint-sha256.json",
+      "compute-fingerprint-shake256.json",
+      "convert-pem-decode.json",
+      "convert-pem-encode.json",
+      "convert-pem-extract-file.json",
+      "convert-pem-extract-hex.json",
+      "convert-pem-private-key-refused.json",
+      "create-certificate-issue-leaf.json",
+      "create-certificate-pkcs12-to-file.json",
+      "create-certificate-self-signed-ca.json",
+      "create-csr-encrypted-key.json",
+      "create-csr-key-mismatch.json",
+      "create-csr-pkcs12.json",
+      "create-csr-round-trip.json",
+      "create-ocsp-request-file.json",
+      "create-ocsp-request.json",
+      "create-timestamp-request-digest-hex.json",
+      "create-timestamp-request-random-nonce.json",
+      "create-timestamp-request-then-inspect.json",
+      "decode-asn1-ber.json",
+      "decode-asn1-private-key-refused.json",
+      "decode-asn1-read.json",
+      "decode-asn1-reencode.json",
+      "decode-asn1-tree.json",
+      "decode-extension-basic-constraints.json",
+      "decode-extension-malformed.json",
+      "describe-engine.json",
+      "draft-governance-issue.json",
+      "encode-asn1-algorithm-identifier.json",
+      "encode-asn1-file.json",
+      "encode-asn1-round-trip.json",
+      "encode-asn1-spec-error.json",
+      "encode-x509-structure-aki-from-issuer.json",
+      "encode-x509-structure-san.json",
+      "encode-x509-structure-signature-algorithm.json",
+      "encode-x509-structure-unknown-member.json",
+      "explain-code-list-reasons.json",
+      "explain-code.json",
+      "inspect-attribute-certificate.json",
+      "inspect-certificate-issuer-signature.json",
+      "inspect-certificate-private-key-refused.json",
+      "inspect-certificate-summary.json",
+      "inspect-cms-signature-value.json",
+      "inspect-crl.json",
+      "inspect-csr-extensions.json",
+      "inspect-csr-summary.json",
+      "inspect-ocsp-request.json",
+      "inspect-ocsp-response.json",
+      "inspect-pkcs12-describe.json",
+      "inspect-pkcs12-legacy.json",
+      "inspect-pkcs12-open.json",
+      "inspect-private-key-describe.json",
+      "inspect-private-key-import.json",
+      "inspect-private-key-rsa-scheme-required.json",
+      "inspect-timestamp-request.json",
+      "inspect-timestamp-response.json",
+      "open-pkcs12-export.json",
+      "open-pkcs12-file.json",
+      "open-pkcs12-no-password.json",
+      "open-pkcs12-nomac.json",
+      "open-pkcs12-rsa.json",
+      "resolve-oid-encode-decode.json",
+      "resolve-oid-invalid.json",
+      "resolve-oid-list.json",
+      "resolve-oid-name.json",
+      "resolve-oid-validate.json",
+      "sign-cms-detached-then-verify.json",
+      "sign-cms-pkcs12-to-file.json",
+      "validate-certificate-path-structure-only.json",
+      "validate-certificate-path.json",
+      "verify-attribute-certificate-signature-wrong-issuer.json",
+      "verify-attribute-certificate-signature.json",
+      "verify-certificate-chain-expired.json",
+      "verify-certificate-chain-revoked.json",
+      "verify-certificate-chain-server.json",
+      "verify-cms-attached-offline-revocation.json",
+      "verify-cms-wrong-anchor.json",
+      "verify-timestamp-other-data.json",
+      "verify-timestamp-response-request.json",
+      "verify-timestamp-token-digest.json"
+    ]
+  },
+  "structured": {
+    "tools": [
+      {
+        "name": "convert_pem",
+        "group": "Encodings",
+        "annotation": "writes",
+        "inputs": [
+          "mode",
+          "input",
+          "label",
+          "extractIndex",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "verbosity",
+          "fields",
+          "outputMode",
+          "outputPath",
+          "encoding"
+        ]
+      },
+      {
+        "name": "resolve_oid",
+        "group": "Encodings",
+        "annotation": "readOnly",
+        "inputs": [
+          "mode",
+          "oids",
+          "filter",
+          "offset",
+          "limit",
+          "form",
+          "relative",
+          "hex",
+          "input",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "verbosity",
+          "fields"
+        ]
+      },
+      {
+        "name": "compute_fingerprint",
+        "group": "Encodings",
+        "annotation": "readOnly",
+        "inputs": [
+          "input",
+          "mode",
+          "algorithm",
+          "webcrypto",
+          "outputLength",
+          "separator",
+          "letterCase",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "verbosity",
+          "fields"
+        ]
+      },
+      {
+        "name": "decode_asn1",
+        "group": "Encodings",
+        "annotation": "readOnly",
+        "inputs": [
+          "input",
+          "sequence",
+          "nodePath",
+          "read",
+          "stringType",
+          "timeType",
+          "reencode",
+          "label",
+          "allowTrailingData",
+          "maxPreviewBytes",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "verbosity",
+          "fields",
+          "outputMode",
+          "outputPath",
+          "encoding"
+        ]
+      },
+      {
+        "name": "encode_asn1",
+        "group": "Encodings",
+        "annotation": "writes",
+        "inputs": [
+          "spec",
+          "label",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "outputMode",
+          "outputPath",
+          "encoding"
+        ]
+      },
+      {
+        "name": "inspect_certificate",
+        "group": "Certificates and requests",
+        "annotation": "readOnly",
+        "inputs": [
+          "certificate",
+          "extension",
+          "rawExtensions",
+          "issuer",
+          "checkSelfSignature",
+          "requireAlgorithmMatch",
+          "fingerprints",
+          "allowSha1",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "verbosity",
+          "fields"
+        ]
+      },
+      {
+        "name": "create_certificate",
+        "group": "Certificates and requests",
+        "annotation": "produces",
+        "inputs": [
+          "spec",
+          "issuerCertificate",
+          "subjectPublicKey",
+          "signer",
+          "allowSha1",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "outputMode",
+          "outputPath",
+          "encoding"
+        ]
+      },
+      {
+        "name": "encode_x509_structure",
+        "group": "Certificates and requests",
+        "annotation": "writes",
+        "inputs": [
+          "structure",
+          "spec",
+          "signer",
+          "label",
+          "allowSha1",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "outputMode",
+          "outputPath",
+          "encoding"
+        ]
+      },
+      {
+        "name": "decode_extension",
+        "group": "Certificates and requests",
+        "annotation": "readOnly",
+        "inputs": [
+          "oid",
+          "valueHex",
+          "value",
+          "critical",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "verbosity",
+          "fields"
+        ]
+      },
+      {
+        "name": "check_certificate_name",
+        "group": "Certificates and requests",
+        "annotation": "readOnly",
+        "inputs": [
+          "certificate",
+          "host",
+          "ip",
+          "chain",
+          "allowCommonNameFallback",
+          "allowWildcards",
+          "presented",
+          "reference",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "verbosity",
+          "fields"
+        ]
+      },
+      {
+        "name": "check_certificate_purpose",
+        "group": "Certificates and requests",
+        "annotation": "readOnly",
+        "inputs": [
+          "certificate",
+          "chain",
+          "purpose",
+          "restrictIssuers",
+          "requireExplicitPurpose",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "verbosity",
+          "fields"
+        ]
+      },
+      {
+        "name": "inspect_csr",
+        "group": "Certificates and requests",
+        "annotation": "readOnly",
+        "inputs": [
+          "request",
+          "rawExtensions",
+          "verify",
+          "allowSha1",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "verbosity",
+          "fields"
+        ]
+      },
+      {
+        "name": "create_csr",
+        "group": "Certificates and requests",
+        "annotation": "produces",
+        "inputs": [
+          "spec",
+          "subjectPublicKey",
+          "signer",
+          "allowSha1",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "outputMode",
+          "outputPath",
+          "encoding"
+        ]
+      },
+      {
+        "name": "inspect_attribute_certificate",
+        "group": "Certificates and requests",
+        "annotation": "readOnly",
+        "inputs": [
+          "attributeCertificate",
+          "rawExtensions",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "verbosity",
+          "fields"
+        ]
+      },
+      {
+        "name": "verify_attribute_certificate_signature",
+        "group": "Certificates and requests",
+        "annotation": "readOnly",
+        "inputs": [
+          "attributeCertificate",
+          "issuer",
+          "requireAlgorithmMatch",
+          "allowSha1",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "verbosity",
+          "fields"
+        ]
+      },
+      {
+        "name": "verify_certificate_chain",
+        "group": "Paths, CRLs and OCSP",
+        "annotation": "readOnly",
+        "inputs": [
+          "leaf",
+          "trustAnchors",
+          "candidates",
+          "crls",
+          "ocspResponses",
+          "at",
+          "requireRevocation",
+          "purposes",
+          "policy",
+          "serverName",
+          "ocspNonce",
+          "requireOcspNonce",
+          "allowSha1",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "verbosity",
+          "fields"
+        ]
+      },
+      {
+        "name": "build_certificate_path",
+        "group": "Paths, CRLs and OCSP",
+        "annotation": "readOnly",
+        "inputs": [
+          "leaf",
+          "candidates",
+          "trustAnchors",
+          "at",
+          "purposes",
+          "policy",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "verbosity",
+          "fields"
+        ]
+      },
+      {
+        "name": "validate_certificate_path",
+        "group": "Paths, CRLs and OCSP",
+        "annotation": "readOnly",
+        "inputs": [
+          "path",
+          "trustAnchors",
+          "at",
+          "checkSignatures",
+          "policy",
+          "allowSha1",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "verbosity",
+          "fields"
+        ]
+      },
+      {
+        "name": "inspect_crl",
+        "group": "Paths, CRLs and OCSP",
+        "annotation": "readOnly",
+        "inputs": [
+          "crl",
+          "find",
+          "issuer",
+          "allowSha1",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "verbosity",
+          "fields"
+        ]
+      },
+      {
+        "name": "check_crl_revocation",
+        "group": "Paths, CRLs and OCSP",
+        "annotation": "readOnly",
+        "inputs": [
+          "certificate",
+          "crl",
+          "delta",
+          "issuer",
+          "at",
+          "staleTolerance",
+          "allowSha1",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "verbosity",
+          "fields"
+        ]
+      },
+      {
+        "name": "create_ocsp_request",
+        "group": "Paths, CRLs and OCSP",
+        "annotation": "produces",
+        "inputs": [
+          "certificate",
+          "issuer",
+          "hashAlgorithm",
+          "nonce",
+          "certIdOnly",
+          "label",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "outputMode",
+          "outputPath",
+          "encoding"
+        ]
+      },
+      {
+        "name": "inspect_ocsp_request",
+        "group": "Paths, CRLs and OCSP",
+        "annotation": "readOnly",
+        "inputs": [
+          "request",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "verbosity",
+          "fields"
+        ]
+      },
+      {
+        "name": "inspect_ocsp_response",
+        "group": "Paths, CRLs and OCSP",
+        "annotation": "readOnly",
+        "inputs": [
+          "response",
+          "responder",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "verbosity",
+          "fields"
+        ]
+      },
+      {
+        "name": "check_ocsp_status",
+        "group": "Paths, CRLs and OCSP",
+        "annotation": "readOnly",
+        "inputs": [
+          "response",
+          "certificate",
+          "issuer",
+          "responder",
+          "responderTrusted",
+          "hashAlgorithm",
+          "nonce",
+          "requireNonce",
+          "at",
+          "staleTolerance",
+          "futureTolerance",
+          "allowSha1",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "verbosity",
+          "fields"
+        ]
+      },
+      {
+        "name": "sign_cms",
+        "group": "CMS and time-stamps",
+        "annotation": "produces",
+        "inputs": [
+          "content",
+          "contentDigest",
+          "detached",
+          "contentType",
+          "certificate",
+          "chain",
+          "crls",
+          "sid",
+          "signingTime",
+          "signingCertificateV2",
+          "algorithmProtection",
+          "signedAttributes",
+          "unsignedAttributes",
+          "signer",
+          "allowSha1",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "outputMode",
+          "outputPath",
+          "encoding"
+        ]
+      },
+      {
+        "name": "verify_cms",
+        "group": "CMS and time-stamps",
+        "annotation": "readOnly",
+        "inputs": [
+          "signedData",
+          "content",
+          "contentDigest",
+          "trustAnchors",
+          "candidates",
+          "crls",
+          "ocspResponses",
+          "at",
+          "requireRevocation",
+          "purposes",
+          "atTimeStamp",
+          "requireSigningCertificate",
+          "requireAlgorithmProtection",
+          "allowTrailingData",
+          "allowSha1",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "verbosity",
+          "fields"
+        ]
+      },
+      {
+        "name": "inspect_cms",
+        "group": "CMS and time-stamps",
+        "annotation": "readOnly",
+        "inputs": [
+          "signedData",
+          "allowTrailingData",
+          "signerCertificate",
+          "signerIndex",
+          "content",
+          "allowSha1",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "verbosity",
+          "fields"
+        ]
+      },
+      {
+        "name": "amend_cms",
+        "group": "CMS and time-stamps",
+        "annotation": "writes",
+        "inputs": [
+          "signedData",
+          "signerIndex",
+          "operation",
+          "attribute",
+          "token",
+          "allowSha1",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "outputMode",
+          "outputPath",
+          "encoding"
+        ]
+      },
+      {
+        "name": "create_timestamp_request",
+        "group": "CMS and time-stamps",
+        "annotation": "produces",
+        "inputs": [
+          "data",
+          "digestHex",
+          "hashAlgorithm",
+          "nonce",
+          "policy",
+          "certReq",
+          "label",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "outputMode",
+          "outputPath",
+          "encoding"
+        ]
+      },
+      {
+        "name": "inspect_timestamp_request",
+        "group": "CMS and time-stamps",
+        "annotation": "readOnly",
+        "inputs": [
+          "request",
+          "pemMode",
+          "strict",
+          "limits",
+          "verbosity",
+          "fields"
+        ]
+      },
+      {
+        "name": "inspect_timestamp",
+        "group": "CMS and time-stamps",
+        "annotation": "readOnly",
+        "inputs": [
+          "input",
+          "as",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "verbosity",
+          "fields"
+        ]
+      },
+      {
+        "name": "verify_timestamp",
+        "group": "CMS and time-stamps",
+        "annotation": "readOnly",
+        "inputs": [
+          "token",
+          "response",
+          "request",
+          "data",
+          "digestHex",
+          "trustAnchors",
+          "candidates",
+          "crls",
+          "ocspResponses",
+          "at",
+          "requireRevocation",
+          "allowNonCriticalTimeStampingEku",
+          "allowSha1",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "verbosity",
+          "fields"
+        ]
+      },
+      {
+        "name": "inspect_private_key",
+        "group": "Keys",
+        "annotation": "readOnly",
+        "inputs": [
+          "key",
+          "tryImport",
+          "password",
+          "keyType",
+          "hash",
+          "rsaScheme",
+          "saltLength",
+          "allowSha1",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "verbosity",
+          "fields"
+        ]
+      },
+      {
+        "name": "inspect_pkcs12",
+        "group": "Keys",
+        "annotation": "readOnly",
+        "inputs": [
+          "pkcs12",
+          "password",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "verbosity",
+          "fields"
+        ]
+      },
+      {
+        "name": "open_pkcs12",
+        "group": "Keys",
+        "annotation": "writes",
+        "inputs": [
+          "pkcs12",
+          "password",
+          "allowUnverifiedIntegrity",
+          "rsaScheme",
+          "hash",
+          "exportCertificates",
+          "outputMode",
+          "outputPath",
+          "encoding",
+          "encodingRules",
+          "pemMode",
+          "strict",
+          "limits",
+          "verbosity",
+          "fields"
+        ]
+      },
+      {
+        "name": "describe_engine",
+        "group": "Meta",
+        "annotation": "readOnly",
+        "inputs": [
+          "verbosity",
+          "fields"
+        ]
+      },
+      {
+        "name": "explain_code",
+        "group": "Meta",
+        "annotation": "readOnly",
+        "inputs": [
+          "code",
+          "kind",
+          "list",
+          "verbosity",
+          "fields"
+        ]
+      },
+      {
+        "name": "draft_governance_issue",
+        "group": "Meta",
+        "annotation": "writes",
+        "inputs": [
+          "title",
+          "summary",
+          "issueType",
+          "targetRepo",
+          "reproduction",
+          "expectedBehavior",
+          "actualBehavior",
+          "affectedPackages",
+          "duplicateSearchPerformed",
+          "outputMode",
+          "outputPath"
+        ]
+      }
+    ],
+    "envVars": [
+      {
+        "name": "PKINATIVE_MCP_OUTPUT_DIR",
+        "default": null,
+        "isSecret": false
+      },
+      {
+        "name": "PKINATIVE_MCP_CACHE_DIR",
+        "default": null,
+        "isSecret": false
+      },
+      {
+        "name": "PKINATIVE_MCP_PORT",
+        "default": null,
+        "isSecret": false
+      },
+      {
+        "name": "PKINATIVE_MCP_HTTP_TOKEN",
+        "default": null,
+        "isSecret": true
+      },
+      {
+        "name": "PKINATIVE_MCP_PASSWORD",
+        "default": null,
+        "isSecret": true
+      },
+      {
+        "name": "PKINATIVE_MCP_AT",
+        "default": null,
+        "isSecret": false
+      },
+      {
+        "name": "PKINATIVE_MCP_MAX_INPUT_BYTES",
+        "default": "67108864",
+        "isSecret": false
+      },
+      {
+        "name": "PKINATIVE_MCP_MAX_KDF_ITERATIONS",
+        "default": "10000000",
+        "isSecret": false
+      },
+      {
+        "name": "PKINATIVE_MCP_MAX_PATHS_EXPLORED",
+        "default": "1000",
+        "isSecret": false
+      }
+    ],
+    "mcpRevision": "2026-07-28",
+    "registryName": "io.github.Nizoka/pkinative-mcp",
+    "toolApiVersion": "1.1.0",
+    "toolsListBytes": 439834,
+    "instructionsBytes": 6122
+  },
+  "counts": {
+    "tools": 38,
+    "prompts": 7,
+    "resourceTemplates": 1,
+    "envVars": 9,
+    "errorCodes": 27,
+    "wrapperCodes": 21,
+    "transports": 2,
+    "legacyRevisions": 5,
+    "examples": 95,
+    "readOnlyTools": 27,
+    "writingTools": 6,
+    "producingTools": 5
+  },
+  "delta": {
+    "tools": {
+      "added": [
+        "inspect_attribute_certificate",
+        "inspect_ocsp_request",
+        "inspect_timestamp_request",
+        "verify_attribute_certificate_signature"
+      ],
+      "removed": []
+    }
+  },
+  "engineCoverage": {
+    "exports": 329,
+    "capability": 121,
+    "typeOnly": 208
+  },
+  "ledger": [
+    {
+      "id": "M1",
+      "summary": "**`tools`**: four tools added — `inspect_timestamp_request`, `inspect_ocsp_request`, `inspect_attribute_certificate`, `verify_attribute_certificate_signature`; none removed, none renamed, 38 in all."
+    },
+    {
+      "id": "M2",
+      "summary": "**`inputs`**: no existing tool gains or loses an input; in the shared `limits` object the 22 per-key descriptions are shortened to `Default N.` (names, types and bounds unchanged)."
+    },
+    {
+      "id": "M3",
+      "summary": "**`outputs`**: `describe_engine` gains `limitGuards`; the certificate and request readers may report the public-key kinds `ml-dsa-44/65/87`, `slh-dsa-*` and `ml-kem-512/768/1024`, and `inspect_private_key` the kinds `ml-dsa-44/65/87`; `_meta.error.data` gains `engineError` and `errorClass` on the six `PKI_*` codes the server raises itself."
+    },
+    {
+      "id": "M4",
+      "summary": "**`errorCodes`**: 27 codes raised by the server itself, as in 1.0.0 (21 wrapper codes and six engine codes it raises itself); the engine's `PKI_X509_ATTRIBUTE_MALFORMED` passes through verbatim and is not one of them. `PKI_STRICT_DIAGNOSTIC` is now also raised after a composition, not only after a parse."
+    },
+    {
+      "id": "M5",
+      "summary": "**`wrapperCodes`**, **`prompts`**, **`envVars`**: unchanged in number and name (21, 7, 9); three prompt texts are corrected."
+    },
+    {
+      "id": "M6",
+      "summary": "**`strict`**: with `strict: true`, `verify_certificate_chain`, `verify_cms`, `verify_timestamp`, `check_crl_revocation`, `check_ocsp_status`, `open_pkcs12` and a PKCS#12 signer answer `isError` `PKI_STRICT_DIAGNOSTIC` on a warning raised inside the composition, where 1.0.0 returned a verdict. One case is common: a time-stamp token made by OpenSSL carries `PKI_DIAG_CMS_SET_NOT_SORTED`, so `verify_timestamp` with `strict: true` refuses it. Without `strict` no verdict changes."
+    },
+    {
+      "id": "M7",
+      "summary": "**`diagnostics`**: `verify_cms` now lists the diagnostics raised inside its composition; a client that compares `diagnosticCount` across versions sees a larger number for the same input."
+    },
+    {
+      "id": "M8",
+      "summary": "**Result text**: the one-line `content[0].text` of an artefact result names its delivery (`… (pem delivered as the embedded resource below)`, `… (hex in structuredContent.hex, no resource block)`); a client that parses that sentence, which is wording and not contract, adapts."
+    },
+    {
+      "id": "M9",
+      "summary": "**Cache**: the key namespace carries the Node.js version."
+    },
+    {
+      "id": "M10",
+      "summary": "**ML-DSA**: a host with ML-DSA in Web Crypto (Node.js 24.7 and later) gets a real verdict where 1.0.0 answered `PKI_REASON_SIGNATURE_NOT_CHECKED`. On a host without it a composition still answers that reason, and a one-signature check (`inspect_certificate` with `checkSelfSignature`) is `isError` `PKI_CRYPTO_KEY_UNSUPPORTED`. `describe_engine.capabilities` has no ML-DSA flag: `capabilities.node` is the version to read."
+    },
+    {
+      "id": "M11",
+      "summary": "**PEM**: the label `ATTRIBUTE CERTIFICATE` is read by the two attribute-certificate tools; `PKI_X509_VERSION_INVALID` and `PKI_X509_STRUCTURE_INVALID` may now also come from that reader."
+    },
+    {
+      "id": "M12",
+      "summary": "**Versions**: `TOOL_API_VERSION` 1.1.0; engine `pkinative` `^1.1.0`; `engines.node` `^22.22.2 || ^24.14.1 || ^25.8.2 || >=26.0.0`."
+    },
+    {
+      "id": "M13",
+      "summary": "**Catalogue size**: `tools/list` 439,834 bytes, `serverInfo.instructions` 6,122 bytes."
+    },
+    {
+      "id": "M14",
+      "summary": "**Vendored registries**: `docs/data/errors.json` (58), `diagnostics.json` (111), `reasons.json` (43), `limits.json` (22) and `core-exports.json` (329 exports: 121 runtime, 208 type) are byte-identical to the engine's and pkinative-cli's at their 1.1.0 tags."
+    }
+  ],
+  "docs": {
+    "llms": "https://raw.githubusercontent.com/Nizoka/pkinative-mcp/main/llms.txt",
+    "agentContract": "docs/AGENT_CONTRACT.md",
+    "knowledgeBase": "docs/KNOWLEDGE_BASE.md"
+  },
+  "unverified": [
+    "delta: 1.0.0 is compared through its frozen tool shape, which states tools and inputs only — not compared: prompts, resourceTemplates, envVars, errorCodes, wrapperCodes, transports, legacyRevisions, examples"
+  ]
+}

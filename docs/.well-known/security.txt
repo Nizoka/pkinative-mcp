@@ -1,0 +1,9 @@
+# pkinative-mcp — how to report a vulnerability (RFC 9116).
+# The policy, the handling timeline and the credit are in SECURITY.md.
+# Renew Expires before it passes, and at least once a year.
+
+Contact: https://github.com/Nizoka/pkinative-mcp/security/advisories/new
+Contact: mailto:security@pkinative.dev
+Expires: 2027-12-03T00:00:00.000Z
+Policy: https://github.com/Nizoka/pkinative-mcp/blob/main/SECURITY.md
+Preferred-Languages: en, fr
