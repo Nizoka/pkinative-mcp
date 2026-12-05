@@ -35,6 +35,7 @@ describe('inspect_timestamp_request', () => {
             expect(r).toEqual({
                 version: 1,
                 messageImprint: { hashAlgorithm: { oid: '2.16.840.1.101.3.4.2.1', name: 'sha256', hasParameters: true }, hashedMessage: CONTENT_SHA256 },
+                imprintAlgorithm: 'SHA-256',
                 policy: null,
                 nonce: '672214778591974456',
                 certReq: true,
@@ -52,6 +53,17 @@ describe('inspect_timestamp_request', () => {
             expect(r).toMatchObject({ messageImprint: { hashedMessage: CONTENT_SHA256 }, policy: { oid: '1.3.6.1.4.1.99999.1', name: null }, nonce: '42', certReq: false });
         });
 
+        it('imprintAlgorithm is the spelling create_timestamp_request takes, for every algorithm it writes', async () => {
+            for (const [hashAlgorithm, bytes] of [['SHA-256', 32], ['SHA-384', 48], ['SHA-512', 64]] as const) {
+                const made = await callToolDirect('create_timestamp_request', { digestHex: '00'.repeat(bytes), hashAlgorithm });
+                const r = await inspectTimestampRequest({ request: der(artefactBytes(made)) });
+                expect(r.imprintAlgorithm, hashAlgorithm).toBe(hashAlgorithm);
+                // Fed back unchanged, it writes the same imprint.
+                const again = await callToolDirect('create_timestamp_request', { digestHex: r.messageImprint.hashedMessage, hashAlgorithm: r.imprintAlgorithm ?? 'SHA-256' });
+                expect(again.isError, hashAlgorithm).toBeUndefined();
+            }
+        });
+
         it('reports no nonce as null', async () => {
             const made = await callToolDirect('create_timestamp_request', { digestHex: CONTENT_SHA256 });
             expect((await inspectTimestampRequest({ request: der(artefactBytes(made)) })).nonce).toBeNull();
@@ -65,7 +77,7 @@ describe('inspect_timestamp_request', () => {
     describe('projection', () => {
         it('summary keeps the scalars', async () => {
             expect(inspectTimestampRequestSummary(await inspectTimestampRequest({ request: fixtureInput('content.tsq') })))
-                .toEqual({ hashAlgorithm: 'sha256', imprintHex: CONTENT_SHA256, policy: null, nonce: '672214778591974456', certReq: true, diagnosticCount: 0 });
+                .toEqual({ hashAlgorithm: 'sha256', imprintAlgorithm: 'SHA-256', imprintHex: CONTENT_SHA256, policy: null, nonce: '672214778591974456', certReq: true, diagnosticCount: 0 });
         });
 
         it('fields project over the wire', async () => {

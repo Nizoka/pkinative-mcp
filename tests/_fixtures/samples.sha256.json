@@ -206,7 +206,7 @@
     "create-csr-round-trip.step1.csr": {
       "mode": "tbs",
       "hash": "633110eece208168e2be7b77fabf285f0aea65427597c5f70d687c8b8c152356",
-      "size": 353,
+      "size": 352,
       "since": "1.0.0"
     },
     "create-ocsp-request.der": {
@@ -220,6 +220,18 @@
       "hash": "c509f03054750795a84e205ba2c039e3044c0d4ebbad98410e0fb157a9859477",
       "size": 1287,
       "since": "1.0.0"
+    },
+    "create-timestamp-request-counter-signature.json": {
+      "mode": "semantic",
+      "hash": "fa2d05250e57fc66685515aecfdd2fb408fc61beee7cddb2f8303ba193981522",
+      "size": 756,
+      "since": "1.1.0"
+    },
+    "create-timestamp-request-counter-signature.tsq": {
+      "mode": "bytes",
+      "hash": "dff18bf4041aadc64d47be409c1ecf7bfa6e2cf8ad94e55417b082e7cc97caa5",
+      "size": 69,
+      "since": "1.1.0"
     },
     "create-timestamp-request-digest-hex.der": {
       "mode": "bytes",
@@ -278,7 +290,7 @@
     "decode-asn1-reencode.json": {
       "mode": "semantic",
       "hash": "2eb050df53a884e142054ba31d5db11ababad7f9bbae295ca4c6e08eb353e970",
-      "size": 1599,
+      "size": 1608,
       "since": "1.0.0"
     },
     "decode-asn1-tree.json": {
@@ -298,6 +310,12 @@
       "hash": "4b48bd2b9927945b7a2c2cc9abb83ee6f03c46d1bf4358aeec7a3f5491c8d68e",
       "size": 762,
       "since": "1.0.0"
+    },
+    "describe-engine-limit-guards.json": {
+      "mode": "semantic",
+      "hash": "7a48a790b114857b9a1f086eb3e60a7f21ad187c665fe961a869d4d83edf53d4",
+      "size": 1972,
+      "since": "1.1.0"
     },
     "describe-engine.json": {
       "mode": "semantic",
@@ -398,7 +416,7 @@
     "inspect-certificate-private-key-refused.json": {
       "mode": "semantic",
       "hash": "07c24f4f033814b1b28e03dd3ecc1fb338b23b5f190c637d7b8413127e2e9f61",
-      "size": 605,
+      "size": 654,
       "since": "1.0.0"
     },
     "inspect-certificate-summary.json": {
@@ -481,8 +499,8 @@
     },
     "inspect-timestamp-request.json": {
       "mode": "semantic",
-      "hash": "e8cc3647904f9806897a400b7de19c5b9fa41263192ca4c1b1c7bc815f51962b",
-      "size": 396,
+      "hash": "ec9a928c2d449bb8e980f30bf5d8c4d12fa704386310c318ab3876020fc233c0",
+      "size": 425,
       "since": "1.1.0"
     },
     "inspect-timestamp-response.json": {
@@ -628,6 +646,12 @@
       "hash": "1583e19d36a98d655beaeb800ddf9453af4a5fd0fece7abb75533d37bdc5a360",
       "size": 1589,
       "since": "1.0.0"
+    },
+    "verify-timestamp-strict.json": {
+      "mode": "semantic",
+      "hash": "72eeee907b1b925253e93c3de4badb22794928f50530908aa8c6fb85687443c7",
+      "size": 994,
+      "since": "1.1.0"
     },
     "verify-timestamp-token-digest.json": {
       "mode": "semantic",

@@ -78,6 +78,33 @@ describe('create_timestamp_request', () => {
             expect(r.summary.dataBytes).toBe(5);
         });
 
+        it('dataHex hashes the bytes it spells, exactly as data does', async () => {
+            const hex = Buffer.from(fixtureBytes('content.txt')).toString('hex');
+            const viaHex = await createTimestampRequestTool({ dataHex: hex });
+            expect(viaHex.summary).toMatchObject({ imprintHex: CONTENT_SHA256, dataBytes: 27 });
+            // Colons, spaces and an 0x prefix are tolerated, as everywhere hex is taken.
+            const spaced = await createTimestampRequestTool({ dataHex: `0x${hex.match(/../g)?.join(':') ?? ''}` });
+            expect(spaced.summary.imprintHex).toBe(CONTENT_SHA256);
+        });
+
+        it('dataHex: exactly one of data / dataHex / digestHex, and the hex cap', async () => {
+            expect(await codeOf(createTimestampRequestTool({ dataHex: '00', data: { text: 'x' } }))).toBe('VALIDATION_ERROR');
+            expect(await codeOf(createTimestampRequestTool({ dataHex: '00', digestHex: '00'.repeat(32) }))).toBe('VALIDATION_ERROR');
+            expect(await codeOf(createTimestampRequestTool({ dataHex: 'zz' }))).toBe('VALIDATION_ERROR');
+            expect(await codeOf(createTimestampRequestTool({ dataHex: 'ab'.repeat(64 * 1024 + 1) }))).toBe('INPUT_TOO_LARGE');
+            expect(await codeOf(createTimestampRequestTool({ dataHex: 'ab'.repeat(64 * 1024) }))).toBe('OK');
+        });
+
+        it('a counter time-stamp needs no re-encoding: inspect_cms signature hex → dataHex', async () => {
+            const signed = await callToolDirect('inspect_cms', { signedData: fixtureInput('attached.p7s'), fields: ['signerInfos.signature'] });
+            expect(signed.isError).toBeUndefined();
+            const signature = ((signed.structuredContent as { signerInfos: Array<{ signature: string }> }).signerInfos[0] as { signature: string }).signature;
+            expect(signature).toMatch(/^[0-9a-f]+$/);
+            const r = await createTimestampRequestTool({ dataHex: signature });
+            expect(r.summary.dataBytes).toBe(signature.length / 2);
+            expect(r.summary.imprintHex).toBe((await createTimestampRequestTool({ data: { base64: Buffer.from(signature, 'hex').toString('base64') } })).summary.imprintHex);
+        });
+
         it('its request verifies the fixture response (the request is what ties the two)', async () => {
             const r = await createTimestampRequestTool({ data: CONTENT, nonce: FIXTURE_NONCE });
             const verdict = await verifyTimestampTool({ response: fixtureInput('content.tsr'), request: { derBase64: r.base64 as string }, trustAnchors: [fixtureInput('root.crt.pem')], at: AT });

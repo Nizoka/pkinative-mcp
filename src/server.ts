@@ -9,6 +9,8 @@
 // Standard-Schema inputs and validates `structuredContent` against the advertised
 // `outputSchema`, which would break the hand-written JSON Schemas, the
 // `verbosity`/`fields` projections and the `isError` contract this server promises.
+import { createHash } from 'node:crypto';
+
 import {
     Server,
     ProtocolError,
@@ -172,6 +174,15 @@ function projectionMeta(full: Record<string, unknown>, summary: Record<string, u
 
 type ContentBlock = CallToolResult['content'][number];
 
+/**
+ * The RFC 6920 name of the bytes a resource block delivers (`ni:///sha-256;<base64url>?ct=<mime>`):
+ * a content address, not a second copy. Until 1.1.0 the `uri` was a `data:` URI that repeated
+ * the whole `blob` / `text`; read the bytes from `blob` / `text`, as before.
+ */
+export function namedInformationUri(delivered: Uint8Array, mimeType: string): string {
+    return `ni:///sha-256;${createHash('sha256').update(delivered).digest('base64url')}?ct=${mimeType}`;
+}
+
 /** The content blocks that deliver an artefact: the embedded resource (base64 mode) or the resource_link (file mode). */
 function artefactBlocks(artefact: OutputResult): ContentBlock[] {
     if (artefact.hex !== undefined) return [];
@@ -180,9 +191,11 @@ function artefactBlocks(artefact: OutputResult): ContentBlock[] {
         return link !== null ? [{ type: 'resource_link', ...link }] : [];
     }
     const blob = artefact.base64 ?? '';
+    const bytes = Buffer.from(blob, 'base64');
+    const uri = namedInformationUri(bytes, artefact.mimeType);
     const resource = artefact.encoding === 'pem'
-        ? { uri: `data:${artefact.mimeType};base64,${blob}`, mimeType: artefact.mimeType, text: Buffer.from(blob, 'base64').toString('utf8') }
-        : { uri: `data:${artefact.mimeType};base64,${blob}`, mimeType: artefact.mimeType, blob };
+        ? { uri, mimeType: artefact.mimeType, text: bytes.toString('utf8') }
+        : { uri, mimeType: artefact.mimeType, blob };
     return [{ type: 'resource', resource }];
 }
 
@@ -295,7 +308,7 @@ const ISSUE_CERTIFICATE_RECIPE = `Issuing certificates with create_csr / create_
 
 const SIGN_AND_TIMESTAMP_RECIPE = `CMS signing and RFC 3161 time-stamping (sign_cms → create_timestamp_request → amend_cms → verify_cms):
 1. sign_cms { content:{ path:'report.pdf' }, detached:true, certificate:{…}, chain:[intermediates], signer:{ key:{…} } } — ESS signing-certificate-v2 and CMS algorithm protection are on by default; signingTime defaults to PKINATIVE_MCP_AT or now; the new signature is verified against the certificate before the bytes are returned.
-2. A counter time-stamp stamps the SIGNATURE VALUE, not the document: inspect_cms { signedData, fields:['signerInfos.signature'] } → create_timestamp_request { data:{ base64 of those bytes }, nonce:'random' } → POST the .tsq to your TSA yourself (this server never does) → amend_cms { signedData, operation:'add-timestamp', token:{ the .tsr } } (a token whose imprint is not over the signature value is refused before anything is written).
+2. A counter time-stamp stamps the SIGNATURE VALUE, not the document: inspect_cms { signedData, fields:['signerInfos.signature'] } → create_timestamp_request { dataHex: that hex unchanged, nonce:'random' } → POST the .tsq to your TSA yourself (this server never does) → amend_cms { signedData, operation:'add-timestamp', token:{ the .tsr } } (a token whose imprint is not over the signature value is refused before anything is written).
 3. verify_cms { signedData, content, trustAnchors, candidates, at, atTimeStamp:true } — every signer's signature, chain, purposes, time-stamps and offline revocation in one verdict. report.valid = unaltered AND trusted; signers[i].intact = unaltered only. Never use signingTime as proof of time: only a verified time-stamp is.
 4. inspect_cms.signerSignature (verify_signer) is a key check, not the verdict — it reads no content digest, no chain.`;
 

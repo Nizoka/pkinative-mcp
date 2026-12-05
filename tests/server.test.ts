@@ -4,7 +4,7 @@ import path from 'node:path';
 import { promises as fs } from 'node:fs';
 
 import { PKINATIVE_VERSION } from '../src/engine.js';
-import { callToolDirect, createServer, ensureEngineReady, inFlightRequests, toolDefinition, toolNames, whenIdle, __serverMetadata, __serverInstructions, __prompts, SERVER_CACHE_HINTS } from '../src/server.js';
+import { callToolDirect, createServer, ensureEngineReady, inFlightRequests, namedInformationUri, toolDefinition, toolNames, whenIdle, __serverMetadata, __serverInstructions, __prompts, SERVER_CACHE_HINTS } from '../src/server.js';
 import { TOOL_API_VERSION, PKINATIVE_MCP_VERSION } from '../src/version.js';
 import { connectLegacy, McpRpcError } from './_mcp-harness.js';
 import { AT, fixtureInput, fixtureText } from './_pki-fixtures.js';
@@ -243,8 +243,11 @@ describe('server', () => {
             expect(created.structuredContent?.['base64']).toBeUndefined();
             const block = created.content.find((c) => c.type === 'resource');
             expect(block?.resource?.mimeType).toBe('application/x-pem-file');
-            expect(block?.resource?.uri).toMatch(/^data:application\/x-pem-file;base64,/);
+            // One copy of the bytes: the uri is their RFC 6920 name, not a data: URI repeating them.
+            expect(block?.resource?.uri).toMatch(/^ni:\/\/\/sha-256;[A-Za-z0-9_-]{43}\?ct=application\/x-pem-file$/);
             const pem = block?.resource?.text ?? '';
+            expect(block?.resource?.uri).toBe(namedInformationUri(new TextEncoder().encode(pem), 'application/x-pem-file'));
+            expect(block?.resource?.uri?.length ?? 0).toBeLessThan(120);
             expect(pem).toMatch(/^-----BEGIN CERTIFICATE-----/);
             const inspected = (await client.callTool('inspect_certificate', { certificate: { pem }, checkSelfSignature: true, verbosity: 'summary' })) as Res;
             expect(inspected.structuredContent).toMatchObject({ serialNumberHex: '2a', selfIssued: true, signatureValid: true });

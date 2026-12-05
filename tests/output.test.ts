@@ -101,10 +101,23 @@ describe('emitArtefact — file mode', () => {
         sandbox = await makeSandbox();
         const bad = await rejectionOf(emitArtefact(DER, { ...CERT, mode: 'file', encoding: 'pem', outputPath: 'leaf.crt' }));
         expect(bad.code).toBe('INVALID_EXTENSION');
-        expect(bad.data).toEqual({ extensions: ['.pem'] });
+        // The refusal names the way forward: .crt is what encoding:'der' writes.
+        expect(bad.data).toEqual({ extensions: ['.pem'], remedy: "encoding:'der'" });
+        expect(bad.message).toContain("pass encoding:'der'");
         const r = await emitArtefact(DER, { ...CERT, mode: 'file', encoding: 'pem', outputPath: 'leaf.pem' });
         expect(r).toEqual({ mode: 'file', encoding: 'pem', sizeBytes: DER.byteLength, sha256: SHA256, filePath: path.join(sandbox, 'leaf.pem'), mimeType: 'application/x-pem-file' });
         expect(await fs.readFile(r.filePath as string, 'utf8')).toBe(PEM_TEXT);
+    });
+
+    it('INVALID_EXTENSION names the other encoding only when it would write that extension', async () => {
+        sandbox = await makeSandbox();
+        const pemAsDer = await rejectionOf(emitArtefact(DER, { ...CERT, mode: 'file', encoding: 'der', outputPath: 'req.pem', derExtensions: ['.csr', '.p10'] }));
+        expect(pemAsDer.data).toEqual({ extensions: ['.csr', '.p10'], remedy: "encoding:'pem'" });
+        // .crt is not among this tool's DER names: no encoding writes it, so no remedy is invented.
+        const neither = await rejectionOf(emitArtefact(DER, { ...CERT, mode: 'file', encoding: 'pem', outputPath: 'req.crt', derExtensions: ['.csr', '.p10'] }));
+        expect(neither.data).toEqual({ extensions: ['.pem'] });
+        const unknown = await rejectionOf(emitArtefact(DER, { ...CERT, mode: 'file', encoding: 'pem', outputPath: 'leaf.txt' }));
+        expect(unknown.data).toEqual({ extensions: ['.pem'] });
     });
 
     it('der: derExtensions narrows the allowed names; the default is every PKI output extension', async () => {

@@ -13081,6 +13081,12 @@
       }
      }
     },
+    "dataHex": {
+     "type": "string",
+     "minLength": 2,
+     "pattern": "^(?:0x)?(?:[0-9a-fA-F]{2}[:\\s]?)+$",
+     "maxLength": 196610
+    },
     "digestHex": {
      "type": "string",
      "minLength": 2,
@@ -13586,6 +13592,18 @@
        "type": "string"
       }
      }
+    },
+    "imprintAlgorithm": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "enum": [
+      "SHA-256",
+      "SHA-384",
+      "SHA-512",
+      null
+     ]
     },
     "policy": {
      "type": [

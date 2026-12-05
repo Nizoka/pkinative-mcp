@@ -6,6 +6,8 @@
  * in file mode — in the encoding the caller chose (`pem`, `der` or `hex`).
  * Mirrors zipnative-mcp `src/output.ts`.
  */
+import { extname } from 'node:path';
+
 import { z } from 'zod';
 import { encodePem } from 'pkinative';
 
@@ -110,6 +112,19 @@ async function sha256(bytes: Uint8Array): Promise<string> {
     return createHash('sha256').update(bytes).digest('hex');
 }
 
+/**
+ * An outputPath whose extension belongs to the OTHER encoding (`x.csr` with the
+ * default PEM, `x.pem` with `encoding:'der'`): the refusal names the encoding
+ * that writes it, instead of only the extensions this one allows.
+ */
+function encodingRemedy(err: unknown, outputPath: string, encoding: ArtefactEncoding, derExtensions: readonly string[]): unknown {
+    if (!(err instanceof ToolError) || err.code !== 'INVALID_EXTENSION') return err;
+    const ext = extname(outputPath).toLowerCase();
+    const other: ArtefactEncoding | null = encoding === 'pem' ? (derExtensions.includes(ext) ? 'der' : null) : ext === '.pem' ? 'pem' : null;
+    if (other === null) return err;
+    return new ToolError('INVALID_EXTENSION', `${err.message} ${ext} is what encoding:'${other}' writes — pass encoding:'${other}' to keep this outputPath.`, { ...err.data, remedy: `encoding:'${other}'` });
+}
+
 /** Produce the final tool output for a DER artefact. */
 export async function emitArtefact(der: Uint8Array, options: EmitOptions): Promise<OutputResult> {
     const digest = await sha256(der);
@@ -132,8 +147,14 @@ export async function emitArtefact(der: Uint8Array, options: EmitOptions): Promi
         if (delivered.byteLength > MAX_FILE_OUTPUT_BYTES) {
             throw new ToolError('OUTPUT_TOO_LARGE', `Output (${delivered.byteLength} bytes) exceeds the ${MAX_FILE_OUTPUT_BYTES}-byte file cap.`, { sizeBytes: delivered.byteLength, cap: MAX_FILE_OUTPUT_BYTES });
         }
-        const extensions = options.encoding === 'pem' ? ['.pem'] : (options.derExtensions ?? OUTPUT_EXTENSIONS);
-        const resolved = resolveOutputFile(options.outputPath, extensions);
+        const derExtensions = options.derExtensions ?? OUTPUT_EXTENSIONS;
+        const extensions = options.encoding === 'pem' ? ['.pem'] : derExtensions;
+        let resolved: string;
+        try {
+            resolved = resolveOutputFile(options.outputPath, extensions);
+        } catch (err) {
+            throw encodingRemedy(err, options.outputPath, options.encoding, derExtensions);
+        }
         await writeExclusive(resolved, delivered, relativeLabel(resolved));
         return { ...base, mode: 'file', filePath: resolved, mimeType };
     }

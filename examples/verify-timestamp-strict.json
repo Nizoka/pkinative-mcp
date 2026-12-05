@@ -1,0 +1,12 @@
+{
+    "description": "strict:true inside a composition: the OpenSSL-made token carries a certificate SET OF out of DER order (PKI_DIAG_CMS_SET_NOT_SORTED, a warning the default verdict reports and passes); under strict:true the same call refuses with PKI_STRICT_DIAGNOSTIC — an error result, never valid:false.",
+    "tool": "verify_timestamp",
+    "expectError": "PKI_STRICT_DIAGNOSTIC",
+    "arguments": {
+        "token": { "path": "fixtures/content.tst" },
+        "digestHex": "b1a1c762480b580288e0737422f01130e824c8014422371ae571880dfc642533",
+        "trustAnchors": [{ "path": "fixtures/root.crt.pem" }],
+        "at": "2027-01-01T00:00:00Z",
+        "strict": true
+    }
+}
