@@ -304,7 +304,8 @@ export async function decodeAsn1Tool(rawInput: unknown): Promise<DecodeAsn1Resul
     const input = parseInput(InputSchema, rawInput);
     const ctx = createParseContext(input);
     const obj = await loadPkiObject(input.input, 'input', LABELS.any, ctx);
-    refuseSecretObject(obj, ctx, 'a node tree would dump its bytes');
+    // V-004: key material anywhere in the input — a node, a reader value, a re-encoding or a trailing value could hand it back.
+    refuseSecretObject(obj, 'a node tree would dump its bytes');
     const opts = { ...ctx.options, allowTrailingData: input.allowTrailingData };
     const common = { label: obj.label ?? null, sizeBytes: obj.der.byteLength };
 

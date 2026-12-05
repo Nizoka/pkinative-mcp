@@ -208,6 +208,14 @@ describe('encode_asn1', () => {
             }
         });
 
+        it('V-003: the caller\'s limits never disarm the refusal (maxOidBytes, maxPkcs12Bags, maxPkcs12KdfIterations)', async () => {
+            for (const [name, limits] of [['leaf.key.der', { maxOidBytes: 1 }], ['plain-keybag.p12', { maxPkcs12Bags: 1 }], ['leaf.p12', { maxPkcs12KdfIterations: 1 }]] as const) {
+                const result = await callToolDirect('encode_asn1', { spec: { type: 'der', hex: Buffer.from(fixtureBytes(name)).toString('hex') }, limits });
+                expect(errorCodeOf(result), name).toBe('SECURITY_VIOLATION');
+                assertResultClean(result, name);
+            }
+        });
+
         it('SECURITY_VIOLATION for a private-key label, LIMIT_CEILING_EXCEEDED above a ceiling', async () => {
             const result = await callToolDirect('encode_asn1', { spec: { type: 'null' }, encoding: 'pem', label: 'EC PRIVATE KEY' });
             expect(errorCodeOf(result)).toBe('SECURITY_VIOLATION');

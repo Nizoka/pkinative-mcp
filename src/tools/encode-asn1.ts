@@ -76,7 +76,7 @@ export async function encodeAsn1Tool(rawInput: unknown): Promise<EncodeAsn1Resul
     const ctx = createParseContext(input);
     if (input.label !== undefined) assertProducibleLabel(input.label, 'label');
     const der = encodeSpec(input.spec, ctx);
-    refuseSecretDer(der, 'the encoded value', ctx, 'this server never produces key material');
+    refuseSecretDer(der, 'the encoded value', 'this server never produces key material');
     const root = guard('Cannot decode the value just encoded', () => decodeAsn1(der, ctx.options));
     let nodeCount = 0;
     const count = (node: typeof root): void => {

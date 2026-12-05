@@ -66,11 +66,15 @@ deterministic artefacts are byte-identical. `tools/list` carries four more tools
 - **fix(examples):** `create-certificate-issue-leaf` issues from the test Ed25519 root and its chain validates ([#25]).
 - **fix(docs):** `core-exports.json` is described as what it is, pkinative-cli's export → command map ([#17]); the release dates ([#14]); the ChatGPT statement ([#15]); the `.mcp.json` of the repository starts the server on every clone ([#16]); the error-code figures of the manifest are split into the server's own and the engine's ([#18]); the comment groups of the error table ([#26]).
 - **fix(tooling):** `build-code-tables` labels the generated tables with the vendored engine version.
+- **fix: time-stamp objects are not keys** — `SEQUENCE { AlgorithmIdentifier, OCTET STRING }` is an encrypted PKCS#8 key only when the algorithm is not a digest (the fifteen digests of the engine's OID registry): a time-stamp request, response or token is listed and served, the `resource_link` of `create_timestamp_request` in file mode is readable, and the file is accepted as `content.path`, `data.path` and by `convert_pem encode` (1.0.0 refused all of them as key material).
 
 ### Security
 
 - **fix(deps):** the development-only advisories on `@vitest/mocker`, `minimatch` (through `typescript-eslint`), `cross-spawn` (through `eslint`, a lockfile bump) and `pyasn1` (the certificate linters' requirements) are closed by the bumps above; no runtime dependency was affected.
 - **ci(security):** no workflow grants `security-events: write` at its top level: it is scoped to the three jobs that upload SARIF (CodeQL, Scorecard, fuzzing).
+- **fix(security): key material is found anywhere in a file** — the content test of `resources/list`, `resources/read`, `content.path`, `data.path`, `convert_pem` and `decode_asn1` looks at every offset, within the read caps (1.0.0: a DER key behind a prefix in the first 64 KiB only; a key followed by other bytes and an encrypted key above the engine's default iteration limit were missed). Linear: a shape test before any parse and a work budget past which a crafted file is refused.
+- **fix(security): the caller's `limits` never relax a refusal** — the key-material probes run with fixed limits; per-call `limits` (`maxOidBytes: 1`, `maxPkcs12Bags: 1`) let `decode_asn1`, `encode_asn1` and `convert_pem encode` return a key in 1.0.0.
+- **fix(security): `decode_asn1` and `convert_pem extractIndex` judge the bytes** — `decode_asn1` refuses an input holding key material anywhere (`allowTrailingData`, `sequence`, `nodePath`); `convert_pem decode` never extracts a block whose bytes hold a key, whatever its label.
 
 ## [1.0.0] – 2026-10-17
 

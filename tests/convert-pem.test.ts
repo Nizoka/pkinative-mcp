@@ -8,6 +8,7 @@ import path from 'node:path';
 
 import { callToolDirect } from '../src/server.js';
 import { convertPem, convertPemSummary, CONVERT_PEM_TOOL } from '../src/tools/convert-pem.js';
+import { mislabelledKeyPem } from './_crafted-keys.js';
 import { artefactBytes, assertResultClean, assertValidDer, codeOf, errorCodeOf } from './_pki-assert.js';
 import { fixture, fixtureBase64, fixtureBytes, fixtureInput, fixtureText } from './_pki-fixtures.js';
 import { cleanupSandbox, makeSandbox } from './_sandbox.js';
@@ -179,6 +180,39 @@ describe('convert_pem', () => {
                 expect(result.content.some((c) => c.type === 'resource'), label).toBe(false);
                 assertResultClean(result, label);
             }
+        });
+
+        it('D-001: a time-stamp request, response and token are wrapped (a messageImprint is not an encrypted key)', async () => {
+            for (const name of ['content.tsq', 'content.tsr', 'content.tst']) {
+                const result = await callToolDirect('convert_pem', { mode: 'encode', input: { derBase64: fixtureBase64(name) }, label: 'TIMESTAMP DATA' });
+                expect(result.isError, name).not.toBe(true);
+                expect(artefactBytes(result), name).toEqual(fixtureBytes(name));
+            }
+        });
+
+        it('V-003: the caller\'s limits never disarm the refusal', async () => {
+            const result = await callToolDirect('convert_pem', { mode: 'encode', input: { derBase64: fixtureBase64('plain-keybag.p12') }, label: 'CERTIFICATE', limits: { maxPkcs12Bags: 1 } });
+            expect(errorCodeOf(result)).toBe('SECURITY_VIOLATION');
+            assertResultClean(result);
+        });
+    });
+
+    describe('V-005: extractIndex judges a block by its bytes, not its label', () => {
+        it('V-005: a key under a CERTIFICATE (or any) label is never extracted, in any encoding; a real certificate still is', async () => {
+            for (const label of ['CERTIFICATE', 'X509 CRL', 'DATA']) {
+                for (const encoding of ['der', 'pem', 'hex'] as const) {
+                    const result = await callToolDirect('convert_pem', { mode: 'decode', input: { pem: mislabelledKeyPem(label) }, extractIndex: 0, encoding });
+                    expect(errorCodeOf(result), `${label} ${encoding}`).toBe('SECURITY_VIOLATION');
+                    expect((result._meta?.['error'] as { data: { remedy: string } }).data.remedy).toBe('inspect_private_key');
+                    expect(result.content.some((c) => c.type === 'resource'), `${label} ${encoding}`).toBe(false);
+                    assertResultClean(result, `${label} ${encoding}`);
+                }
+            }
+            const listed = await callToolDirect('convert_pem', { mode: 'decode', input: { pem: mislabelledKeyPem() } });
+            expect(listed.isError).not.toBe(true);
+            assertResultClean(listed);
+            const cert = await callToolDirect('convert_pem', { mode: 'decode', input: fixtureInput('leaf.crt.pem'), extractIndex: 0 });
+            expect(artefactBytes(cert)).toEqual(fixtureBytes('leaf.crt.der'));
         });
     });
 

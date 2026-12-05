@@ -10,6 +10,7 @@ import path from 'node:path';
 import { contentInputSchema, ContentInputSchema, HEX_PATTERN, hexSchema, HexSchema, loadContent } from '../src/content-input.js';
 import { ToolError } from '../src/errors.js';
 import { callToolDirect } from '../src/server.js';
+import { behind, encryptedKeyWithIterations } from './_crafted-keys.js';
 import { assertResultClean, errorCodeOf } from './_pki-assert.js';
 import { fixture as fixtureBytesPath, fixtureBytes, fixtureText } from './_pki-fixtures.js';
 import { cleanupSandbox, makeSandbox } from './_sandbox.js';
@@ -131,6 +132,37 @@ describe('A2-043: the content read from the sandbox is never a key', () => {
         const stamped = await callToolDirect('create_timestamp_request', { data: { path: 'signer.key' } });
         expect(errorCodeOf(stamped)).toBe('SECURITY_VIOLATION');
         assertResultClean(stamped);
+    });
+
+    it('A-018 / V-001 / V-002: a key behind a 200 KiB prefix, a key followed by a newline and a 20,000,000-iteration encrypted key are refused as content.path and data.path', async () => {
+        sandbox = await makeSandbox();
+        const keyDer = fixtureBytes('leaf.key.der');
+        await fs.writeFile(path.join(sandbox, 'archive.bin'), behind(200 * 1024, keyDer));
+        await fs.writeFile(path.join(sandbox, 'key-newline.bin'), Buffer.concat([Buffer.from(keyDer), Buffer.from('\n')]));
+        await fs.writeFile(path.join(sandbox, 'enc-20m.bin'), encryptedKeyWithIterations(20_000_000));
+        for (const name of ['archive.bin', 'key-newline.bin', 'enc-20m.bin']) {
+            expect((await rejectionOf(loadContent({ path: name }, 'content'))).code, name).toBe('SECURITY_VIOLATION');
+            const signed = await callToolDirect('sign_cms', { content: { path: name }, certificate: { pem: fixtureText('leaf.crt.pem') }, signingTime: '2027-01-01T00:00:00Z', signer: { key: { pem: fixtureText('leaf.key.pem') } } });
+            expect(errorCodeOf(signed), name).toBe('SECURITY_VIOLATION');
+            expect(signed.content.some((c) => c.type === 'resource'), name).toBe(false);
+            assertResultClean(signed, name);
+            const stamped = await callToolDirect('create_timestamp_request', { data: { path: name }, nonce: '1' });
+            expect(errorCodeOf(stamped), name).toBe('SECURITY_VIOLATION');
+            assertResultClean(stamped, name);
+        }
+    });
+
+    it('D-001: a time-stamp request, response or token is ordinary content (signed, stamped, verified)', async () => {
+        sandbox = await makeSandbox();
+        for (const name of ['content.tsq', 'content.tsr', 'content.tst']) await fs.copyFile(fixtureBytesPath(name), path.join(sandbox, name));
+        for (const name of ['content.tsq', 'content.tsr', 'content.tst']) {
+            expect((await loadContent({ path: name }, 'content')).bytes).toEqual(fixtureBytes(name));
+            const stamped = await callToolDirect('create_timestamp_request', { data: { path: name }, nonce: '1' });
+            expect(stamped.isError, name).not.toBe(true);
+        }
+        const signed = await callToolDirect('sign_cms', { content: { path: 'content.tsr' }, certificate: { pem: fixtureText('leaf.crt.pem') }, signingTime: '2027-01-01T00:00:00Z', signer: { key: { pem: fixtureText('leaf.key.pem') } } });
+        expect(signed.isError).not.toBe(true);
+        assertResultClean(signed);
     });
 });
 

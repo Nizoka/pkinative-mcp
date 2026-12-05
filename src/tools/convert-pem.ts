@@ -17,7 +17,7 @@ import { SecurityError, ToolError } from '../errors.js';
 import { ARTEFACT_OUTPUT_PROPERTIES, deliveryText, emitArtefact, outputInputProperties, outputShape, type ArtefactEncoding } from '../output.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES, type ParseContext } from '../parse-context.js';
 import { engineData, guard } from '../pki-errors.js';
-import { decodePemBlocks, isSecretLabel, isSecretMaterial, LABELS, looksLikePem, pkiInputSchema, PkiInputSchema, refuseSecretDer, type PkiInputFields } from '../pki-input.js';
+import { decodePemBlocks, isSecretLabel, isSecretMaterial, LABELS, looksLikePem, pkiInputSchema, PkiInputSchema, refuseSecretContent, refuseSecretDer, type PkiInputFields } from '../pki-input.js';
 import { PROJECTION_INPUT_PROPERTIES } from '../projection.js';
 import { PKI_INPUT_EXTENSIONS, readInputFile } from '../sandbox.js';
 import { defineTool, PROJECTION_NOTE, projectableOutputSchema, WRITES, type ArtefactAttachment } from './_definition.js';
@@ -205,6 +205,8 @@ async function decode(input: z.infer<typeof InputSchema>, ctx: ParseContext): Pr
             throw new ToolError('NOT_FOUND', `extractIndex ${input.extractIndex} names no ${input.label !== undefined ? `${input.label} ` : ''}block: the text holds ${all.length} block(s)${available.length > 0 ? ` (indexes available: ${available.join(', ')})` : ''}.`, { extractIndex: input.extractIndex, count: all.length, available });
         }
         assertProducibleLabel(hit.block.label, `the block at index ${hit.index}`);
+        // V-005: the label is the producer's word, not a proof — a block whose bytes hold key material is never extracted.
+        refuseSecretContent(hit.block.bytes, `the block at index ${hit.index} (${hit.block.label})`, 'this server never extracts or serves a private key');
         const encoding: ArtefactEncoding = input.encoding ?? 'der';
         artefact = await emitArtefact(hit.block.bytes, {
             mode: input.outputMode,
@@ -234,7 +236,7 @@ async function encode(input: z.infer<typeof InputSchema>, ctx: ParseContext): Pr
     // A2-042: exactly one DER value is wrapped (a prefix or trailing bytes are a PKI_ASN1_* refusal), and
     // nothing that holds key material anywhere in it.
     guard(`Cannot read input (${source}) as one DER value`, () => decodeAsn1(bytes, ctx.options));
-    refuseSecretDer(bytes, `input (${source})`, ctx, 'a PEM block would carry private-key bytes under any label');
+    refuseSecretDer(bytes, `input (${source})`, 'a PEM block would carry private-key bytes under any label');
     if (isSecretMaterial(bytes)) {
         throw new SecurityError(`input (${source}) holds private-key material: this server never wraps, extracts or serves a private key.`, { remedy: 'inspect_private_key' });
     }
