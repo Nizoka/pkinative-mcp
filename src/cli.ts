@@ -108,6 +108,7 @@ async function main(): Promise<void> {
                 server.once('error', reject);
                 server.listen({ port, host, ipv6Only }, () => {
                     server.off('error', reject);
+                    server.on('error', (err) => onerror(err));
                     resolve(server);
                 });
             });
@@ -169,8 +170,18 @@ async function main(): Promise<void> {
             } while (inFlightRequests() > 0 && Date.now() < deadline);
             if (inFlightRequests() > 0) log(`${inFlightRequests()} request(s) still running after ${boundMs / 1000} s: closing without their answers`);
         };
-        process.stdin.once('end', () => {
+        let inputEnding = false;
+        const endInput = (): void => {
+            if (inputEnding) return;
+            inputEnding = true;
             void drain(STDIO_DRAIN_MS).then(() => input.end());
+        };
+        process.stdin.once('end', endInput);
+        process.stdin.once('close', endInput);
+        // pipe() does not forward a source error: log it and end the input as if it had closed.
+        process.stdin.on('error', (err) => {
+            onerror(err);
+            endInput();
         });
         const transport = new StdioServerTransport(input, process.stdout, { maxBufferSize: STDIO_MAX_FRAME_BYTES });
 

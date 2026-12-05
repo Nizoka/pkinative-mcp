@@ -164,6 +164,19 @@ describe('A3-005: atomic writes, LRU by last access, bounded sweep', () => {
         expect(readdirSync(cacheDir)).toEqual([]);
     });
 
+    it('A3-005: entries another process wrote are counted at the next re-measure (every 64 writes)', () => {
+        _resetForTests({ maxBytes: 20_000 });
+        setCached('toolA', '1.0.0', { n: 'first' }, { ok: true });
+        // Another server sharing the directory wrote a large entry this process never counted.
+        const foreign = join(cacheDir, `${'f'.repeat(64)}.json`);
+        writeFileSync(foreign, JSON.stringify({ tool: 'other', apiVersion: '1.0.0', createdAt: 0, value: 'x'.repeat(30_000) }));
+        const old = new Date(Date.now() - 600_000);
+        utimesSync(foreign, old, old);
+        for (let i = 0; i < 65; i++) setCached('toolA', '1.0.0', { n: i }, { ok: i });
+        expect(readdirSync(cacheDir)).not.toContain(`${'f'.repeat(64)}.json`);
+        expect(getCached('toolA', '1.0.0', { n: 64 })).toEqual({ ok: 64 });
+    });
+
     it('A3-005: recreates the directory when it vanished between two writes', () => {
         setCached('toolA', '1.0.0', { n: 4 }, { ok: true });
         rmSync(cacheDir, { recursive: true, force: true });

@@ -15,7 +15,8 @@
  *   - Cap: 256 MiB across all `<key>.json` files combined; least recently
  *     USED first: a hit stamps the entry's access time (atime), the sweep
  *     evicts by it. The sweep runs when a running total of the writes passes
- *     the cap (and every 256 writes, to re-measure), not on every write.
+ *     the cap, and re-measures every 64 writes or 30 s (other processes may
+ *     share the directory), not on every write.
  *   - Outputs that write to the sandbox (outputMode='file') are NOT cached,
  *     because the produced filesystem side-effect is part of the contract.
  *   - The cache is purely local; no PII is hashed into the key besides the
@@ -25,7 +26,7 @@
  * never throw an error visible to the MCP client.
  */
 import { createHash, randomBytes } from 'node:crypto';
-import { closeSync, fstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { closeSync, fstatSync, futimesSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { CACHE_MAX_BYTES, CACHE_TTL_SECONDS } from './caps.js';
@@ -33,8 +34,12 @@ import { carriesSecret } from './secrets.js';
 
 const ENV_VAR = 'PKINATIVE_MCP_CACHE_DIR';
 const TTL_SECONDS = CACHE_TTL_SECONDS;
-/** Writes between two full re-measurements of the directory (A3-005). */
-const RESCAN_EVERY_WRITES = 256;
+/**
+ * When the directory is measured again (A3-005): every 64 writes or 30 s, whichever comes
+ * first — other processes sharing the directory write entries this one never counts.
+ */
+const RESCAN_EVERY_WRITES = 64;
+const RESCAN_EVERY_MS = 30_000;
 
 let maxBytes = CACHE_MAX_BYTES;
 
@@ -49,7 +54,7 @@ let warned = false;
 /** The directory created once (A3-005): no mkdir per call while the env value is unchanged. */
 let ensuredDir: string | null = null;
 /** The running size of the cache directory since the last measurement. */
-let tally: { dir: string; bytes: number; writes: number } | null = null;
+let tally: { dir: string; bytes: number; writes: number; at: number } | null = null;
 
 function getCacheDir(): string | null {
     const raw = process.env[ENV_VAR];
@@ -129,8 +134,7 @@ export function getCached<V>(tool: string, apiVersion: string, input: unknown): 
         }
         const parsed = JSON.parse(readFileSync(fd, 'utf8')) as CacheEntry<V>;
         // LRU (A3-005): the access time records the hit, the write time (TTL) is kept.
-        // By path: a handle opened for reading may not set times on Windows.
-        try { utimesSync(file, new Date(), written); } catch { /* a read-only cache still serves */ }
+        stampAccess(fd, file, written);
         return parsed.value;
         /* v8 ignore next 3 */
     } catch {
@@ -140,6 +144,27 @@ export function getCached<V>(tool: string, apiVersion: string, input: unknown): 
         if (expired) {
             try { unlinkSync(file); } catch { /* ignore */ }
         }
+    }
+}
+
+/**
+ * LRU (A3-005): record a hit as the entry's access time, keeping its write time (the TTL).
+ * Through the descriptor of the entry that was read; where the platform refuses that on a
+ * read-only handle (Windows), by path — and only while the path still holds that entry
+ * (same write time), so a fresh entry renamed into place by another process keeps its own.
+ */
+function stampAccess(fd: number, file: string, written: Date): void {
+    const now = new Date();
+    try {
+        futimesSync(fd, now, written);
+        return;
+    } catch {
+        // fall through
+    }
+    try {
+        if (statSync(file).mtimeMs === written.getTime()) utimesSync(file, now, written);
+    } catch {
+        // a read-only cache still serves
     }
 }
 
@@ -166,13 +191,14 @@ export function setCached<V>(tool: string, apiVersion: string, input: unknown, v
 
 /** Count a write; sweep when the running total passes the cap or the count asks for a re-measurement. */
 function noteWrite(dir: string, bytes: number): void {
-    if (tally === null || tally.dir !== dir || tally.writes >= RESCAN_EVERY_WRITES) {
-        tally = { dir, bytes: enforceCapacity(dir), writes: 0 };
+    const now = Date.now();
+    if (tally === null || tally.dir !== dir || tally.writes >= RESCAN_EVERY_WRITES || now - tally.at >= RESCAN_EVERY_MS) {
+        tally = { dir, bytes: enforceCapacity(dir), writes: 0, at: now };
         return;
     }
     tally.bytes += bytes;
     tally.writes += 1;
-    if (tally.bytes > maxBytes) tally = { dir, bytes: enforceCapacity(dir), writes: 0 };
+    if (tally.bytes > maxBytes) tally = { dir, bytes: enforceCapacity(dir), writes: 0, at: now };
 }
 
 /** Evict least recently used entries (by atime) until the directory holds at most the cap; returns what is left. Stale temporary files go too. */
