@@ -28,6 +28,26 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 /** A dot-path whose segments are never a prototype key (A2-052). */
 export const FIELD_PATH_PATTERN = '^(?!(?:[^.]*\\.)*(?:__proto__|constructor|prototype)(?:\\.|$)).+$';
 
+/** Segments no projection may walk, whatever separator brought them in (A3-002). */
+const PROTOTYPE_SEGMENTS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+
+/**
+ * The JSON path of the first `fields` entry that brings a prototype segment in
+ * through the comma form (`'a,__proto__'`), or null (A3-002). The schema
+ * pattern judges each entry whole; this judges every path the split yields.
+ */
+export function prototypeFieldPath(fields: unknown): string | null {
+    const entries = typeof fields === 'string' ? [fields] : Array.isArray(fields) ? fields : [];
+    for (const [i, entry] of entries.entries()) {
+        if (typeof entry !== 'string') continue;
+        const paths = entry.split(',');
+        if (paths.some((p) => p.split('.').some((segment) => PROTOTYPE_SEGMENTS.has(segment.trim())))) {
+            return typeof fields === 'string' ? '$.fields' : `$.fields[${i}]`;
+        }
+    }
+    return null;
+}
+
 export function parseFieldList(fields: unknown): string[] {
     const raw: string[] = [];
     if (typeof fields === 'string') {
@@ -37,7 +57,11 @@ export function parseFieldList(fields: unknown): string[] {
             if (typeof entry === 'string') raw.push(...entry.split(','));
         }
     }
-    return raw.map((s) => s.trim()).filter((s) => s.length > 0);
+    // A3-002: the schema pattern judges a whole entry, the split happens here — so the prototype
+    // check runs again on every path it yields (`'a,__proto__'` passes the pattern as one entry).
+    return raw
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0 && !s.split('.').some((segment) => PROTOTYPE_SEGMENTS.has(segment.trim())));
 }
 
 /**
@@ -53,7 +77,8 @@ function pick(value: unknown, segments: readonly string[]): unknown {
     }
     if (isPlainObject(value)) {
         const [head, ...rest] = segments;
-        if (head === undefined || !(head in value)) return undefined;
+        // Own keys only (A3-002): an inherited member (`constructor`, `toString`) is never a field.
+        if (head === undefined || !Object.hasOwn(value, head)) return undefined;
         const picked = pick(value[head], rest);
         if (picked === undefined) return undefined;
         return { [head]: picked };
@@ -75,7 +100,7 @@ function deepMerge(a: unknown, b: unknown): unknown {
     if (isPlainObject(a) && isPlainObject(b)) {
         const out: Record<string, unknown> = { ...a };
         for (const [k, v] of Object.entries(b)) {
-            out[k] = k in out ? deepMerge(out[k], v) : v;
+            out[k] = Object.hasOwn(out, k) ? deepMerge(out[k], v) : v;
         }
         return out;
     }

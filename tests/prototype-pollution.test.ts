@@ -85,6 +85,14 @@ describe('prototype pollution', () => {
         expect(await call('inspect_certificate', { certificate: LEAF, fields: ['subjectString', 'extensions.kind'] }, 'legit')).toBeNull();
     });
 
+    it('A3-002: a prototype segment smuggled after a comma is VALIDATION_ERROR too', async () => {
+        for (const fields of [['valid,__proto__'], ['subjectString, constructor'], ['a,x.prototype.y'], ['subjectString,__proto__.toString']]) {
+            expect(await call('inspect_certificate', { certificate: LEAF, fields }, JSON.stringify(fields))).toBe('VALIDATION_ERROR');
+        }
+        expect(await call('inspect_certificate', { certificate: LEAF, fields: ['subjectString,serialNumber'] }, 'legit comma form')).toBeNull();
+        expect(({} as Record<string, unknown>)['polluted']).toBeUndefined();
+    });
+
     it('a poisoned limits block, signer or projection is refused', async () => {
         expect(await call('inspect_certificate', { certificate: LEAF, limits: poison() }, 'limits')).toBe('VALIDATION_ERROR');
         expect(await call('create_certificate', { spec: { subject: { CN: 'x' }, notBefore: AT }, signer: withPoison(ED) }, 'signer')).toBe('VALIDATION_ERROR');

@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 
-import { FIELD_PATH_PATTERN } from '../projection.js';
+import { FIELD_PATH_PATTERN, prototypeFieldPath } from '../projection.js';
 
 import { MAX_FIELDS_PATHS } from '../caps.js';
 import { ToolError } from '../errors.js';
@@ -48,7 +48,7 @@ export function findPrototypeKey(value: unknown, path = '$', depth = 0): string 
 }
 
 export function parseInput<T>(schema: z.ZodType<T>, rawInput: unknown): T {
-    const prototypeKey = findPrototypeKey(rawInput);
+    const prototypeKey = findPrototypeKey(rawInput) ?? prototypeFieldPath((rawInput as Record<string, unknown> | null | undefined)?.['fields']);
     if (prototypeKey !== null) {
         throw new ToolError('VALIDATION_ERROR', `Invalid arguments: ${prototypeKey}: a prototype key (__proto__, constructor, prototype) is never accepted.`, { issues: [`${prototypeKey}: prototype key`] });
     }
