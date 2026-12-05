@@ -15,7 +15,7 @@ const DATA_URI_RE = /^data:[^,]*;base64,/i;
 export function decodeBase64Field(value: string, field: string): Uint8Array {
     const stripped = value.replace(DATA_URI_RE, '').replace(/\s+/g, '');
     if (stripped.length === 0 || /[^A-Za-z0-9+/=_-]/.test(stripped)) {
-        throw new ToolError('VALIDATION_ERROR', `${field} is not valid base64 (plain base64 string expected, no data: URI, no PEM armour).`, { field });
+        throw new ToolError('VALIDATION_ERROR', `${field} is not valid base64 (a plain base64 string is expected — no PEM armour; a leading data:…;base64, prefix is tolerated and stripped).`, { field });
     }
     return new Uint8Array(Buffer.from(stripped, 'base64'));
 }
