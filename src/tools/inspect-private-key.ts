@@ -19,7 +19,7 @@ import { guard } from '../pki-errors.js';
 import { LABELS, loadPkiObject, pkiInputSchema, PkiInputSchema } from '../pki-input.js';
 import { PROJECTION_INPUT_PROPERTIES } from '../projection.js';
 import { PASSWORD_INPUT_PROPERTY, PasswordSchema, resolvePassword } from '../secrets.js';
-import { ALLOW_SHA1_INPUT_PROPERTY, HASHES, importKeyInput, isEncryptedPkcs8, KEY_TYPES, type SignerInput } from '../signer.js';
+import { ALLOW_SHA1_INPUT_PROPERTY, HASHES, importKeyInput, isEncryptedPkcs8, KEY_TYPES, MAX_PSS_SALT_LENGTH, type SignerInput } from '../signer.js';
 import { defineTool, PROJECTION_NOTE, projectableOutputSchema, READ_ONLY } from './_definition.js';
 import { AllowSha1Shape, diagnosticCount, parseInput, ParseShape, ProjectionShape, withDiagnostics } from './_shared.js';
 
@@ -36,7 +36,7 @@ export const INSPECT_PRIVATE_KEY_INPUT_SCHEMA = {
         keyType: { type: 'string', enum: [...KEY_TYPES], description: 'The type of an ENCRYPTED key (it reveals its type only once decrypted). With tryImport:true only; KEY_TYPE_REQUIRED when missing for an encrypted key.' },
         hash: { type: 'string', enum: [...HASHES], description: "Signature hash of the imported key. Default: the curve's hash for ECDSA (SHA-256/384/512), SHA-256 for RSA; refused for Ed25519 / Ed448. 'SHA-1' needs allowSha1:true. With tryImport:true only." },
         rsaScheme: { type: 'string', enum: ['pkcs1', 'pss'], description: "REQUIRED to import an RSA key: 'pkcs1' (RSASSA-PKCS1-v1_5) or 'pss' (RSA-PSS); pkinative has no default (RSA_SCHEME_REQUIRED). With tryImport:true only." },
-        saltLength: { type: 'integer', minimum: 0, maximum: 512, description: "RSA-PSS salt length in bytes (rsaScheme:'pss' only; default: the hash length). With tryImport:true only." },
+        saltLength: { type: 'integer', minimum: 0, maximum: MAX_PSS_SALT_LENGTH, description: "RSA-PSS salt length in bytes (rsaScheme:'pss' only; default: the hash length). With tryImport:true only." },
         ...ALLOW_SHA1_INPUT_PROPERTY,
         ...PARSE_INPUT_PROPERTIES,
         ...PROJECTION_INPUT_PROPERTIES,
@@ -50,7 +50,7 @@ const InputSchema = z.strictObject({
     keyType: z.enum(KEY_TYPES).optional(),
     hash: z.enum(HASHES).optional(),
     rsaScheme: z.enum(['pkcs1', 'pss']).optional(),
-    saltLength: z.number().int().min(0).max(512).optional(),
+    saltLength: z.number().int().min(0).max(MAX_PSS_SALT_LENGTH).optional(),
     ...AllowSha1Shape,
     ...ParseShape,
     ...ProjectionShape,

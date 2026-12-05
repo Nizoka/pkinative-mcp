@@ -31,6 +31,7 @@ import { join, resolve } from 'node:path';
 
 import { CACHE_MAX_BYTES, CACHE_TTL_SECONDS } from './caps.js';
 import { carriesSecret } from './secrets.js';
+import { someNode } from './walk.js';
 
 const ENV_VAR = 'PKINATIVE_MCP_CACHE_DIR';
 const TTL_SECONDS = CACHE_TTL_SECONDS;
@@ -95,12 +96,9 @@ function canonicalize(input: unknown): string {
  * this is the local invariant of the key: a secret is never hashed, so the
  * key — a content address, not a password hash — can never be derived from one.
  */
-function holdsSecret(value: unknown, depth = 0): boolean {
-    // Depth 8, as deep as the gate of src/server.ts looks (isPathInput, hasVolatileValue).
-    if (depth > 8 || value === null || typeof value !== 'object') return false;
-    if (Array.isArray(value)) return value.some((v) => holdsSecret(v, depth + 1));
-    if (carriesSecret(value)) return true;
-    return Object.values(value as Record<string, unknown>).some((v) => holdsSecret(v, depth + 1));
+function holdsSecret(value: unknown): boolean {
+    // As deep as the gate of src/server.ts looks (isPathInput, hasVolatileValue): one walk, src/walk.ts.
+    return someNode(value, carriesSecret);
 }
 
 /** The content address of a call: SHA-256 of the canonical JSON of `{ tool, apiVersion, input }` — never computed over a secret. */
@@ -202,25 +200,30 @@ function noteWrite(dir: string, bytes: number): void {
 }
 
 /** Evict least recently used entries (by atime) until the directory holds at most the cap; returns what is left. Stale temporary files go too. */
+interface CacheFile { readonly full: string; readonly size: number; readonly used: number }
+
+/**
+ * The entry `name` of the directory, for the capacity count: a `.json` entry is returned; a `.tmp` file older
+ * than the TTL (a write that never completed) is removed; anything else, or a file gone already, is `null`.
+ */
+function cacheFileFor(dir: string, name: string, now: number): CacheFile | null {
+    const full = join(dir, name);
+    try {
+        const s = statSync(full);
+        if (name.endsWith('.json')) return { full, size: s.size, used: s.atimeMs };
+        if (name.endsWith('.tmp') && (now - s.mtimeMs) / 1000 > TTL_SECONDS) unlinkSync(full);
+        /* v8 ignore next 3 -- an entry racing another process's eviction. */
+    } catch {
+        // gone already
+    }
+    return null;
+}
+
 function enforceCapacity(dir: string): number {
     let total = 0;
     try {
         const now = Date.now();
-        const entries: Array<{ full: string; size: number; used: number }> = [];
-        for (const name of readdirSync(dir)) {
-            const full = join(dir, name);
-            try {
-                const s = statSync(full);
-                if (name.endsWith('.tmp')) {
-                    if ((now - s.mtimeMs) / 1000 > TTL_SECONDS) unlinkSync(full);
-                } else if (name.endsWith('.json')) {
-                    entries.push({ full, size: s.size, used: s.atimeMs });
-                }
-                /* v8 ignore next 3 -- an entry racing another process's eviction. */
-            } catch {
-                // gone already
-            }
-        }
+        const entries = readdirSync(dir).map((name) => cacheFileFor(dir, name, now)).filter((e): e is CacheFile => e !== null);
         entries.sort((a, b) => a.used - b.used);
         total = entries.reduce((sum, e) => sum + e.size, 0);
         for (const entry of entries) {

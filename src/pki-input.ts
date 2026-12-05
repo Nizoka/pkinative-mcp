@@ -20,6 +20,7 @@ import { SecurityError, ToolError } from './errors.js';
 import type { ParseContext } from './parse-context.js';
 import { engineData, guard } from './pki-errors.js';
 import { PKI_INPUT_EXTENSIONS, readInputFile } from './sandbox.js';
+import { someNode } from './walk.js';
 
 /** PEM labels by object kind (RFC 7468 §5–§13, plus the common legacy forms). */
 export const LABELS = {
@@ -102,12 +103,8 @@ export interface PkiObject {
 }
 
 /** True when a raw input object references a sandbox file anywhere (deep walk) — such a call is never cached. */
-export function isPathInput(input: unknown, depth = 0): boolean {
-    if (input === null || typeof input !== 'object' || depth > 8) return false;
-    if (Array.isArray(input)) return input.some((e) => isPathInput(e, depth + 1));
-    const o = input as Record<string, unknown>;
-    if (typeof o['path'] === 'string') return true;
-    return Object.values(o).some((v) => isPathInput(v, depth + 1));
+export function isPathInput(input: unknown): boolean {
+    return someNode(input, (node) => typeof (node as Record<string, unknown>)['path'] === 'string');
 }
 
 async function readBytes(input: PkiInputFields, what: string, ctx: ParseContext): Promise<{ bytes: Uint8Array; source: string }> {

@@ -49,6 +49,10 @@ export type ReadType = (typeof READ_TYPES)[number];
 const STRING_TYPES = ['utf8', 'numeric', 'printable', 'teletex', 'ia5', 'visible', 'universal', 'bmp'] as const satisfies readonly Asn1StringType[];
 const TIME_TYPES = ['UTCTime', 'GeneralizedTime'] as const satisfies readonly TimeType[];
 const NODE_PATH_PATTERN = '^\\d+(\\.\\d+)*$';
+/** Longest `nodePath` (the JSON Schema and its Zod twin). */
+const MAX_NODE_PATH_LENGTH = 256;
+/** Highest `maxPreviewBytes` a call may ask for (the JSON Schema and its Zod twin). */
+const PREVIEW_BYTES_CEILING = 256;
 
 const UNIVERSAL_NAMES: Readonly<Record<number, string>> = {
     0: 'END OF CONTENTS', 1: 'BOOLEAN', 2: 'INTEGER', 3: 'BIT STRING', 4: 'OCTET STRING', 5: 'NULL', 6: 'OBJECT IDENTIFIER',
@@ -74,14 +78,14 @@ export const DECODE_ASN1_INPUT_SCHEMA = {
     properties: {
         input: pkiInputSchema('The DER / BER object (any PEM label except a private key, or DER)', ' A private key or a PKCS#12 file is refused (SECURITY_VIOLATION).'),
         sequence: { type: 'boolean', default: false, description: 'The input is several top-level values back to back: decode each (exclusive with nodePath / read / reencode).' },
-        nodePath: { type: 'string', pattern: NODE_PATH_PATTERN, maxLength: 256, description: "Child indices from the root, dot-separated ('0.2.1' = children[0].children[2].children[1]): the subtree listed, read or re-encoded. Omitted: the root. NOT_FOUND names the available range." },
+        nodePath: { type: 'string', pattern: NODE_PATH_PATTERN, maxLength: MAX_NODE_PATH_LENGTH, description: "Child indices from the root, dot-separated ('0.2.1' = children[0].children[2].children[1]): the subtree listed, read or re-encoded. Omitted: the root. NOT_FOUND names the available range." },
         read: { type: 'string', enum: [...READ_TYPES], description: 'Apply this typed reader to the selected node (the root without nodePath) and return `value`; a wrong tag is PKI_ASN1_UNEXPECTED_TAG.' },
         stringType: { type: 'string', enum: [...STRING_TYPES], description: "read:'string' on an IMPLICIT-tagged node: the charset to decode with (required then — PKI_API_MISUSE otherwise)." },
         timeType: { type: 'string', enum: [...TIME_TYPES], description: "read:'time' on an IMPLICIT-tagged node: the time type (required then)." },
         reencode: { type: 'boolean', default: false, description: 'Re-encode the selected node through the engine encoder and deliver it as an artefact (`encoding` der by default, hex, or pem under the input label or `label`); `reencode.identical` says whether the bytes are the input bytes.' },
         label: { type: 'string', minLength: 1, maxLength: MAX_PEM_LABEL_LENGTH, pattern: PEM_LABEL_PATTERN, description: "reencode + encoding:'pem': the PEM label of the artefact (required when the input had no label or nodePath selects a sub-node; upper-case words and digits). A private-key label is refused." },
         allowTrailingData: { type: 'boolean', default: false, description: 'Accept bytes after the outermost value instead of PKI_ASN1_TRAILING_DATA (single value only; sequence:true decodes them instead).' },
-        maxPreviewBytes: { type: 'integer', minimum: 0, maximum: 256, default: MAX_PREVIEW_BYTES, description: `Content bytes of a primitive shown in \`preview\` (hex; 0 hides previews; default ${MAX_PREVIEW_BYTES}).` },
+        maxPreviewBytes: { type: 'integer', minimum: 0, maximum: PREVIEW_BYTES_CEILING, default: MAX_PREVIEW_BYTES, description: `Content bytes of a primitive shown in \`preview\` (hex; 0 hides previews; default ${MAX_PREVIEW_BYTES}).` },
         ...PARSE_INPUT_PROPERTIES,
         ...PROJECTION_INPUT_PROPERTIES,
         ...outputInputProperties('der', '.der .bin .asn1 for der; .pem for pem'),
@@ -91,14 +95,14 @@ export const DECODE_ASN1_INPUT_SCHEMA = {
 const InputSchema = z.strictObject({
     input: PkiInputSchema,
     sequence: z.boolean().default(false),
-    nodePath: z.string().max(256).regex(new RegExp(NODE_PATH_PATTERN)).optional(),
+    nodePath: z.string().max(MAX_NODE_PATH_LENGTH).regex(new RegExp(NODE_PATH_PATTERN)).optional(),
     read: z.enum(READ_TYPES).optional(),
     stringType: z.enum(STRING_TYPES).optional(),
     timeType: z.enum(TIME_TYPES).optional(),
     reencode: z.boolean().default(false),
     label: z.string().min(1).max(MAX_PEM_LABEL_LENGTH).regex(new RegExp(PEM_LABEL_PATTERN)).optional(),
     allowTrailingData: z.boolean().default(false),
-    maxPreviewBytes: z.number().int().min(0).max(256).default(MAX_PREVIEW_BYTES),
+    maxPreviewBytes: z.number().int().min(0).max(PREVIEW_BYTES_CEILING).default(MAX_PREVIEW_BYTES),
     ...ParseShape,
     ...ProjectionShape,
     ...outputShape('der'),
@@ -225,7 +229,10 @@ export function selectNode(root: Asn1Node, nodePath: string): Asn1Node {
     return node;
 }
 
-function nodeView(node: Asn1Node, root: number, path: string, depth: number, maxPreviewBytes: number, opts: PkiParseOptions): Asn1NodeView {
+/** Where a node sits: its root index, its dot-path of child indices and its depth. */
+interface NodePosition { readonly root: number; readonly path: string; readonly depth: number }
+
+function nodeView(node: Asn1Node, { root, path, depth }: NodePosition, maxPreviewBytes: number, opts: PkiParseOptions): Asn1NodeView {
     const base = {
         root,
         path,
@@ -264,7 +271,7 @@ function listNodes(roots: ReadonlyArray<{ node: Asn1Node; root: number; path: st
             truncated = true;
             return;
         }
-        nodes.push(nodeView(node, root, path, depth, maxPreviewBytes, opts));
+        nodes.push(nodeView(node, { root, path, depth }, maxPreviewBytes, opts));
         node.children.forEach((child, i) => walk(child, root, path === '' ? String(i) : `${path}.${i}`, depth + 1));
     };
     for (const r of roots) walk(r.node, r.root, r.path, 0);

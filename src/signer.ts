@@ -56,6 +56,8 @@ const KEY_TYPE_MAP: Readonly<Record<KeyTypeName, KeyType>> = {
 
 const CURVE_HASH: Readonly<Record<EcCurve, SignatureHash>> = { 'P-256': 'SHA-256', 'P-384': 'SHA-384', 'P-521': 'SHA-512' };
 export const HASHES = ['SHA-1', 'SHA-256', 'SHA-384', 'SHA-512'] as const;
+/** Longest RSA-PSS salt a call may ask for, in bytes (every `saltLength` input, JSON Schema and Zod). */
+export const MAX_PSS_SALT_LENGTH = 512;
 
 /** JSON Schema of the `signer` input object. */
 export const SIGNER_INPUT_SCHEMA = {
@@ -69,7 +71,7 @@ export const SIGNER_INPUT_SCHEMA = {
         keyType: { type: 'string', enum: [...KEY_TYPES], description: 'The type of an ENCRYPTED PKCS#8 key (it reveals its type only once decrypted); not needed when the tool has the matching certificate or public key.' },
         hash: { type: 'string', enum: [...HASHES], description: "Signature hash. Default: the curve's hash for ECDSA (SHA-256/384/512), SHA-256 for RSA; refused for Ed25519 / Ed448 (which hash internally). 'SHA-1' needs allowSha1:true." },
         rsaScheme: { type: 'string', enum: ['pkcs1', 'pss'], description: "REQUIRED for an RSA key: 'pkcs1' (RSASSA-PKCS1-v1_5) or 'pss' (RSA-PSS). An id-RSASSA-PSS key signs with 'pss' only. Refused for non-RSA keys." },
-        saltLength: { type: 'integer', minimum: 0, maximum: 512, description: "RSA-PSS salt length in bytes (rsaScheme:'pss' only; default: the hash length)." },
+        saltLength: { type: 'integer', minimum: 0, maximum: MAX_PSS_SALT_LENGTH, description: "RSA-PSS salt length in bytes (rsaScheme:'pss' only; default: the hash length)." },
     },
 } as const;
 
@@ -81,7 +83,7 @@ export const SignerSchema = z.strictObject({
     keyType: z.enum(KEY_TYPES).optional(),
     hash: z.enum(HASHES).optional(),
     rsaScheme: z.enum(['pkcs1', 'pss']).optional(),
-    saltLength: z.number().int().min(0).max(512).optional(),
+    saltLength: z.number().int().min(0).max(MAX_PSS_SALT_LENGTH).optional(),
 }).superRefine((v, ctx) => {
     if ((v.key === undefined) === (v.p12 === undefined)) {
         ctx.addIssue({ code: 'custom', message: 'pass exactly one of signer.key / signer.p12', path: ['key'] });

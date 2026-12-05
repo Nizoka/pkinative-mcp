@@ -15,6 +15,7 @@
  *
  * Everything here is pure data manipulation: no I/O, no globals, no deps.
  */
+import { MAX_FIELDS_PATHS } from './caps.js';
 
 /** True for a non-null, non-array object literal. */
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -155,7 +156,7 @@ export const PROJECTION_INPUT_PROPERTIES = {
     },
     fields: {
         type: 'array',
-        maxItems: 16,
+        maxItems: MAX_FIELDS_PATHS,
         items: { type: 'string', minLength: 1, pattern: FIELD_PATH_PATTERN },
         description: "Dot-paths to keep after verbosity (arrays map over elements); unmatched paths land in _meta.unmatchedFields.",
     },

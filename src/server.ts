@@ -35,6 +35,7 @@ import { readFields, readVerbosity, selectFields } from './projection.js';
 import { listResources, listResourceTemplates, readResource, resourceLinkForPath } from './resources.js';
 import { carriesSecret, PASSWORD_ENV, redact, redactDeep, secretsIn } from './secrets.js';
 import { isClockDependent, readPinnedInstant } from './time.js';
+import { someNode } from './walk.js';
 import { PKINATIVE_MCP_VERSION, TOOL_API_VERSION } from './version.js';
 import type { ToolDefinition } from './tools/_definition.js';
 import { TOOLS } from './tools/_registry.js';
@@ -96,13 +97,8 @@ function isFileOutput(input: unknown): boolean {
 }
 
 /** True when a string value anywhere in the input asks for randomness or the wall clock. */
-function hasVolatileValue(input: unknown, depth = 0): boolean {
-    if (depth > 8 || input === null || typeof input !== 'object') return false;
-    for (const v of Object.values(input as Record<string, unknown>)) {
-        if (v === 'random' || v === 'now') return true;
-        if (typeof v === 'object' && hasVolatileValue(v, depth + 1)) return true;
-    }
-    return false;
+function hasVolatileValue(input: unknown): boolean {
+    return someNode(input, (node) => Object.values(node).some((v) => v === 'random' || v === 'now'));
 }
 
 /** True when the tool's input schema accepts a password (top level or inside `signer`). */
