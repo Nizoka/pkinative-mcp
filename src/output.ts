@@ -6,6 +6,8 @@
  * in file mode — in the encoding the caller chose (`pem`, `der` or `hex`).
  * Mirrors zipnative-mcp `src/output.ts`.
  */
+import { extname } from 'node:path';
+
 import { z } from 'zod';
 import { encodePem } from 'pkinative';
 
@@ -78,6 +80,18 @@ export function outputShape(defaultEncoding: ArtefactEncoding): {
     };
 }
 
+/**
+ * How an artefact reached the caller, for the one-line `content[0].text`: the file it was written
+ * to, the `hex` member of structuredContent (hex is text: no resource block carries it), or the
+ * embedded resource block that follows the text. `hexPath` names where the result carries the
+ * artefact: at its root for an artefact tool, under `artefact` for a read tool that also emits one.
+ */
+export function deliveryText(artefact: Pick<OutputResult, 'mode' | 'encoding' | 'filePath'>, hexPath: 'structuredContent.hex' | 'structuredContent.artefact.hex' = 'structuredContent.hex'): string {
+    if (artefact.mode === 'file') return `, written to ${artefact.filePath ?? ''}`;
+    if (artefact.encoding === 'hex') return ` (hex in ${hexPath}, no resource block)`;
+    return ` (${artefact.encoding} delivered as the embedded resource below)`;
+}
+
 export interface EmitOptions {
     readonly mode: OutputMode;
     readonly encoding: ArtefactEncoding;
@@ -96,6 +110,19 @@ const PEM_MIME = 'application/x-pem-file';
 async function sha256(bytes: Uint8Array): Promise<string> {
     const { createHash } = await import('node:crypto');
     return createHash('sha256').update(bytes).digest('hex');
+}
+
+/**
+ * An outputPath whose extension belongs to the OTHER encoding (`x.csr` with the
+ * default PEM, `x.pem` with `encoding:'der'`): the refusal names the encoding
+ * that writes it, instead of only the extensions this one allows.
+ */
+function encodingRemedy(err: unknown, outputPath: string, encoding: ArtefactEncoding, derExtensions: readonly string[]): unknown {
+    if (!(err instanceof ToolError) || err.code !== 'INVALID_EXTENSION') return err;
+    const ext = extname(outputPath).toLowerCase();
+    const other: ArtefactEncoding | null = encoding === 'pem' ? (derExtensions.includes(ext) ? 'der' : null) : ext === '.pem' ? 'pem' : null;
+    if (other === null) return err;
+    return new ToolError('INVALID_EXTENSION', `${err.message} ${ext} is what encoding:'${other}' writes — pass encoding:'${other}' to keep this outputPath.`, { ...err.data, remedy: `encoding:'${other}'` });
 }
 
 /** Produce the final tool output for a DER artefact. */
@@ -120,8 +147,14 @@ export async function emitArtefact(der: Uint8Array, options: EmitOptions): Promi
         if (delivered.byteLength > MAX_FILE_OUTPUT_BYTES) {
             throw new ToolError('OUTPUT_TOO_LARGE', `Output (${delivered.byteLength} bytes) exceeds the ${MAX_FILE_OUTPUT_BYTES}-byte file cap.`, { sizeBytes: delivered.byteLength, cap: MAX_FILE_OUTPUT_BYTES });
         }
-        const extensions = options.encoding === 'pem' ? ['.pem'] : (options.derExtensions ?? OUTPUT_EXTENSIONS);
-        const resolved = resolveOutputFile(options.outputPath, extensions);
+        const derExtensions = options.derExtensions ?? OUTPUT_EXTENSIONS;
+        const extensions = options.encoding === 'pem' ? ['.pem'] : derExtensions;
+        let resolved: string;
+        try {
+            resolved = resolveOutputFile(options.outputPath, extensions);
+        } catch (err) {
+            throw encodingRemedy(err, options.outputPath, options.encoding, derExtensions);
+        }
         await writeExclusive(resolved, delivered, relativeLabel(resolved));
         return { ...base, mode: 'file', filePath: resolved, mimeType };
     }
@@ -157,4 +190,15 @@ export const ARTEFACT_OUTPUT_PROPERTIES = {
     sha256: { type: 'string', description: 'SHA-256 of the DER bytes (lowercase hex) — the reproducibility proof.' },
     filePath: { type: 'string', description: "Sandboxed absolute path (when outputMode='file')." },
     hex: { type: 'string', description: "The artefact as lowercase hex (when encoding='hex')." },
+} as const;
+
+/** JSON Schema of an artefact attachment carried by a read result (what server.ts puts under `artefact`). */
+export const ARTEFACT_ATTACHMENT_SCHEMA = {
+    type: 'object',
+    additionalProperties: false,
+    description: 'The artefact delivered alongside the report: its facts here, its bytes once as the embedded resource (or the resource_link in file mode).',
+    properties: {
+        ...ARTEFACT_OUTPUT_PROPERTIES,
+        summary: { type: 'object', additionalProperties: true },
+    },
 } as const;

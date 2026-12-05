@@ -14,7 +14,6 @@ import {
     decodeAsn1,
     encodeOcspCertId,
     KEY_PURPOSES,
-    parseCertificate,
     parseOcspResponse,
     readOctetString,
     verifyCertificateSignature,
@@ -24,23 +23,21 @@ import {
 } from 'pkinative';
 import { z } from 'zod';
 
+import { loadCertificate } from '../certificates.js';
 import { HexSchema, hexSchema } from '../content-input.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
+import { embeddedCertificates, findOcspSigner, nonceBytes, OCSP_HASH_ALGORITHMS } from '../ocsp.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES, type ParseContext } from '../parse-context.js';
 import { guard, guardAsync } from '../pki-errors.js';
 import { LABELS, loadPkiObject, pkiInputSchema, PkiInputSchema } from '../pki-input.js';
 import { PROJECTION_INPUT_PROPERTIES } from '../projection.js';
 import { ALLOW_SHA1_INPUT_PROPERTY } from '../signer.js';
 import { resolveInstant } from '../time.js';
-import { REASONS_OUTPUT_PROPERTY, TRUST_INPUT_PROPERTIES, TrustShape } from '../trust.js';
+import { REASONS_OUTPUT_PROPERTY, STALE_TOLERANCE_INPUT_PROPERTY, TRUST_INPUT_PROPERTIES, TrustShape } from '../trust.js';
 import { dn, reasonsView } from '../views.js';
 import { toHex } from '../wire.js';
 import { defineTool, PROJECTION_NOTE, projectableOutputSchema, READ_ONLY } from './_definition.js';
 import { AllowSha1Shape, diagnosticCount, parseInput, ParseShape, ProjectionShape, withDiagnostics } from './_shared.js';
-import { STALE_TOLERANCE_INPUT_PROPERTY } from './check-crl-revocation.js';
-import { OCSP_HASH_ALGORITHMS } from './create-ocsp-request.js';
-import { embeddedCertificates, findOcspSigner } from './inspect-ocsp-response.js';
-import { nonceBytes } from './verify-certificate-chain.js';
 
 export const CHECK_OCSP_STATUS_NAME = 'check_ocsp_status';
 
@@ -157,10 +154,8 @@ export async function checkOcspStatusTool(rawInput: unknown): Promise<OcspStatus
     const ctx = createParseContext(input);
     const responseObj = await loadPkiObject(input.response, 'response', LABELS.any, ctx);
     const response = guard('Cannot read the OCSP response', () => parseOcspResponse(responseObj.der, ctx.options));
-    const certObj = await loadPkiObject(input.certificate, 'certificate', LABELS.certificate, ctx);
-    const certificate = guard('Cannot read the certificate', () => parseCertificate(certObj.der, ctx.options));
-    const issuerObj = await loadPkiObject(input.issuer, 'issuer', LABELS.certificate, ctx);
-    const issuer = guard('Cannot read the issuer certificate', () => parseCertificate(issuerObj.der, ctx.options));
+    const certificate = await loadCertificate(input.certificate, 'certificate', 'certificate', ctx);
+    const issuer = await loadCertificate(input.issuer, 'issuer', 'issuer certificate', ctx);
     const basic = response.basicResponse;
     // The CertID is recomputed with the hash the responder answered with, unless hashAlgorithm says otherwise.
     const answered = basic?.responses.find((r) => r.certId.serialNumber.hex === certificate.serialNumber.hex);
@@ -171,8 +166,7 @@ export async function checkOcspStatusTool(rawInput: unknown): Promise<OcspStatus
     let source: OcspStatusVerdict['responderSource'] = null;
     if (basic !== undefined) {
         if (input.responder !== undefined) {
-            const responderObj = await loadPkiObject(input.responder, 'responder', LABELS.certificate, ctx);
-            const responder = guard('Cannot read the responder certificate', () => parseCertificate(responderObj.der, ctx.options));
+            const responder = await loadCertificate(input.responder, 'responder', 'responder certificate', ctx);
             signer = await findOcspSigner(basic, [responder]);
             source = signer === undefined ? null : 'input';
         } else {
@@ -200,6 +194,7 @@ export async function checkOcspStatusTool(rawInput: unknown): Promise<OcspStatus
         ...(input.staleTolerance !== undefined ? { staleTolerance: input.staleTolerance } : {}),
         ...(input.futureTolerance !== undefined ? { futureTolerance: input.futureTolerance } : {}),
         onDiagnostic: ctx.options.onDiagnostic,
+        ...(ctx.strict ? { strict: true } : {}),
     }));
     return withDiagnostics({
         valid: reasons.length === 0,

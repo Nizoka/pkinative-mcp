@@ -7,25 +7,22 @@
  * the structural one: `found` says whether a path reached an anchor, and
  * `structuralReasons` leaves the not-checked marker out.
  */
-import { buildCertificatePath, parseCertificate } from 'pkinative';
+import { buildCertificatePath } from 'pkinative';
 import { z } from 'zod';
 
+import { CHAIN_SUMMARY_PROPERTIES, loadCertificate, parseCertificates, SIGNATURE_NOT_CHECKED } from '../certificates.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES } from '../parse-context.js';
 import { guard } from '../pki-errors.js';
-import { LABELS, loadPkiBundle, loadPkiObject, pkiInputSchema, PkiInputSchema } from '../pki-input.js';
+import { LABELS, loadPkiBundle, pkiInputSchema, PkiInputSchema } from '../pki-input.js';
 import { PROJECTION_INPUT_PROPERTIES } from '../projection.js';
 import { resolveInstant } from '../time.js';
 import { policyOptions, purposeOid, REASONS_OUTPUT_PROPERTY, TRUST_INPUT_PROPERTIES, TrustShape } from '../trust.js';
 import { CERTIFICATE_REF_SCHEMA, certificateRef, reasonsView } from '../views.js';
 import { defineTool, PROJECTION_NOTE, projectableOutputSchema, READ_ONLY } from './_definition.js';
 import { diagnosticCount, parseInput, ParseShape, ProjectionShape, withDiagnostics } from './_shared.js';
-import { CHAIN_SUMMARY_PROPERTIES, parseCertificates } from './verify-certificate-chain.js';
 
 export const BUILD_CERTIFICATE_PATH_NAME = 'build_certificate_path';
-
-/** The reason the engine attaches to every link whose signature was not verified. */
-export const SIGNATURE_NOT_CHECKED = 'PKI_REASON_SIGNATURE_NOT_CHECKED';
 
 export const BUILD_CERTIFICATE_PATH_INPUT_SCHEMA = {
     type: 'object',
@@ -94,8 +91,7 @@ export const BUILD_CERTIFICATE_PATH_SUMMARY_PROPERTIES = {
 export async function buildCertificatePathTool(rawInput: unknown): Promise<BuildPathResult> {
     const input = parseInput(InputSchema, rawInput);
     const ctx = createParseContext(input);
-    const leafObj = await loadPkiObject(input.leaf, 'leaf', LABELS.certificate, ctx);
-    const leaf = guard('Cannot read the leaf certificate', () => parseCertificate(leafObj.der, ctx.options));
+    const leaf = await loadCertificate(input.leaf, 'leaf', 'leaf certificate', ctx);
     const candidates = parseCertificates(await loadPkiBundle(input.candidates, 'candidates', LABELS.certificate, ctx), 'candidate certificate', ctx);
     const anchors = parseCertificates(await loadPkiBundle(input.trustAnchors, 'trustAnchors', LABELS.certificate, ctx), 'trust anchor', ctx);
     const at = resolveInstant(input.at, 'at');

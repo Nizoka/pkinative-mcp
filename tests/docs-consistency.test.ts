@@ -4,10 +4,10 @@
  * drift so a doc edit (or a code edit) cannot silently desynchronise them.
  *
  * Sources of truth:
- *   toolNames() (src/tools/_registry.ts)    — the 34-tool surface, in registration order
+ *   toolNames() (src/tools/_registry.ts)    — the 38-tool surface, in registration order
  *   __prompts (src/server.ts)               — the 7 prompts
  *   WRAPPER_CODE_NAMES (src/wrapper-codes.ts) — the 21 wrapper codes
- *   PKI_ERROR_CODES / PKI_REASON_CODES / PKI_DIAGNOSTIC_CODES — the 57 / 43 / 97 engine vocabularies
+ *   PKI_ERROR_CODES / PKI_REASON_CODES / PKI_DIAGNOSTIC_CODES — the 58 / 43 / 111 engine vocabularies
  *   LIMIT_KEYS (src/limits.ts)              — the 22 named limits
  *   ENV_VARS (below, = server.json)         — the 9 operator variables
  *   docs/assets/ecosystem.json              — every count and version the documents quote
@@ -35,6 +35,7 @@ import { AT_ENV } from '../src/time.js';
 import { UNEXPOSED_EXPORTS } from '../src/tools/describe-engine.js';
 import { PKINATIVE_MCP_VERSION, TOOL_API_VERSION } from '../src/version.js';
 import { WRAPPER_CODE_NAMES } from '../src/wrapper-codes.js';
+import { frozenShapeRel, previousFrozenVersion } from '../scripts/lib/mcp-surface.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const file = (rel: string): string => path.join(ROOT, rel);
@@ -95,13 +96,13 @@ function tableRows(text: string): string[][] {
 const lines = (rel: string): Array<[number, string]> => read(rel).split('\n').map((l, i) => [i + 1, l]);
 
 describe('the code-side sources of truth', () => {
-    it('exposes 34 tools, 7 prompts, 21 wrapper codes, 57 / 43 / 97 engine codes, 22 limits and 9 environment variables', () => {
-        expect(TOOL_COUNT).toBe(34);
+    it('exposes 38 tools, 7 prompts, 21 wrapper codes, 58 / 43 / 111 engine codes, 22 limits and 9 environment variables', () => {
+        expect(TOOL_COUNT).toBe(38);
         expect(PROMPTS).toHaveLength(7);
         expect(WRAPPER_CODE_NAMES).toHaveLength(21);
-        expect(PKI_ERROR_CODES).toHaveLength(57);
+        expect(PKI_ERROR_CODES).toHaveLength(58);
         expect(PKI_REASON_CODES).toHaveLength(43);
-        expect(PKI_DIAGNOSTIC_CODES).toHaveLength(97);
+        expect(PKI_DIAGNOSTIC_CODES).toHaveLength(111);
         expect(LIMIT_KEYS).toHaveLength(22);
         expect(ENV_VARS).toHaveLength(9);
         expect(new Set(ENV_VARS).size).toBe(9);
@@ -112,8 +113,9 @@ describe('the code-side sources of truth', () => {
         expect(TOOLS).toEqual([
             'convert_pem', 'resolve_oid', 'compute_fingerprint', 'decode_asn1', 'encode_asn1',
             'inspect_certificate', 'create_certificate', 'encode_x509_structure', 'decode_extension', 'check_certificate_name', 'check_certificate_purpose', 'inspect_csr', 'create_csr',
-            'verify_certificate_chain', 'build_certificate_path', 'validate_certificate_path', 'inspect_crl', 'check_crl_revocation', 'create_ocsp_request', 'inspect_ocsp_response', 'check_ocsp_status',
-            'sign_cms', 'verify_cms', 'inspect_cms', 'amend_cms', 'create_timestamp_request', 'inspect_timestamp', 'verify_timestamp',
+            'inspect_attribute_certificate', 'verify_attribute_certificate_signature',
+            'verify_certificate_chain', 'build_certificate_path', 'validate_certificate_path', 'inspect_crl', 'check_crl_revocation', 'create_ocsp_request', 'inspect_ocsp_request', 'inspect_ocsp_response', 'check_ocsp_status',
+            'sign_cms', 'verify_cms', 'inspect_cms', 'amend_cms', 'create_timestamp_request', 'inspect_timestamp_request', 'inspect_timestamp', 'verify_timestamp',
             'inspect_private_key', 'inspect_pkcs12', 'open_pkcs12',
             'describe_engine', 'explain_code', 'draft_governance_issue',
         ]);
@@ -175,10 +177,10 @@ describe('docs/assets/ecosystem.json — the manifest every document quotes', ()
         expect(m.verifiedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     });
 
-    it('declares the engine export split the vendored registry carries (294 = 117 runtime + 177 type-only)', () => {
+    it('declares the engine export split the vendored registry carries (329 = 121 runtime + 208 type-only)', () => {
         const core = JSON.parse(read('src/data/pkinative/core-exports.json')) as { counts: { exports: number; capability: number; typeOnly: number }; exports: Array<{ name: string; reach: string }> };
         const m = manifest();
-        expect(core.counts).toEqual({ exports: 294, capability: 117, typeOnly: 177 });
+        expect(core.counts).toEqual({ exports: 329, capability: 121, typeOnly: 208 });
         expect(core.exports).toHaveLength(core.counts.exports);
         expect(core.exports.filter((e) => e.reach === 'capability')).toHaveLength(core.counts.capability);
         expect(core.exports.filter((e) => e.reach === 'type-only')).toHaveLength(core.counts.typeOnly);
@@ -282,7 +284,8 @@ describe('every "<N> tools" figure in the counted documents equals the live coun
     const COUNTED = ['README.md', 'AGENTS.md', 'llms.txt', 'CLAUDE.md', 'CITATION.cff', 'SECURITY.md', 'CONTRIBUTING.md', 'docs/AI_GUIDE.md', 'docs/AGENT_CONTRACT.md', 'docs/KNOWLEDGE_BASE.md', 'docs/API_STABILITY.md', 'CHANGELOG.md', `release-notes/v${PKINATIVE_MCP_VERSION}.md`] as const;
     for (const rel of COUNTED) {
         it.skipIf(!has(rel))(`${rel}`, () => {
-            const text = read(rel);
+            // The changelog is history below its top entry: an older entry quotes the catalogue of its day.
+            const text = rel === 'CHANGELOG.md' ? section(read(rel), `## [${PKINATIVE_MCP_VERSION}]`) : read(rel);
             // "rides on 31 tools", "(23 tools)", "on the 23 tools that": a subset, not the catalogue (the same rule as the manifest's tool-count assertion).
             for (const m of text.matchAll(/(?<![#.\d])(?<!\b(?:on|across|among|within|for)\s)(?<!\b(?:on|across|among|within|for)\sthe\s)(?<!\()\b(\d+) tools\b/g)) expect(Number(m[1]), `${rel}: "${m[0]}"`).toBe(TOOL_COUNT);
             for (const m of text.matchAll(/Tools \((\d+)\)/g)) expect(Number(m[1]), `${rel}: "${m[0]}"`).toBe(TOOL_COUNT);
@@ -299,7 +302,7 @@ describe('every "<N> tools" figure in the counted documents equals the live coun
 describe('docs/data/*.json ↔ the frozen vocabularies', () => {
     const registry = <T>(rel: string): T => JSON.parse(read(rel)) as T;
 
-    it('errors.json carries exactly the 57 PKI_* codes of the mapping table, reasons.json the 43, diagnostics.json the 97, limits.json the 22', () => {
+    it('errors.json carries exactly the 58 PKI_* codes of the mapping table, reasons.json the 43, diagnostics.json the 111, limits.json the 22', () => {
         for (const dir of ['src/data/pkinative', 'docs/data']) {
             const errors = registry<{ errors: Array<{ code: string }> }>(`${dir}/errors.json`);
             expect(errors.errors.map((e) => e.code).sort(), dir).toEqual([...PKI_ERROR_CODES].sort());
@@ -320,11 +323,11 @@ describe('docs/data/*.json ↔ the frozen vocabularies', () => {
             else expect(data.package, name).toBe('pkinative');
         }
         const files = readdirSync(file('docs/data')).filter((f) => f.endsWith('.json'));
-        expect(files.sort()).toEqual(['core-exports.json', 'diagnostics.json', 'errors.json', 'interop.json', 'limits.json', 'reasons.json']);
+        expect(files.sort()).toEqual(['assets.json', 'core-exports.json', 'diagnostics.json', 'errors.json', 'interop.json', 'limits.json', 'reasons.json']);
     });
 });
 
-describe('docs/KNOWLEDGE_BASE.md — the 117-export ledger', () => {
+describe('docs/KNOWLEDGE_BASE.md — the 121-export ledger', () => {
     const KB = 'docs/KNOWLEDGE_BASE.md';
     const ledgerSection = (): string => {
         const text = read(KB);
@@ -338,7 +341,7 @@ describe('docs/KNOWLEDGE_BASE.md — the 117-export ledger', () => {
         const ledger = ledgerSection();
         const missing = core.exports.filter((e) => e.reach === 'capability' && !ledger.includes(`\`${e.name}\``)).map((e) => e.name);
         expect(missing, `runtime exports missing from KB §8: ${missing.join(', ')}`).toEqual([]);
-        expect(read(KB)).toContain('117');
+        expect(read(KB)).toContain('121');
     });
 
     it.skipIf(!has(KB))('the knowledge base grades the deliberately unexposed surface, and the five UNEXPOSED_EXPORTS entries are the documented ones', () => {
@@ -349,7 +352,7 @@ describe('docs/KNOWLEDGE_BASE.md — the 117-export ledger', () => {
             'PkiParseOptions.onDiagnostic',
             'password: Uint8Array',
             'Certificate.der / tbsDer / *.valueDer echoes',
-            'The 177 type exports',
+            'The 208 type exports',
         ]);
         for (const u of UNEXPOSED_EXPORTS) expect(u.rationale.length).toBeGreaterThan(30);
     });
@@ -404,8 +407,15 @@ describe('release notes and CHANGELOG name the same tools under Added', () => {
     const NOTES = `release-notes/v${PKINATIVE_MCP_VERSION}.md`;
     const featTools = (text: string): string[] => [...new Set([...text.matchAll(/feat\(tool\):\s*`?([a-z0-9_]+)`?/g)].map((m) => m[1]!))].sort();
 
-    it.skipIf(!has(NOTES))('the release note names every tool as a feat(tool) bullet under Added', () => {
-        expect(featTools(section(read(NOTES), '## Added'))).toEqual([...TOOLS].sort());
+    it.skipIf(!has(NOTES))('the release note names every tool the release adds as a feat(tool) bullet under Added, and no tool that does not exist', () => {
+        // Added since the previous published catalogue (the highest frozen tool-shape below this version); every tool on a first release.
+        const previous = previousFrozenVersion(ROOT, PKINATIVE_MCP_VERSION);
+        const before = new Set(previous === null ? [] : (JSON.parse(read(frozenShapeRel(previous))) as Array<{ name: string }>).map((t) => t.name));
+        const added = [...TOOLS].filter((name) => !before.has(name)).sort();
+        expect(added.length, 'the release adds a tool, or the frozen catalogue is the current one').toBeGreaterThan(0);
+        const named = featTools(section(read(NOTES), '## Added'));
+        expect(added.filter((name) => !named.includes(name)), 'tools added without a feat(tool) bullet').toEqual([]);
+        expect(named.filter((name) => !TOOLS.includes(name)), 'feat(tool) bullets naming no tool').toEqual([]);
     });
 
     it.skipIf(!has(NOTES) || !has('CHANGELOG.md'))('every feat(tool) bullet of the release note appears in CHANGELOG [version], and vice versa', () => {

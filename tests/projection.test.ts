@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { MAX_FIELDS_PATHS } from '../src/caps.js';
-import { parseFieldList, PROJECTION_INPUT_PROPERTIES, readFields, readVerbosity, selectFields } from '../src/projection.js';
+import { parseFieldList, PROJECTION_INPUT_PROPERTIES, prototypeFieldPath, readFields, readVerbosity, selectFields } from '../src/projection.js';
 
 describe('parseFieldList', () => {
     it('splits a comma-separated string into trimmed paths', () => {
@@ -22,6 +22,25 @@ describe('parseFieldList', () => {
         expect(parseFieldList(undefined)).toEqual([]);
         expect(parseFieldList(123)).toEqual([]);
         expect(parseFieldList({ fields: 'a' })).toEqual([]);
+    });
+});
+
+describe('A3-002: no prototype member is ever projected', () => {
+    it('A3-002: parseFieldList drops every path with a prototype segment, whatever the separator', () => {
+        expect(parseFieldList(['valid,__proto__', 'a, constructor', 'x.prototype.y', 'b'])).toEqual(['valid', 'a', 'b']);
+    });
+
+    it('A3-002: prototypeFieldPath names the entry that smuggles one in', () => {
+        expect(prototypeFieldPath(['a', 'b,__proto__'])).toBe('$.fields[1]');
+        expect(prototypeFieldPath('a, constructor.x')).toBe('$.fields');
+        expect(prototypeFieldPath(['a.b', 'c,d'])).toBeNull();
+        expect(prototypeFieldPath(undefined)).toBeNull();
+    });
+
+    it('A3-002: selectFields follows own keys only (an inherited member is not a field)', () => {
+        const projected = selectFields({ valid: true, nested: { x: 1 } }, ['toString', 'nested.hasOwnProperty', 'valid']) as Record<string, unknown>;
+        expect(projected).toEqual({ valid: true });
+        expect(Object.getPrototypeOf(projected)).toBe(Object.prototype);
     });
 });
 

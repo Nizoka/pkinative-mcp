@@ -9,15 +9,15 @@ import { decodeAsn1 } from 'pkinative';
 import { z } from 'zod';
 
 import { ASN1_NODE_SPEC_SCHEMA, encodeSpec } from '../asn1-spec.js';
+import { tagName } from '../asn1-tags.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
 import { ARTEFACT_OUTPUT_PROPERTIES, emitArtefact, outputInputProperties, outputShape, type OutputResult } from '../output.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES } from '../parse-context.js';
+import { assertProducibleLabel, MAX_PEM_LABEL_LENGTH, PEM_LABEL_PATTERN } from '../pem-labels.js';
 import { guard } from '../pki-errors.js';
-import { refuseSecretDer } from '../pki-input.js';
+import { refuseSecretContent } from '../pki-input.js';
 import { defineTool, WRITES } from './_definition.js';
 import { parseInput, ParseShape, withDiagnostics } from './_shared.js';
-import { assertProducibleLabel, MAX_PEM_LABEL_LENGTH, PEM_LABEL_PATTERN } from './convert-pem.js';
-import { tagName } from './decode-asn1.js';
 
 export const ENCODE_ASN1_NAME = 'encode_asn1';
 
@@ -76,7 +76,8 @@ export async function encodeAsn1Tool(rawInput: unknown): Promise<EncodeAsn1Resul
     const ctx = createParseContext(input);
     if (input.label !== undefined) assertProducibleLabel(input.label, 'label');
     const der = encodeSpec(input.spec, ctx);
-    refuseSecretDer(der, 'the encoded value', ctx, 'this server never produces key material');
+    // Round 4: key material anywhere in the value (a key wrapped in a SEQUENCE or an OCTET STRING), not only a value that is one.
+    refuseSecretContent(der, 'the encoded value', 'this server never produces key material');
     const root = guard('Cannot decode the value just encoded', () => decodeAsn1(der, ctx.options));
     let nodeCount = 0;
     const count = (node: typeof root): void => {

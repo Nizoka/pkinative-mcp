@@ -7,7 +7,100 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.0.0] - 2026-10-13
+## [1.1.0] – 2026-12-05
+
+The engine alignment release: the MCP server for
+[pkinative v1.1.0](https://github.com/Nizoka/pkinative/blob/main/release-notes/v1.1.0.md).
+**38 tools** (34 + four readers) reach **121 / 121** runtime exports of the engine;
+the vendored vocabularies move to 58 `PKI_*` error codes, 43 `PKI_REASON_*` reasons
+and 111 `PKI_DIAG_*` diagnostics. No breaking change: every 1.0.0 input is still
+accepted, the catalogue frozen at 1.0.0 is a subset of this one, and the
+deterministic artefacts are byte-identical. `tools/list` carries four more tools in
+440,850 bytes (431,641 for 34 tools in 1.0.0), still under the 448 KiB budget.
+
+### Added
+
+#### New tools
+- **feat(tool): inspect_timestamp_request** — the RFC 3161 §2.4.1 report of a TimeStampReq: message imprint, policy, nonce (decimal), `certReq`, extensions (`parseTimeStampRequest`).
+- **feat(tool): inspect_ocsp_request** — the RFC 6960 §4.1 report of an OCSPRequest: every CertID with `certIdHex`, the requestor name as stated, `nonceHex`, the extensions and, for a signed request, the algorithm and certificates it carries; `signature.verified` is always `false` (`parseOcspRequest`).
+- **feat(tool): inspect_attribute_certificate** — the RFC 5755 report of an attribute certificate: holder, issuer, validity, attributes, extensions; `authInfo` reported by size only (`parseAttributeCertificate`).
+- **feat(tool): verify_attribute_certificate_signature** — one signature check against the issuer certificate the caller brings; the verdict states `scope: 'signature-only'` and lists in `notChecked[]` what RFC 5755 §5 asks beyond it (`verifyAttributeCertificateSignature`).
+
+#### Engine 1.1.0 surface
+- **feat(engine): post-quantum verification** — ML-DSA-44/65/87 signatures are verified wherever the host Web Crypto has the algorithm (Node.js 24.7 and later); elsewhere `verify_certificate_chain` answers `PKI_REASON_SIGNATURE_NOT_CHECKED` and a one-signature check (`inspect_certificate` with `checkSelfSignature`, a link of `validate_certificate_path`) is refused with `PKI_CRYPTO_KEY_UNSUPPORTED`, never a false `valid`. Key kinds `ml-dsa-44/65/87`, `slh-dsa-*` and `ml-kem-512/768/1024` are reported.
+- **feat(engine): `strict` inside the compositions** — `verify_certificate_chain`, `verify_cms`, `verify_timestamp`, `check_crl_revocation`, `check_ocsp_status`, `open_pkcs12` and a PKCS#12 signer now pass `strict` to the engine, which decides; the transport form is the one of 1.0.0 (`isError` `PKI_STRICT_DIAGNOSTIC`).
+- **feat(engine): vocabularies** — `PKI_X509_ATTRIBUTE_MALFORMED` (class `parse`) and 14 diagnostics (`PKI_DIAG_SPKI_ALGORITHM_UNRECOGNISED`, `PKI_DIAG_KEY_USAGE_KEY_ALGORITHM_MISMATCH`, three `PKI_DIAG_OCSP_*` on requests, nine `PKI_DIAG_AC_*`), served by `explain_code` and `describe_engine`.
+- **feat(tool): describe_engine.limitGuards** — what each of the 22 limits bounds, with its CWE, served once; the per-key descriptions of the shared `limits` input carry the default only.
+- **feat(data): `_meta.error.data.engineError` and `errorClass`** on every `PKI_*` code the server raises itself, as on the codes the engine raises ([#19]).
+
+#### Examples, tests, conformance
+- **feat(examples):** six examples for the new tools (95 in all); an example may assert its verdict with `expectValid` ([#25]).
+- **test(fixtures):** ten TEST-ONLY fixtures copied byte for byte from pkinative-cli 1.1.0 (attribute certificates, a signed OCSP request, ML-DSA / SLH-DSA / ML-KEM certificates, an ML-DSA key plain and encrypted): 52 files.
+- **test(fuzz):** eleven coverage-guided targets under `fuzz/` (ClusterFuzzLite + Jazzer.js, non-blocking workflow), each also run over its seeds on every test run.
+- **test(compat):** `npm run compat:previous` runs the 1.0.0 test suite against the current sources; every excluded test is named with its reason in `tests/compat/allow-1.0.0.json`.
+
+#### Repository
+- **feat(release): `docs/assets/surface.json`** — the machine-readable surface of the release (lists, counts, delta against 1.0.0), written by `npx tsx scripts/build-surface.ts --write` and held by the `surface-sync` rule ([#29]). The catalogue of this release is frozen as `tests/_fixtures/tool-shape.v1.1.0.json`: the superset gate holds every later 1.x release to it.
+- **docs(readme): terminal demo** — `docs/assets/demo.gif`, rendered from three real `tools/call` frames against the built server (`npm run demo:gif`).
+- **docs(funding):** GitHub Sponsors, Plika and a Bitcoin address in `.github/FUNDING.yml`, `funding.json`, `package.json`, the README and SUPPORT.md, held by the `funding` rule (bech32 checksum included) ([#22]).
+- **docs(security):** `docs/.well-known/security.txt`; contacts are `security@pkinative.dev` and `hello@pkinative.dev`.
+
+- **feat(create_timestamp_request): `dataHex`** — the data to stamp as hex (≤ 64 KiB), exclusive with `data` and `digestHex`: the signature value `inspect_cms` gives goes in unchanged, so a counter time-stamp needs no hashing or re-encoding by the agent.
+- **feat(inspect_timestamp_request): `imprintAlgorithm`** — the imprint algorithm spelt as `create_timestamp_request` takes it (`'SHA-256'`, beside the engine's `hashAlgorithm: 'sha256'`), in the report and the summary.
+- **feat(stdio): answers before exit** — when its input ends, the stdio server answers the requests it already accepted (within 60 s) before it exits: `node dist/cli.js < requests.jsonl` gets every answer (three of six could be lost). SIGINT / SIGTERM give them 5 s.
+- **feat(http): IPv6 loopback** — the HTTP transport also listens on `[::1]` where the host has it, so `http://localhost:<port>/mcp` works where `localhost` resolves to `::1` first.
+- **examples:** `create-timestamp-request-counter-signature` (`dataHex`), `verify-timestamp-strict` (`strict: true` inside a composition → `PKI_STRICT_DIAGNOSTIC`), `describe-engine-limit-guards` (`fields: ['limitGuards']`).
+
+### Changed
+
+- **artefacts: one copy of the bytes** — the `uri` of the embedded `resource` block is the RFC 6920 name of the delivered bytes, `ni:///sha-256;<base64url>?ct=<mime>`, instead of a `data:` URI that repeated the whole `blob` / `text`: an inline artefact response is about half the size. `blob` / `text` are unchanged; read the bytes there, as before.
+- **catalogue: no password in `tools/list`** — the `_meta.examples` of `create_certificate`, `create_csr`, `inspect_pkcs12`, `inspect_private_key`, `open_pkcs12` and `sign_cms` no longer carry the fixture password: they rely on `PKINATIVE_MCP_PASSWORD`, the channel an agent should use, and `tools/list` is held to the secret needle table like every other surface (the gate's `dist-probe` now checks the password too).
+- **remedies:** `INVALID_EXTENSION` names the encoding that writes the extension asked for (`create_csr` with `outputPath: 'x.csr'` and the default PEM → `pass encoding:'der'`, `data.remedy`).
+- **deps:** `pkinative` `^1.0.0` → `^1.1.0`; the five vendored registries re-vendored at the 1.1.0 tags ([#21]).
+- **api:** `TOOL_API_VERSION` `1.0.0` → `1.1.0` (four tools, one output member, the engine vocabularies).
+- **engines:** `node` is the engine's range, `^22.22.2 || ^24.14.1 || ^25.8.2 || >=26.0.0` ([#20]).
+- **keys:** an unencrypted ML-DSA signer key is refused with `UNSUPPORTED_KEY` and a sentence that says why (it was reported as an RSA key without a scheme); an encrypted one has no `keyType` to give, and `KEY_TYPE_REQUIRED` says so.
+- **verify_cms:** the diagnostics the engine raises inside the composition (the signer's chain, its revocation evidence, an embedded time-stamp) are listed, as the other verdict tools already did; `diagnostics[]` and `diagnosticCount` can be larger for the same input, the verdict is unchanged.
+- **cache:** the key namespace of the opt-in response cache carries the Node.js version, so a verdict that depends on the host's Web Crypto is never served to another runtime, and the three operator ceilings, so an answer computed under a looser ceiling is never served under a tighter one.
+- **ci:** Node 22 / 24 / 26 with single `windows` and `macos` jobs; a `workflow lint` job (zizmor, actionlint, REUSE); `compat-previous`; a blocking `dependency-review`; OSV-Scanner; `publish.yml` split into guard / build / publish / attest with three SBOMs (runtime SPDX and CycloneDX, build toolchain) and `SHA256SUMS`; `harden-runner` on macOS too; every action at the commit the sibling repositories pin. `node-current.yml` is removed. The required contexts are in `.github/rulesets/main.json`.
+- **agents:** the always-loaded agent context is cut down (CLAUDE.md, AGENTS.md, `llms.txt`, the Copilot instructions); area rules load by path.
+- **refactor: Clean Code, tier A** — the tool modules no longer import each other: the helpers several tools share live in domain modules (`src/certificates.ts`, `src/ocsp.ts`, `src/cms.ts`, `src/pem-labels.ts`, `src/attribute-certificates.ts`, `src/asn1-tags.ts`, `src/walk.ts`), held by `tests/architecture.test.ts`; one bounded walk serves every cache gate; `loadCertificate` replaces 19 load-then-parse pairs; repeated bounds are named constants; an ESLint ratchet (`max-depth` 4, `max-params` 5, `complexity` and `max-lines-per-function` at today's worst) stops any new function from getting worse. No response, message or schema changed (`verify:tool-shape`, `verify:samples`).
+- **dev-deps:** `vitest` and `@vitest/coverage-v8` `^4.1.12`, `typescript-eslint` `^8.74.0`, `pyasn1` 0.6.5 in the linter requirements.
+
+### Fixed
+
+- **fix(http): the guards run before the body (A3-001)** — `Host` / `Origin` and the bearer token were judged after the whole body (up to 256 MiB) had been buffered, so an unauthenticated or cross-origin caller made the server allocate it; they are now judged on the headers and the connection is closed. A declared `Content-Length` over the cap is 413 before reading; the bodies held at once share a 512 MiB budget (503 + `Retry-After`); the body is copied once instead of twice; the header (15 s), request (120 s) and keep-alive (5 s) timeouts are explicit. The test fixture runs the production listener instead of a copy of it.
+- **fix(projection): no prototype key after a comma (A3-002)** — `fields: ['valid,__proto__']` passed the schema pattern (it judges each entry whole) and was split afterwards; it is `VALIDATION_ERROR`, as every prototype segment is, and the projection follows own keys only.
+- **fix: client errors are client errors (A3-003)** — a `resources/read` URI with a malformed percent-encoding is `-32602` (it was an internal error, `-32603`); a malformed HTTP request target is 400 (it was 500).
+- **fix(http): graceful shutdown (A3-004)** — SIGINT / SIGTERM let the requests in flight finish within 5 s; `process.exit` ran before `httpServer.close()` had completed.
+- **fix(cache): atomic, least recently used (A3-005)** — entries are written to a temporary file and renamed into place; a hit stamps the access time, so the eviction is least recently used as documented (it was first written); the sweep runs when a running total passes the cap and re-measures every 64 writes or 30 s (other processes may share the directory), not on every write; the secret check looks as deep as the cache gate.
+- **fix(resources): `resources/list` (A3-006)** — files are sniffed eight at a time and their size comes from the sniffed handle (one sequential read plus a second `stat` per file before).
+- **fix(text): `data:` prefix (A3-007)** — a `data:…;base64,` prefix on a base64 input is stripped, as it always was; the error message, `SERVER_INSTRUCTIONS` and the documents said it was refused.
+- **fix(text): hex-mode artefacts** — the result text of an artefact delivered as `encoding: 'hex'` says where the bytes are (`structuredContent.hex`, or `structuredContent.artefact.hex` for a `decode_asn1` re-encoding) and no longer announces a resource block; the other encodings are named in the same sentence ([#24]).
+- **fix(remedies):** a structure handed to the wrong reader is answered with the tool that reads it — a response or a token given to `inspect_timestamp_request`, a response given to `inspect_ocsp_request`, an attribute certificate given as `issuer`; a link `validate_certificate_path` cannot check on this host names `verify_certificate_chain` and `checkSignatures: false`.
+- **fix(text):** `inspect_private_key` no longer lists the kinds `x25519` and `x448`, which the engine never reports for a private key.
+- **fix(prompts):** `open_keys_safely` no longer promises the algorithm of an encrypted key nor a certificates-only export ([#27]); `verify_before_trust` names `revocationEvidence`, the member the report carries ([#28]); `governance_contract` says three runtime dependencies ([#23]).
+- **fix(examples):** `create-certificate-issue-leaf` issues from the test Ed25519 root and its chain validates ([#25]).
+- **fix(docs):** `core-exports.json` is described as what it is, pkinative-cli's export → command map ([#17]); the release dates ([#14]); the ChatGPT statement ([#15]); the `.mcp.json` of the repository starts the server on every clone ([#16]); the error-code figures of the manifest are split into the server's own and the engine's ([#18]); the comment groups of the error table ([#26]).
+- **fix(tooling):** `build-code-tables` labels the generated tables with the vendored engine version.
+- **fix: time-stamp objects are not keys** — `SEQUENCE { AlgorithmIdentifier, OCTET STRING }` is an encrypted PKCS#8 key only when the algorithm is not a digest (the fifteen digests of the engine's OID registry): a time-stamp request, response or token is listed and served, the `resource_link` of `create_timestamp_request` in file mode is readable, and the file is accepted as `content.path`, `data.path` and by `convert_pem encode` (1.0.0 refused all of them as key material).
+- **fix(remedies): the reader of the structure, everywhere** — a PEM text without the expected label names the reader of each label present (`inspect_attribute_certificate reads the ATTRIBUTE CERTIFICATE block; …`), so an attribute certificate given as `issuer` is answered with its reader in PEM as in DER; a time-stamp request given to `inspect_timestamp` names `inspect_timestamp_request`, an OCSP request given to `inspect_ocsp_response` names `inspect_ocsp_request`, an attribute certificate, a request or a CRL given to `inspect_certificate` names its reader; an ML-DSA signature `inspect_certificate` cannot check on this host (`checkSelfSignature`, `issuer`) carries the `data.remedy` `validate_certificate_path` already had.
+- **fix(text):** `inspect_csr` renders a proof of possession the host did not check (SHA-1 without `allowSha1`, ML-DSA before Node.js 24.7) as `signature NOT CHECKED (PKI_REASON_SIGNATURE_NOT_CHECKED)`, not `INVALID`; the reason row of `verify_attribute_certificate_signature` no longer asserts a cause the engine did not report (it names the candidates and points at `diagnostics[]`, where a `PKI_DIAG_SIGNATURE_ALGORITHM_MISMATCH` says why).
+- **fix(diagnostics):** a DER request given where a certificate, a request or a public key is accepted (`create_certificate subjectPublicKey`, `compute_fingerprint key-id`) no longer reports the diagnostics of the certificate reading tried first (a `PKI_DIAG_SERIAL_NOT_POSITIVE` about a serial the request does not have).
+- **fix(docs): `requireRevocation` scope** — the `verify_certificate_chain` description said `requireRevocation: true` demands evidence "for every certificate below the anchor"; the engine demands it for the end-entity certificate and judges an intermediate from the evidence passed, as the property, README and the contract already said. The description and the revocation prompt now say so.
+- **fix(prompts):** `verify_before_trust` step 1 names what `inspect_certificate` `verbosity: 'summary'` holds (key kind, extension kinds, a diagnostic count) and how to get the SAN and EKU values and the diagnostics themselves.
+- **fix(docs):** `.github/SECURITY-INSIGHTS.yml` states the 1.1.0 supply chain (ClusterFuzzLite fuzzing, three SBOMs and a SHA256SUMS on each release, OSV-Scanner, zizmor and actionlint); the ROADMAP no longer makes sponsorship a priority input (SUPPORT.md); `docs/API_STABILITY.md` lists the malformed SLH-DSA / ML-KEM key refusal; the contract says the `uri` of an embedded artefact block is a `data:` URI repeating its bytes; `examples/verify-certificate-chain-ml-dsa.json` (documentation-only) shows ML-DSA verification on both kinds of host.
+
+### Security
+
+- **fix(deps):** the development-only advisories on `@vitest/mocker`, `minimatch` (through `typescript-eslint`), `cross-spawn` (through `eslint`, a lockfile bump) and `pyasn1` (the certificate linters' requirements) are closed by the bumps above; no runtime dependency was affected. The fuzzing engine (`.clusterfuzzlite/engine/`) overrides `tar` to 8.1.3: `cmake-js`, the source build of the Jazzer.js addon, pins `tar` `^7.5.6` and every release up to 8.0.1 carries high-severity advisories (`dependency-review`). The addon ships prebuilt and the engine installs with `--ignore-scripts`, so `cmake-js` never runs; five packages only `tar` 7 used leave the tree.
+- **ci(security):** no workflow grants `security-events: write` at its top level: it is scoped to the three jobs that upload SARIF (CodeQL, Scorecard, fuzzing).
+- **fix(security): key material is found anywhere in a file** — the content test of `resources/list`, `resources/read`, `content.path`, `data.path`, `convert_pem` and `decode_asn1` looks at every offset, within the read caps (1.0.0: a DER key behind a prefix in the first 64 KiB only; a key followed by other bytes and an encrypted key above the engine's default iteration limit were missed). Linear: a shape test before any parse and a work budget past which a crafted file is refused.
+- **fix(security): the caller's `limits` never relax a refusal** — the key-material probes run with fixed limits; per-call `limits` (`maxOidBytes: 1`, `maxPkcs12Bags: 1`) let `decode_asn1`, `encode_asn1` and `convert_pem encode` return a key in 1.0.0.
+- **fix(security): no call holding key material reaches the cache, and errors are scrubbed at the boundary** — `inspect_private_key`, `inspect_pkcs12`, `compute_fingerprint` and `convert_pem` are no longer cacheable, and the cache refuses any call whose inline input holds private-key material (a PEM bundle with a key block next to a certificate, a key in DER, base64 or hex, in any slot; the probe that guards the sandbox): such an input entered the SHA-256 that names a cache file. An input nested deeper than the walk of the gates is never cached (fail closed). `encode_asn1` and `encode_x509_structure` refuse key material anywhere in what they produce: since 1.0.0, `encode_asn1` refused only a value that was a key and echoed one wrapped in a SEQUENCE or an OCTET STRING, and `encode_x509_structure` checked nothing (`SECURITY_VIOLATION`, as `decode_asn1` since round 2). Every error result is now scrubbed of the call's password inputs (`password`, `signer.password`) in its message, its text and `_meta.error.data`, its code fields excepted, as `src/secrets.ts` stated; `parseInput` did it alone until now. `PKINATIVE_MCP_PASSWORD` is never scrubbed: no code path puts it in a message, and a `[REDACTED]` mark over known text would reveal it. Audit round 4, findings 1 and 2 and the final verifier; `tests/cache-policy.test.ts` holds the catalogue to "a tool with a `password` input is never cacheable".
+- **fix(security): `decode_asn1` and `convert_pem extractIndex` judge the bytes** — `decode_asn1` refuses an input holding key material anywhere (`allowTrailingData`, `sequence`, `nodePath`); `convert_pem decode` never extracts a block whose bytes hold a key, whatever its label.
+
+## [1.0.0] – 2026-10-17
 
 The first stable release — and the first npm publication — of the MCP server for
 [pkinative v1.0.0](https://github.com/Nizoka/pkinative), the zero-dependency,
@@ -132,5 +225,22 @@ The engine's own guarantees, passed through unchanged: the frozen `PKI_*` / `PKI
 - **Next**: the catalogue superset gate against the catalogue frozen at this tag, automated MCP registry publication, `harden-runner` block mode, the certificate linters on every CI leg, transport-layer fuzz.
 - **Long-term**: resource subscriptions, per-tool HTTP streaming (no partial `structuredContent` in MCP 2026-07-28), larger inline envelopes behind an operator switch.
 
-[Unreleased]: https://github.com/Nizoka/pkinative-mcp/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/Nizoka/pkinative-mcp/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/Nizoka/pkinative-mcp/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Nizoka/pkinative-mcp/releases/tag/v1.0.0
+[#14]: https://github.com/Nizoka/pkinative-mcp/issues/14
+[#15]: https://github.com/Nizoka/pkinative-mcp/issues/15
+[#16]: https://github.com/Nizoka/pkinative-mcp/issues/16
+[#17]: https://github.com/Nizoka/pkinative-mcp/issues/17
+[#18]: https://github.com/Nizoka/pkinative-mcp/issues/18
+[#19]: https://github.com/Nizoka/pkinative-mcp/issues/19
+[#20]: https://github.com/Nizoka/pkinative-mcp/issues/20
+[#21]: https://github.com/Nizoka/pkinative-mcp/issues/21
+[#22]: https://github.com/Nizoka/pkinative-mcp/issues/22
+[#23]: https://github.com/Nizoka/pkinative-mcp/issues/23
+[#24]: https://github.com/Nizoka/pkinative-mcp/issues/24
+[#25]: https://github.com/Nizoka/pkinative-mcp/issues/25
+[#26]: https://github.com/Nizoka/pkinative-mcp/issues/26
+[#27]: https://github.com/Nizoka/pkinative-mcp/issues/27
+[#28]: https://github.com/Nizoka/pkinative-mcp/issues/28
+[#29]: https://github.com/Nizoka/pkinative-mcp/issues/29

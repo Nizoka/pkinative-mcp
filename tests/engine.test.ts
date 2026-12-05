@@ -37,8 +37,10 @@ describe('engine identity', () => {
         expect(satisfiesCaret('^1.2.0', '1.1.9')).toBe(false);
     });
 
-    it('PKINATIVE_NODE_FLOOR names the three lines', () => {
-        expect(PKINATIVE_NODE_FLOOR).toBe('^22.22.2 || ^24.14.1 || >=25.8.2');
+    it('PKINATIVE_NODE_FLOOR is the engines.node range of the engine 1.1.0, the one package.json declares', () => {
+        expect(PKINATIVE_NODE_FLOOR).toBe('^22.22.2 || ^24.14.1 || ^25.8.2 || >=26.0.0');
+        const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { engines: { node: string } };
+        expect(pkg.engines.node).toBe(PKINATIVE_NODE_FLOOR);
     });
 });
 

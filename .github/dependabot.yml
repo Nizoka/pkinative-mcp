@@ -1,5 +1,10 @@
 version: 2
 
+# Every ecosystem waits seven days before it proposes a new version: a
+# freshly published release is the window in which a compromised maintainer
+# account or a hijacked package is still undetected (zizmor
+# dependabot-cooldown; Dependabot's own default is three days). The cooldown
+# applies to version updates only — security updates are never delayed.
 updates:
   - package-ecosystem: npm
     directory: /
@@ -7,6 +12,8 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 10
+    cooldown:
+      default-days: 7
     labels:
       - dependencies
     commit-message:
@@ -16,6 +23,8 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "eslint"
         update-types: ["version-update:semver-major"]
+      - dependency-name: "@eslint/js"
+        update-types: ["version-update:semver-major"]
       - dependency-name: "vitest"
         update-types: ["version-update:semver-major"]
       - dependency-name: "@vitest/coverage-v8"
@@ -24,14 +33,20 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "tsx"
         update-types: ["version-update:semver-major"]
-      # engines.node is >= 22 and .nvmrc pins 22: the type definitions follow
-      # the Node line, not the newest major (rule node-pin-parity).
+      # engines.node starts at the 22 line and .nvmrc pins 22: the type
+      # definitions follow the Node line, not the newest major (rule
+      # node-pin-parity).
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
     groups:
+      # The engine is the runtime dependency every tool wraps: its bumps come
+      # alone, so each one is reviewed against the coverage matrix, the code
+      # tables and the samples.
       dev-dependencies:
         patterns:
           - "*"
+        exclude-patterns:
+          - "pkinative"
         update-types:
           - minor
           - patch
@@ -42,23 +57,69 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
     labels:
       - dependencies
       - ci
     commit-message:
       prefix: "chore(ci):"
+    # One pull request for every action bump of a week, so the workflows move
+    # together and every action stays pinned at one SHA across the tree.
+    groups:
+      actions:
+        patterns:
+          - "*"
 
-  # The hash-pinned pkilint environment of the publish profile (lint:certs):
-  # scripts/data/lint-python-requirements.txt is a release tool, never a
-  # runtime dependency (the three-dependency rule is unaffected).
+  # The hash-pinned Python tools of CI: pkilint for the publish profile
+  # (lint:certs, scripts/data/lint-python-requirements.txt) and reuse for the
+  # `workflow lint` job (scripts/data/reuse-requirements.txt). Runner tools,
+  # never runtime dependencies (the three-dependency rule is unaffected).
   - package-ecosystem: pip
     directory: /scripts/data
     schedule:
       interval: weekly
       day: monday
     open-pull-requests-limit: 2
+    cooldown:
+      default-days: 7
     labels:
       - dependencies
       - ci
     commit-message:
       prefix: "chore(ci):"
+
+  # The fuzzing engine Jazzer.js, pinned with its lockfile under
+  # .clusterfuzzlite/engine so the build image installs exactly those bytes.
+  # Never a dependency of the package.
+  - package-ecosystem: npm
+    directory: /.clusterfuzzlite/engine
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
+    cooldown:
+      default-days: 7
+    labels:
+      - dependencies
+      - ci
+    commit-message:
+      prefix: "chore(fuzz):"
+
+  # The ClusterFuzzLite base image (.clusterfuzzlite/Dockerfile), pinned by
+  # digest. gcr.io is a public registry Dependabot reads; it gives no
+  # publication date, so the cooldown cannot hold there and Dependabot
+  # records a warning instead — the review of the digest bump is the control.
+  - package-ecosystem: docker
+    directory: /.clusterfuzzlite
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
+    cooldown:
+      default-days: 7
+    labels:
+      - dependencies
+      - ci
+    commit-message:
+      prefix: "chore(fuzz):"

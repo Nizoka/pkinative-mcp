@@ -1,7 +1,8 @@
 /**
  * Tool: inspect_private_key — describe a PKCS#8 private key (RFC 5958),
- * plain or PBES2-encrypted (RFC 8018), without its password: the format,
- * the algorithm and curve, the attributes, the PBES2 parameters. With
+ * plain or PBES2-encrypted (RFC 8018), without its password: the format;
+ * for a plain key the kind, algorithm, curve and attributes, for an
+ * encrypted one the PBES2 parameters. With
  * `tryImport:true` the key is imported (and, for an encrypted key,
  * decrypted by the host straight) into a NON-EXTRACTABLE Web Crypto key
  * that is described and never exported. No result ever carries a key byte:
@@ -18,7 +19,7 @@ import { guard } from '../pki-errors.js';
 import { LABELS, loadPkiObject, pkiInputSchema, PkiInputSchema } from '../pki-input.js';
 import { PROJECTION_INPUT_PROPERTIES } from '../projection.js';
 import { PASSWORD_INPUT_PROPERTY, PasswordSchema, resolvePassword } from '../secrets.js';
-import { ALLOW_SHA1_INPUT_PROPERTY, HASHES, importKeyInput, isEncryptedPkcs8, KEY_TYPES, type SignerInput } from '../signer.js';
+import { ALLOW_SHA1_INPUT_PROPERTY, HASHES, importKeyInput, isEncryptedPkcs8, KEY_TYPES, MAX_PSS_SALT_LENGTH, type SignerInput } from '../signer.js';
 import { defineTool, PROJECTION_NOTE, projectableOutputSchema, READ_ONLY } from './_definition.js';
 import { AllowSha1Shape, diagnosticCount, parseInput, ParseShape, ProjectionShape, withDiagnostics } from './_shared.js';
 
@@ -35,7 +36,7 @@ export const INSPECT_PRIVATE_KEY_INPUT_SCHEMA = {
         keyType: { type: 'string', enum: [...KEY_TYPES], description: 'The type of an ENCRYPTED key (it reveals its type only once decrypted). With tryImport:true only; KEY_TYPE_REQUIRED when missing for an encrypted key.' },
         hash: { type: 'string', enum: [...HASHES], description: "Signature hash of the imported key. Default: the curve's hash for ECDSA (SHA-256/384/512), SHA-256 for RSA; refused for Ed25519 / Ed448. 'SHA-1' needs allowSha1:true. With tryImport:true only." },
         rsaScheme: { type: 'string', enum: ['pkcs1', 'pss'], description: "REQUIRED to import an RSA key: 'pkcs1' (RSASSA-PKCS1-v1_5) or 'pss' (RSA-PSS); pkinative has no default (RSA_SCHEME_REQUIRED). With tryImport:true only." },
-        saltLength: { type: 'integer', minimum: 0, maximum: 512, description: "RSA-PSS salt length in bytes (rsaScheme:'pss' only; default: the hash length). With tryImport:true only." },
+        saltLength: { type: 'integer', minimum: 0, maximum: MAX_PSS_SALT_LENGTH, description: "RSA-PSS salt length in bytes (rsaScheme:'pss' only; default: the hash length). With tryImport:true only." },
         ...ALLOW_SHA1_INPUT_PROPERTY,
         ...PARSE_INPUT_PROPERTIES,
         ...PROJECTION_INPUT_PROPERTIES,
@@ -49,7 +50,7 @@ const InputSchema = z.strictObject({
     keyType: z.enum(KEY_TYPES).optional(),
     hash: z.enum(HASHES).optional(),
     rsaScheme: z.enum(['pkcs1', 'pss']).optional(),
-    saltLength: z.number().int().min(0).max(512).optional(),
+    saltLength: z.number().int().min(0).max(MAX_PSS_SALT_LENGTH).optional(),
     ...AllowSha1Shape,
     ...ParseShape,
     ...ProjectionShape,
@@ -190,15 +191,15 @@ export const INSPECT_PRIVATE_KEY_TOOL = defineTool<InspectPrivateKeyResult>({
     title: 'Inspect private key (PKCS#8 description, optional import proof, no key byte)',
     kind: 'read',
     description:
-        "Describe a PKCS#8 private key WITHOUT its password: format ('pkcs8' or 'encrypted-pkcs8'), version, kind (ec / rsa / rsa-pss / ed25519 / ed448 / x25519 / x448 / ml-dsa / unknown), curve, algorithm OID and name, attributes, whether a public key is embedded; for an encrypted key the PBES2 parameters (PBKDF2 iterations, PRF, AES key size, salt length, ciphertext size) or the name of a scheme pkinative refuses (PKCS#12 / PKCS#5 v1.5 ciphers). `tryImport:true` additionally imports the key into a NON-EXTRACTABLE Web Crypto key and reports the handle (type, algorithm, usages) — an encrypted key then needs `password` (or PKINATIVE_MCP_PASSWORD; SECRET_REQUIRED) and `keyType` (KEY_TYPE_REQUIRED), an RSA key needs `rsaScheme` (RSA_SCHEME_REQUIRED, no default); a wrong password is PKI_CRYPTO_DECRYPTION_FAILED and a legacy cipher PKI_KEY_ENCRYPTION_UNSUPPORTED with the openssl pkcs8 remedy. No result ever carries a key byte, a scalar or the password: the report is an allow-list view and the key never leaves the engine (nothing exports or writes a key here). A PUBLIC KEY or a non-PKCS#8 DER is refused with the PKI_* cause. A call carrying a password is never cached. Token-frugal: verbosity:'summary' (format, kind, curve, encrypted, scheme, imported). Input: pem / derBase64 / path. inspect_pkcs12 is its PKCS#12 counterpart; use it before sign_cms / create_csr to learn what a signer needs (keyType, rsaScheme).",
+        "Describe a PKCS#8 private key WITHOUT its password: format ('pkcs8' or 'encrypted-pkcs8'), version, kind (ec / rsa / rsa-pss / ed25519 / ed448 / ml-dsa-44/65/87 / unknown — an X25519 or X448 key is unknown), curve, algorithm OID and name, attributes, whether a public key is embedded; for an encrypted key the PBES2 parameters (PBKDF2 iterations, PRF, AES key size, salt length, ciphertext size) or the name of a scheme pkinative refuses (PKCS#12 / PKCS#5 v1.5 ciphers). `tryImport:true` additionally imports the key into a NON-EXTRACTABLE Web Crypto key and reports the handle (type, algorithm, usages) — an encrypted key then needs `password` (or PKINATIVE_MCP_PASSWORD; SECRET_REQUIRED) and `keyType` (KEY_TYPE_REQUIRED), an RSA key needs `rsaScheme` (RSA_SCHEME_REQUIRED, no default); a wrong password is PKI_CRYPTO_DECRYPTION_FAILED and a legacy cipher PKI_KEY_ENCRYPTION_UNSUPPORTED with the openssl pkcs8 remedy. No result ever carries a key byte, a scalar or the password: the report is an allow-list view and the key never leaves the engine (nothing exports or writes a key here). A PUBLIC KEY or a non-PKCS#8 DER is refused with the PKI_* cause. A call carrying a password is never cached. Token-frugal: verbosity:'summary' (format, kind, curve, encrypted, scheme, imported). Input: pem / derBase64 / path. inspect_pkcs12 is its PKCS#12 counterpart; use it before sign_cms / create_csr to learn what a signer needs (keyType, rsaScheme).",
     inputSchema: INSPECT_PRIVATE_KEY_INPUT_SCHEMA,
     rawOutputSchema: INSPECT_PRIVATE_KEY_OUTPUT_SCHEMA,
     outputSchema: projectableOutputSchema(INSPECT_PRIVATE_KEY_OUTPUT_SCHEMA, INSPECT_PRIVATE_KEY_SUMMARY_PROPERTIES, `Private key description (allow-list view, never a key byte).${PROJECTION_NOTE}`),
     annotations: READ_ONLY,
-    cacheable: true,
+    cacheable: false, // the key itself is a secret, encrypted or not: never hashed into a cache key
     examples: [
         { title: 'What is this key protected with? (no password)', input: { key: { path: 'fixtures/leaf.key.enc.pem' }, verbosity: 'summary' } },
-        { title: 'Prove an encrypted EC key is usable (non-extractable import)', input: { key: { path: 'fixtures/leaf.key.enc.pem' }, tryImport: true, password: 'test-only-password', keyType: 'ec-p256', fields: ['imported', 'encryption.scheme'] } },
+        { title: 'Prove an encrypted EC key is usable (non-extractable import) — password from PKINATIVE_MCP_PASSWORD', input: { key: { path: 'fixtures/leaf.key.enc.pem' }, tryImport: true, keyType: 'ec-p256', fields: ['imported', 'encryption.scheme'] } },
     ],
     handler: inspectPrivateKey,
     text: (r) => `${INSPECT_PRIVATE_KEY_NAME}: ${describe(r)}, ${r.sizeBytes} bytes${r.imported !== undefined ? `; imported${r.imported.encrypted ? ' (decrypted)' : ''} as ${r.imported.algorithm.name} (${r.imported.key.type}, non-extractable)` : ''}, ${r.diagnostics.length} diagnostic(s).`,

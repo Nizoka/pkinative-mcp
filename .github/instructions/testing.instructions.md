@@ -1,54 +1,35 @@
 ---
-description: "Use when writing tests, fixtures, extending coverage, debugging failures, or touching the sample baseline and the OpenSSL corpus."
+description: "Use when writing tests or examples, fixing coverage, debugging a failing suite, or touching the sample baseline, the OpenSSL corpus or the repository scripts of pkinative-mcp."
 applyTo: "tests/**,vitest.config.ts,scripts/**,examples/**"
 ---
-# Testing Standards
+# Testing
 
-## Framework
-- vitest, `globals: false` (import `describe` / `it` / `expect`), `pool: 'forks'` (a leaked env var or ceiling cannot cross files), `TZ=UTC`, one `tests/<name>.test.ts` per tool or module, `_`-prefixed shared helpers, deterministic (`sequence.shuffle: false`), < 30 s per test.
-- Commands:
-  - npm run test · npm run test:watch · npm run test:coverage (thresholds 94 / 90 / 95 / 94 in vitest.config.ts — never lower them; raise them when a release lifts coverage)
-  - npm run typecheck:all (src + tests, and scripts)
-  - npm run examples:check (runs every examples/*.json live; multi-step examples are chained)
-  - npm run test:interop (tests/interop/openssl.test.ts: OpenSSL 3 on PATH; `PKINATIVE_INTEROP_REQUIRED=1` fails instead of skipping — CI sets it on every leg)
-  - npm run corpus:pki && npm run validate:pki (the OpenSSL conformance corpus, from dist/)
-  - npm run lint (`eslint src --max-warnings 0` — warnings fail)
-  - npm run gate / npm run gate:fast (THE gate; `npx tsx scripts/gate.ts --only <step>` re-runs one step)
+## Suites and helpers
 
-## Fixtures doctrine
-- `tests/fixtures/pki/` holds 42 files made by OpenSSL 3 (`tests/fixtures/make-test-pki.sh`), pinned by `tests/fixtures/SHA256SUMS` with a row each in `tests/fixtures/PROVENANCE.md`; `tests/fixtures.test.ts` fails on a changed checksum, a missing file or an unlisted one. They have FOREIGN provenance — neither the server nor the engine wrote them — so a defect cannot be baked into both a fixture and its reading. They are NEVER regenerated in place (re-running the script makes new keys, which are new fixtures with new checksums); a test never calls OpenSSL to make a fixture. Every private key there is public TEST-ONLY material (password `test-only-password`, `PASSWORD` in `tests/_pki-fixtures.ts`).
-- Load through `tests/_pki-fixtures.ts` (`fixture`, `fixtureBytes`, `fixtureBase64`, `fixtureText`, `fixtureInput`), never with a hard-coded path; `tests/_fixtures/` holds the generated contracts (tool shape, sample baseline) — never edit them by hand, never regenerate `tool-shape.v1.0.0.json`.
-- Hostile inputs (truncated DER, oversized lengths, deep nesting, a prototype-polluting spec, a symlinked path) are built in the test, never committed as a fixture that looks valid.
+- vitest, `globals: false`, `pool: 'forks'`, `TZ=UTC`, no shuffle; one `tests/<name>.test.ts` per tool or module; `_`-prefixed helpers. Thresholds 94 / 90 / 95 / 94 (`vitest.config.ts`): never lowered.
+- Prefer `callToolDirect` for tool behaviour; `tests/_mcp-harness.ts` / `tests/_http-fixture.ts` for transport contracts only; `tests/cli-stdio.test.ts` drives the BUILT binary. `tests/interop/` runs OpenSSL 3 and, on the publish profile, zlint + pkilint (waivers reviewed in `scripts/data/lint-waivers.json`); `tests/tools/` holds the tooling, the workflows, the rulesets and the agent files.
+- Test success AND each error (`isError`, `[CODE]`, `_meta.error.code`), unknown keys at any depth, the exclusive members, the sandbox, the ceilings, the cache gate. One behaviour per test; assert codes, never prose. A test that closes an audit finding carries its id (`A-003: …`).
+- Every verdict test pins `at: AT` (`2027-01-01T00:00:00Z`, inside the fixtures' validity), never the wall clock; a negative verdict is `valid: false`, not `isError`.
+- Call `assertResultClean(result)` on EVERY result of a tool that takes a key, a PKCS#12 file or a password, and `assertNoSecret` on stderr, cache files and transcripts. A needle found anywhere is a leak, and a blocker.
+- No brittle DER snapshots: assert structure (`assertValidDer`, fingerprints, the parsed-back view), and byte identity only where determinism is the contract.
 
-## Secrets and verdicts
-- Call `assertResultClean(result)` (`tests/_pki-assert.ts`) on EVERY result of a tool that takes a key, a PKCS#12 file or a password, and `assertNoSecret` on stderr, cache files and the stdio transcript: the needles (`tests/_secrets.ts`) are computed from the fixtures — PEM bodies, DER hex / base64, private scalars in every encoding, encrypted-key bodies, the password. A needle found anywhere is a leak, and a blocker.
-- Every verdict test pins the instant: `at: AT` (`2027-01-01T00:00:00Z`, inside the fixtures' validity) — never the wall clock; assert `valid` and the `reasons[]` codes, never the prose. A negative verdict is `valid: false`, not `isError`; assert both shapes where a tool can produce either (`errorCodeOf`, `codeOf`).
-- Prefer `callToolDirect` for tool behaviour; use `tests/_mcp-harness.ts` (`connectLegacy`) / `tests/_http-fixture.ts` only for transport contracts; `tests/cli-stdio.test.ts` drives the BUILT binary.
+## Fixtures
 
-## Catalogue parity
-- `tests/catalogue-parity.test.ts` compares the live `tools/list` structure with `tests/_fixtures/tool-shape.json`. After a deliberate schema change: `npm run build && npx tsx scripts/tool-shape.ts --write`, then review the fixture diff. Never refresh it to silence an accidental change.
-- `tests/_fixtures/tool-shape.v1.0.0.json` is the frozen baseline: no tool / property / enum value removed, no new `required`, no tighter bound. Never regenerate it.
-- `tests/schema-lockstep.test.ts` holds the JSON Schema and the Zod twin together; `tests/metadata.test.ts` holds the version lock-step and the nine env vars of `server.json`; `tests/governance.test.ts` asserts `src/governance.ts` and `scripts/verify-issue.mjs` stay aligned.
+- `tests/fixtures/pki/`: 52 fixtures pinned by `tests/fixtures/SHA256SUMS`, each with a `PROVENANCE.md` row (`tests/fixtures.test.ts`). 42 were made by OpenSSL 3 (`tests/fixtures/make-test-pki.sh`); 10 were copied byte for byte from pkinative-cli 1.1.0 (ML-DSA and ML-KEM material from OpenSSL, attribute certificates from its `make-acert.ts`). All have FOREIGN provenance and are TEST-ONLY (password `test-only-password`, `PASSWORD` in `tests/_pki-fixtures.ts`).
+- Never regenerated in place (a re-run makes new keys); a test never calls OpenSSL to make a fixture. Load through `tests/_pki-fixtures.ts`, never a hard-coded path. Hostile inputs are built in the test, never committed.
+- `tests/_fixtures/` holds the generated contracts: never hand-edited. `tool-shape.json` is refreshed only for a deliberate schema change (`npm run build && npx tsx scripts/tool-shape.ts --write`, then review the diff); every `tool-shape.v*.json` is FROZEN — no tool, property or enum value removed, no new `required`, no tighter bound.
 
-## Samples and the byte baseline
-- `npm run build && npm run test:generate` drives the BUILT server (`scripts/generate-samples.ts`) over every hermetic `examples/*.json` under the hermetic env (`TZ=UTC`, every `PKINATIVE_MCP_*` scrubbed, then `PKINATIVE_MCP_AT=2027-01-01T00:00:00Z` and a temporary sandbox holding the fixtures) and writes `test-output/samples/`; `npm run verify:samples` (`scripts/verify-samples.ts`) compares the set with `tests/_fixtures/samples.sha256.json`. The baseline is a chain: an unchanged entry keeps its `since`.
-- Three fingerprint modes (`scripts/lib/sample-fingerprint.ts`), chosen per sample and recorded in the manifest: `bytes` (SHA-256 of the artefact — deterministic signers Ed25519 / RSA PKCS#1 v1.5, requests, encodings), `tbs` (the signed part only — ECDSA / RSA-PSS signatures are randomised), `semantic` (a canonical projection — reports, verdicts and artefacts drawn with `'random'`). A sample moved from `bytes` to `tbs` or `semantic` hides a byte change: diff the mode column, and prove a non-repeatable sample with a double run first (`npx tsx scripts/verify-samples.ts --strict` fails on an unbaselined sample).
-- An intended output change is rebaselined with `npx tsx scripts/verify-samples.ts --update`, explained in the manifest's `provenance` note and declared in the release note (its `since` moves to that release). Never `--update` to silence a surprise; a default artefact's bytes changing for the same deterministic inputs is semver-major.
-- Changing an example's `arguments` (a projection, a pin, a fixture) changes its sample: expect `verify:samples` to flag it and declare the rebaseline with the example change.
+## Examples, samples and the corpus
 
-## Conformance corpus
-- `npm run corpus:pki` drives the BUILT server (`scripts/generate-pki-corpus.ts`, the table in `scripts/lib/pki-corpus.ts`) under the pinned instant and writes `test-output/pki/` with its `manifest.json`; `npm run validate:pki` (`scripts/validate-pki.ts`) checks every entry at level 0 (in-process engine round trip through `dist/server.js`, always runs) and level 1 (OpenSSL 3.x on PATH or `OPENSSL_BIN`; LibreSSL and OpenSSL < 3.0 are refused with the reason). Exit codes 0 / 1 (an expectation not met, an XPASS, no canary, the coverage canary) / 2 (corpus or `dist/` missing) / 3 (OpenSSL required but absent).
-- Every new entry bumps `declared.conformant` or `declared.refused` in `docs/data/interop.json` (the coverage canary) and gets a row in `docs/guides/CONFORMANCE.md`; a `deterministic: true` entry is produced twice and must hash the same. Negative canaries (`expectRefused`) must stay refused: a canary that writes bytes is an XPASS and fatal. A known engine limit is a tracked canary, not a dropped entry.
-- Level 1 is never silently skipped: absent OpenSSL exits 0 locally with the reason, but `PKINATIVE_INTEROP_REQUIRED=1` (every CI leg) and the gate's `--require-all` turn the skip into a failure. What the judge cannot verify before a release is declared once in `KNOWN_OPENSSL_GAPS` (`scripts/lib/pki-corpus.ts`: checks, OpenSSL floor, reason, proof — mirrored in `docs/data/interop.json` and CONFORMANCE.md §4, held by tests); an older judge skips such a check with the reason, and `PKINATIVE_INTEROP_FLOORS_REQUIRED=1` (the Windows and macOS legs, OpenSSL 3.5+) makes that skip exit 3. Never silence an OpenSSL failure by hand: add a gap with its proof, or fix the artefact. The vitest form is `tests/interop/openssl.test.ts`; the linters (`tests/interop/lint.test.ts`, zlint + pkilint) run on the publish profile with the reviewed waivers under `scripts/data/`.
+- `examples/*.json` are executable payloads (`npm run examples:check`); `expectError: "<CODE>"` documents a refusal, `expectValid: true|false` holds the last step's verdict, `documentationOnly: true` is validated but not run.
+- `npm run build && npm run test:generate` drives the BUILT server over every hermetic example (pinned instant, scrubbed environment) into `test-output/samples/`; `npx tsx scripts/verify-samples.ts` compares with `tests/_fixtures/samples.sha256.json`. Modes: `bytes`, `tbs` (randomised signatures), `semantic` (reports, `'random'` draws). Moving a sample off `bytes` hides a byte change.
+- `--update` only for an intended change, declared in the release note; never to silence a surprise. Changing an example's `arguments` changes its sample.
+- `npm run corpus:pki` then `npm run validate:pki`: level 0 (engine round trip) always runs, level 1 is OpenSSL 3.x (`PATH` or `OPENSSL_BIN`; LibreSSL refused). A new entry bumps `docs/data/interop.json` and gets a row in `docs/guides/CONFORMANCE.md`; a negative canary that writes bytes is fatal. Never silence an OpenSSL failure: add a `KNOWN_OPENSSL_GAPS` entry with its proof (`scripts/lib/pki-corpus.ts`), or fix the artefact.
+- `PKINATIVE_INTEROP_REQUIRED=1` (every CI leg) and `--require-all` turn a skip into a failure; `PKINATIVE_INTEROP_FLOORS_REQUIRED=1` (Windows, macOS) requires OpenSSL 3.5+.
+- `docs/assets/surface.json` is generated: `npx tsx scripts/build-surface.ts --write` after a catalogue change (`verify:docs` rule `surface-sync`).
 
-## Test focus and naming
-- Validate tool success AND error paths (`isError`, `[CODE]` in the text, `_meta.error.code`), schema constraints (unknown keys at any depth → `VALIDATION_ERROR`; `pem` XOR `derBase64` XOR `path`), sandbox protections (`tests/sandbox.test.ts`: traversal, absolute / UNC paths, NUL bytes, extension allow-list, symlinked parent or file, never-overwrite, key-bearing names refused on write, file I/O disabled when the env var is unset), the ceilings (`tests/limits.test.ts`: each of the 22 limits bounded by its ceiling), the cache gate (`tests/cache-policy.test.ts`), stdout purity.
-- A test that closes an audit finding carries the finding id in its name: `it('A-003: a PBES1 key is refused with PKI_CRYPTO_UNSUPPORTED_ALGORITHM and a remedy')`; the ledger under `.audit/<version>/` points at it.
-- Windows dev host: use `path` helpers; tests must pass on win32, darwin and linux (CI runs all three).
+## Windows
 
-## Style
-- Use describe/it structure. One behavior per test.
-- Avoid brittle snapshot tests for DER; assert structure (`assertValidDer`, fingerprints, the parsed-back view, OpenSSL's verdict in tests/interop/) and byte identity where determinism is the contract (`bytes` baseline mode); a randomised artefact (`serialNumber: 'random'`, `nonce: 'random'`) is compared through its TBS structure (`tbs` mode).
-
-## Quality gate
-- All tests must pass; coverage must not regress in touched modules; the gate is the only definition of green.
+- vitest 4.1 does not start under Git Bash on a lower-case drive-letter cwd: run vitest and the gate from PowerShell. "No tests" right after a file write: run it again.
+- zlint / pkilint (publish profile): `ZLINT` names the binary, `PKILINT_PYTHON` the Python that imports `pkilint`. `npm install` under npm 10.9 can fail with an arborist `edgesOut` error: `npx npm@11.19.1 install` works, `npm ci` is unaffected.
+- Use `path` helpers: the suite passes on win32, darwin and linux.

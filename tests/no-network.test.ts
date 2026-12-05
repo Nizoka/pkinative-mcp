@@ -50,7 +50,12 @@ describe('A-009: no network code path', () => {
         expect(cli).not.toMatch(/^import .* from ['"]node:http['"]/m);
         const http = FILES.find(([file]) => file === 'http.ts')![1];
         expect(http).toMatch(/localhostAllowedHostnames/);
-        expect(cli).toMatch(/listen\(port, '127\.0\.0\.1'/);
+        // Loopback only: 127.0.0.1, and [::1] IPv6-only (A3-007) — never a wildcard or a host from the environment.
+        expect(cli).toMatch(/listenOn\('127\.0\.0\.1', false\)/);
+        expect(cli).toMatch(/listenOn\('::1', true\)/);
+        expect([...cli.matchAll(/listenOn\('([^']*)'/g)].map((m) => m[1])).toEqual(['127.0.0.1', '::1']);
+        expect(cli).toMatch(/server\.listen\(\{ port, host, ipv6Only \}/);
+        expect(cli).not.toMatch(/0\.0\.0\.0|'::'|host:\s*process\.env/);
         expect(http).not.toMatch(/\bhttp\.(request|get)\(|createConnection|\brequest\(\s*['"`]http/);
     });
 

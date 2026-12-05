@@ -6,22 +6,21 @@
  * the caller supplies. A negative verdict is `valid:false` + `reasons[]`,
  * never isError.
  */
-import { parseCertificate, verifyCertificateChain, type Certificate, type ServerIdentity } from 'pkinative';
+import { verifyCertificateChain } from 'pkinative';
 import { z } from 'zod';
 
+import { CHAIN_SUMMARY_PROPERTIES, loadCertificate, parseCertificates, serverIdentity } from '../certificates.js';
 import { HexSchema, hexSchema } from '../content-input.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
-import { ToolError } from '../errors.js';
-import { parseIp } from '../names.js';
-import { createParseContext, PARSE_INPUT_PROPERTIES, type ParseContext } from '../parse-context.js';
-import { guard, guardAsync } from '../pki-errors.js';
-import { LABELS, loadPkiBundle, loadPkiObject, pkiInputSchema, PkiInputSchema, type PkiObject } from '../pki-input.js';
+import { nonceBytes } from '../ocsp.js';
+import { createParseContext, PARSE_INPUT_PROPERTIES } from '../parse-context.js';
+import { guardAsync, raiseStrictRefusal } from '../pki-errors.js';
+import { LABELS, loadPkiBundle, pkiInputSchema, PkiInputSchema } from '../pki-input.js';
 import { PROJECTION_INPUT_PROPERTIES } from '../projection.js';
 import { ALLOW_SHA1_INPUT_PROPERTY } from '../signer.js';
 import { resolveInstant } from '../time.js';
 import { policyOptions, purposeOid, REASONS_OUTPUT_PROPERTY, TRUST_INPUT_PROPERTIES, TrustShape } from '../trust.js';
 import { CERTIFICATE_REF_SCHEMA, certificateRef, reasonsView } from '../views.js';
-import { fromHex } from '../wire.js';
 import { defineTool, PROJECTION_NOTE, projectableOutputSchema, READ_ONLY } from './_definition.js';
 import { AllowSha1Shape, diagnosticCount, parseInput, ParseShape, ProjectionShape, withDiagnostics } from './_shared.js';
 
@@ -43,12 +42,6 @@ export const ServerNameSchema = z.strictObject({
 }).superRefine((v, ctx) => {
     if ((v.host === undefined) === (v.ip === undefined)) ctx.addIssue({ code: 'custom', message: 'pass exactly one of host / ip', path: ['host'] });
 });
-
-export function serverIdentity(v: z.infer<typeof ServerNameSchema> | undefined, path = 'serverName'): ServerIdentity | undefined {
-    if (v === undefined) return undefined;
-    if (v.host !== undefined) return { kind: 'dns', value: v.host };
-    return { kind: 'ip', value: parseIp(v.ip as string, `${path}.ip`) };
-}
 
 export const VERIFY_CERTIFICATE_CHAIN_INPUT_SCHEMA = {
     type: 'object',
@@ -108,30 +101,10 @@ export const VERIFY_CERTIFICATE_CHAIN_OUTPUT_SCHEMA = {
     properties: { ...CHAIN_VERDICT_PROPERTIES, ...DIAGNOSTICS_OUTPUT_PROPERTIES },
 } as const;
 
-export const CHAIN_SUMMARY_PROPERTIES = {
-    reasonCodes: { type: 'array', items: { type: 'string' } },
-    diagnosticCount: { type: 'integer' },
-} as const;
-
-/** Parse every certificate of a bundle of objects. */
-export function parseCertificates(objects: readonly PkiObject[], what: string, ctx: ParseContext): Certificate[] {
-    return objects.map((o) => guard(`Cannot read the ${what} (${o.source})`, () => parseCertificate(o.der, ctx.options)));
-}
-
-export function nonceBytes(hex: string | undefined, path: string): Uint8Array | undefined {
-    if (hex === undefined) return undefined;
-    const bytes = fromHex(hex);
-    if (bytes === undefined || bytes.length < 1 || bytes.length > 32) {
-        throw new ToolError('VALIDATION_ERROR', `${path}: expected 1 to 32 bytes of hex.`, { path });
-    }
-    return bytes;
-}
-
 export async function verifyCertificateChainTool(rawInput: unknown): Promise<ChainVerdict> {
     const input = parseInput(InputSchema, rawInput);
     const ctx = createParseContext(input);
-    const leafObj = await loadPkiObject(input.leaf, 'leaf', LABELS.certificate, ctx);
-    const leaf = guard('Cannot read the leaf certificate', () => parseCertificate(leafObj.der, ctx.options));
+    const leaf = await loadCertificate(input.leaf, 'leaf', 'leaf certificate', ctx);
     const candidates = parseCertificates(await loadPkiBundle(input.candidates, 'candidates', LABELS.certificate, ctx), 'candidate certificate', ctx);
     const anchors = parseCertificates(await loadPkiBundle(input.trustAnchors, 'trustAnchors', LABELS.certificate, ctx), 'trust anchor', ctx);
     const crls = (await loadPkiBundle(input.crls, 'crls', LABELS.crl, ctx)).map((o) => o.der);
@@ -156,7 +129,9 @@ export async function verifyCertificateChainTool(rawInput: unknown): Promise<Cha
         ...policyOptions(input.policy),
         ...(ctx.options.limits !== undefined ? { limits: ctx.options.limits } : {}),
         onDiagnostic: ctx.options.onDiagnostic,
+        ...(ctx.strict ? { strict: true } : {}),
     }));
+    raiseStrictRefusal(report.reasons, 'Cannot verify the certificate chain');
     return withDiagnostics({
         valid: report.valid,
         reasons: reasonsView(report.reasons),
@@ -185,7 +160,7 @@ export const VERIFY_CERTIFICATE_CHAIN_TOOL = defineTool<ChainVerdict>({
     title: 'Verify certificate chain (the RFC 5280 §6 verdict, offline revocation)',
     kind: 'verdict',
     description:
-        "The one-call trust verdict for a certificate: builds a path from `leaf` through `candidates` to one of YOUR `trustAnchors`, verifies every signature, validates the path at `at` (RFC 5280 §6: validity, basic constraints, key usage, name constraints, policies — `policy` inputs), checks `serverName` (RFC 6125 host or IP) and `purposes` (extended key usage along the path), and judges revocation from the CRL / OCSP bytes YOU supply (`crls`, `ocspResponses`; `requireRevocation:true` demands evidence for every certificate below the anchor; this server never fetches). A negative verdict is valid:false + reasons[] (PKI_REASON_* codes) in structuredContent — never isError; isError is reserved for inputs the engine refuses. Pin `at` (ISO 8601) for a reproducible, cacheable verdict; `evaluatedAt` echoes the instant used. Token-frugal: verbosity:'summary' (valid, reasonCodes, pathLength). Prefer it over inspect_certificate.signature for any trust question; build_certificate_path / validate_certificate_path explain a failing path.",
+        "The one-call trust verdict for a certificate: builds a path from `leaf` through `candidates` to one of YOUR `trustAnchors`, verifies every signature, validates the path at `at` (RFC 5280 §6: validity, basic constraints, key usage, name constraints, policies — `policy` inputs), checks `serverName` (RFC 6125 host or IP) and `purposes` (extended key usage along the path), and judges revocation from the CRL / OCSP bytes YOU supply (`crls`, `ocspResponses`; `requireRevocation:true` demands evidence for the end-entity certificate, an intermediate being judged from the evidence you pass; this server never fetches). A negative verdict is valid:false + reasons[] (PKI_REASON_* codes) in structuredContent — never isError; isError is reserved for inputs the engine refuses. Pin `at` (ISO 8601) for a reproducible, cacheable verdict; `evaluatedAt` echoes the instant used. Token-frugal: verbosity:'summary' (valid, reasonCodes, pathLength). Prefer it over inspect_certificate.signature for any trust question; build_certificate_path / validate_certificate_path explain a failing path.",
     inputSchema: VERIFY_CERTIFICATE_CHAIN_INPUT_SCHEMA,
     rawOutputSchema: VERIFY_CERTIFICATE_CHAIN_OUTPUT_SCHEMA,
     outputSchema: projectableOutputSchema(VERIFY_CERTIFICATE_CHAIN_OUTPUT_SCHEMA, CHAIN_SUMMARY_PROPERTIES, `Chain verdict.${PROJECTION_NOTE}`),

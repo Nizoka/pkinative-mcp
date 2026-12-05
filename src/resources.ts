@@ -109,24 +109,34 @@ export function resourceLinkForPath(absPath: string): { uri: string; name: strin
  */
 const SECRET_SNIFF_MAX_BYTES = 4 * 1024 * 1024;
 
-async function holdsSecretMaterial(file: string): Promise<boolean> {
+/** Files of one directory sniffed at once by `resources/list` (A3-006): bounded parallel reads. */
+const SNIFF_CONCURRENCY = 8;
+
+/** `null` when the file holds key material (or vanished); its size otherwise — from the handle that was sniffed. */
+async function listableSize(file: string): Promise<number | null> {
     // One open file: its size and its bytes come from the same handle (a file
     // swapped or grown between a stat and a read cannot slip a key past the sniff).
     let handle: fs.FileHandle | undefined;
     try {
         handle = await fs.open(file, 'r');
         const stat = await handle.stat();
-        if (!stat.isFile() || stat.size === 0 || stat.size > SECRET_SNIFF_MAX_BYTES) return false;
-        return isSecretMaterial(await readExactly(handle, stat.size, 'resource'));
+        if (!stat.isFile()) return null;
+        if (stat.size === 0 || stat.size > SECRET_SNIFF_MAX_BYTES) return stat.size;
+        return isSecretMaterial(await readExactly(handle, stat.size, 'resource')) ? null : stat.size;
         /* v8 ignore next 3 -- a file racing deletion or a write between readdir and read is not listed. */
     } catch {
-        return true;
+        return null;
     } finally {
         await handle?.close();
     }
 }
 
-async function walkFiles(sandbox: string, dir: string, depth: number, out: string[]): Promise<void> {
+interface ListedFile {
+    readonly relative: string;
+    readonly size: number;
+}
+
+async function walkFiles(sandbox: string, dir: string, depth: number, out: ListedFile[]): Promise<void> {
     if (depth > MAX_WALK_DEPTH || out.length >= MAX_LISTED_RESOURCES) return;
     let entries: Dirent[];
     try {
@@ -135,14 +145,20 @@ async function walkFiles(sandbox: string, dir: string, depth: number, out: strin
     } catch {
         return;
     }
+    // Files first, sniffed SNIFF_CONCURRENCY at a time in readdir order (A3-006); then the subdirectories.
+    const files = entries.filter((e) => e.isFile() && !isSecretPath(e.name)).map((e) => path.join(dir, e.name));
+    for (let i = 0; i < files.length && out.length < MAX_LISTED_RESOURCES; i += SNIFF_CONCURRENCY) {
+        const batch = files.slice(i, i + SNIFF_CONCURRENCY);
+        const sizes = await Promise.all(batch.map((full) => listableSize(full)));
+        for (const [j, size] of sizes.entries()) {
+            if (size === null) continue;
+            if (out.length >= MAX_LISTED_RESOURCES) return;
+            out.push({ relative: path.relative(sandbox, batch[j] as string), size });
+        }
+    }
     for (const entry of entries) {
         if (out.length >= MAX_LISTED_RESOURCES) return;
-        const full = path.join(dir, entry.name);
-        if (entry.isDirectory()) {
-            await walkFiles(sandbox, full, depth + 1, out);
-        } else if (entry.isFile() && !isSecretPath(entry.name) && !(await holdsSecretMaterial(full))) {
-            out.push(path.relative(sandbox, full));
-        }
+        if (entry.isDirectory()) await walkFiles(sandbox, path.join(dir, entry.name), depth + 1, out);
     }
 }
 
@@ -150,17 +166,12 @@ async function walkFiles(sandbox: string, dir: string, depth: number, out: strin
 export async function listResources(): Promise<ResourceDescriptor[]> {
     const sandbox = getOutputSandbox();
     if (sandbox === null) return [];
-    const relatives: string[] = [];
-    await walkFiles(sandbox, sandbox, 0, relatives);
-    relatives.sort();
+    const listed: ListedFile[] = [];
+    await walkFiles(sandbox, sandbox, 0, listed);
+    listed.sort((a, b) => (a.relative < b.relative ? -1 : a.relative > b.relative ? 1 : 0));
 
     const descriptors: ResourceDescriptor[] = [];
-    for (const relative of relatives) {
-        let size = 0;
-        try {
-            size = (await fs.stat(path.join(sandbox, relative))).size;
-            /* v8 ignore next 1 -- racing deletion between walk and stat. */
-        } catch { /* keep size 0 */ }
+    for (const { relative, size } of listed) {
         const posix = relative.split(path.sep).join('/');
         descriptors.push({
             uri: uriForRelative(relative),
@@ -187,7 +198,13 @@ export async function readResource(uri: string): Promise<ResourceContents> {
     if (!uri.startsWith(RESOURCE_URI_PREFIX)) {
         throw new ToolError('UNKNOWN_RESOURCE', `Unsupported resource URI: ${uri}`);
     }
-    const relative = decodeURIComponent(uri.slice(RESOURCE_URI_PREFIX.length));
+    let relative: string;
+    try {
+        relative = decodeURIComponent(uri.slice(RESOURCE_URI_PREFIX.length));
+    } catch {
+        // A3-003: a malformed percent-encoding names no resource (-32602), it is not an internal error.
+        throw new ToolError('UNKNOWN_RESOURCE', 'Resource URI has a malformed percent-encoding.');
+    }
     if (relative.length === 0) {
         throw new ToolError('UNKNOWN_RESOURCE', 'Resource URI is missing a path.');
     }

@@ -6,7 +6,7 @@ You audit one release of pkinative-mcp. Your angle: **does the server reach the 
 
 | Surface | Where | What to check |
 |---|---|---|
-| Engine coverage | `docs/data/core-exports.json`, `src/tools/`, `UNEXPOSED_EXPORTS` in `src/tools/describe-engine.ts` | Every runtime export of pkinative (117/117) is reached by a tool input or output, or listed in `UNEXPOSED_EXPORTS` with a rationale that is still true; nothing listed is secretly exposed; nothing exposed is secretly unreachable |
+| Engine coverage | `docs/data/core-exports.json`, `src/tools/`, `UNEXPOSED_EXPORTS` in `src/tools/describe-engine.ts` | Every runtime export of pkinative (121 / 121 on engine 1.1.0; the count is `counts.capability` of `docs/data/core-exports.json`) is reached by a tool input or output, or listed in `UNEXPOSED_EXPORTS` with a rationale that is still true; nothing listed is secretly exposed; nothing exposed is secretly unreachable |
 | Doctrine | `describe_engine.refusals`, `.github/ai-governance.json` → `anti_goals`, `src/` | No network code path, no key generation, no key export, no PKCS#8 / PKCS#12 / CRL / OCSP-response / TSP-response writer, SHA-1 opt-in, explicit RSA scheme, PBES2 / PBMAC1 only — each refusal reachable by a `tools/call` and named in the manifest |
 | Tool matrix and reference | `README.md` (grep `^## ` first, read by section) | Every tool of the live `tools/list` is in the matrix; every input, default and code named there matches `src/tools/<name>.ts`; operator variables (nine) match `server.json` |
 | Consumer contract | `docs/AGENT_CONTRACT.md`, `llms.txt` | The catalogue, the decision tree, the recipes and the code table (§6: wrapper codes, `PKI_*` codes, reason codes) are current; new codes have a row with a remedy an agent can act on |
@@ -16,7 +16,7 @@ You audit one release of pkinative-mcp. Your angle: **does the server reach the 
 | Repository rules | `AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, `.github/instructions/`, `.claude/` | Consistent with each other and with the gate; `npx tsx scripts/build-claude-rules.ts --check` is in sync; the always-loaded budget holds |
 | Examples | `examples/*.json` | Every feature the release note names has an example; its description is true; `npm run examples:check` is green; no example carries a real key or password |
 | Baseline and corpus | `tests/_fixtures/samples.sha256.json`, `scripts/generate-pki-corpus.ts` | A rebaseline is declared in the release note; every `tbs`-mode sample has a stated reason (a random serial or nonce); each negative canary of the corpus still says why OpenSSL must reject it; the OpenSSL versions the expectations hold on are named |
-| Fixtures | `tests/fixtures/PROVENANCE.md`, `tests/fixtures/SHA256SUMS` | 42 files, every one listed with its checksum and its row; none regenerated since the previous tag (`git diff <previous-tag>..HEAD -- tests/fixtures/`) |
+| Fixtures | `tests/fixtures/PROVENANCE.md`, `tests/fixtures/SHA256SUMS` | Every file (52 at 1.1.0), each listed with its checksum and its row; none regenerated since the previous tag (`git diff <previous-tag>..HEAD -- tests/fixtures/`) |
 | Security and support | `SECURITY.md`, `CONTRIBUTING.md`, `ROADMAP.md`, `.github/SECURITY-INSIGHTS.yml` | Supported-versions table, new input validations, operator knobs, supply-chain statements true of the workflows; every pinned upstream limit is listed in ROADMAP.md |
 
 ## Method

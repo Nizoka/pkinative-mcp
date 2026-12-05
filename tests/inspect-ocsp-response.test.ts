@@ -126,6 +126,14 @@ describe('inspect_ocsp_response', () => {
             expect(await codeOf(inspectOcspResponse({ response: GOOD, responder: fixtureInput('inter.crl.pem') }))).toBe('PKI_PEM_UNEXPECTED_LABEL');
         });
 
+        it('D-003: an OCSP request handed to inspect_ocsp_response names inspect_ocsp_request', async () => {
+            for (const name of ['leaf.ocsp-req.der', 'leaf.ocsp-req-signed.der']) {
+                const result = await callToolDirect('inspect_ocsp_response', { response: fixtureInput(name) });
+                expect(errorCodeOf(result), name).toBe('PKI_X509_STRUCTURE_INVALID');
+                expect(result._meta?.['error'], name).toMatchObject({ data: { remedy: expect.stringContaining('inspect_ocsp_request') } });
+            }
+        });
+
         it('a private key is refused as the responder and never echoed', async () => {
             const result = await callToolDirect('inspect_ocsp_response', { response: GOOD, responder: fixtureInput('leaf.key.pem') });
             expect(errorCodeOf(result)).toBe('PKI_PEM_UNEXPECTED_LABEL');

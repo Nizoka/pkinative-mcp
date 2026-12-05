@@ -15,11 +15,12 @@ import { join } from 'node:path';
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { __resetCeilingsForTests } from '../src/caps.js';
 import { PKINATIVE_VERSION } from '../src/engine.js';
-import { callToolDirect, ensureEngineReady } from '../src/server.js';
+import { callToolDirect, ensureEngineReady, toolDefinition, toolNames } from '../src/server.js';
 import { TOOL_API_VERSION, PKINATIVE_MCP_VERSION } from '../src/version.js';
 import { assertResultClean } from './_pki-assert.js';
-import { AT, fixture, fixtureInput, PASSWORD } from './_pki-fixtures.js';
+import { AT, fixture, fixtureBase64, fixtureInput, fixtureText, PASSWORD } from './_pki-fixtures.js';
 
 let cacheDir: string;
 
@@ -120,7 +121,32 @@ describe('response cache policy', () => {
         const [file] = cachedFiles();
         const entry = JSON.parse(readFileSync(join(cacheDir, file!), 'utf8')) as { apiVersion: string; tool: string };
         expect(entry.tool).toBe('inspect_certificate');
-        expect(entry.apiVersion).toBe(`${TOOL_API_VERSION}/${PKINATIVE_MCP_VERSION}/${PKINATIVE_VERSION}`);
+        // The runtime is part of the namespace: a verdict that depends on the host's Web Crypto (ML-DSA, Ed448) is never served to another Node.js.
+        // A-015: so are the three operator ceilings (defaults here).
+        expect(entry.apiVersion).toBe(`${TOOL_API_VERSION}/${PKINATIVE_MCP_VERSION}/${PKINATIVE_VERSION}/${process.version}/67108864-10000000-1000`);
+    });
+
+    it('A-015: an answer cached under a looser operator ceiling is never served under a tighter one', async () => {
+        const args = { certificate: fixtureInput('mldsa44.crt.der'), verbosity: 'summary' };
+        try {
+            await callToolDirect('inspect_certificate', args);
+            expect(cachedFlag(await callToolDirect('inspect_certificate', args))).toBe(true);
+            process.env['PKINATIVE_MCP_MAX_INPUT_BYTES'] = '2048';
+            __resetCeilingsForTests();
+            const tight = await callToolDirect('inspect_certificate', args);
+            expect(cachedFlag(tight)).toBeUndefined();
+            expect((tight._meta?.['error'] as { code: string } | undefined)?.code).toBe('INPUT_TOO_LARGE');
+            for (const [env, value] of [['PKINATIVE_MCP_MAX_KDF_ITERATIONS', '5000'], ['PKINATIVE_MCP_MAX_PATHS_EXPLORED', '7']] as const) {
+                delete process.env['PKINATIVE_MCP_MAX_INPUT_BYTES'];
+                process.env[env] = value;
+                __resetCeilingsForTests();
+                expect(cachedFlag(await callToolDirect('inspect_certificate', args)), env).toBeUndefined();
+                delete process.env[env];
+            }
+        } finally {
+            for (const env of ['PKINATIVE_MCP_MAX_INPUT_BYTES', 'PKINATIVE_MCP_MAX_KDF_ITERATIONS', 'PKINATIVE_MCP_MAX_PATHS_EXPLORED']) delete process.env[env];
+            __resetCeilingsForTests();
+        }
     });
 
     it('caches a verdict only when its instant is pinned (input or PKINATIVE_MCP_AT), never the wall clock', async () => {
@@ -207,5 +233,72 @@ describe('response cache policy', () => {
         const b = await callToolDirect('inspect_certificate', args);
         expect(b.isError).toBe(true);
         expect(cachedFlag(b)).toBeUndefined();
+    });
+});
+
+describe('audit round 4, finding 1: key material never reaches the cache', () => {
+    it('every tool whose input takes a top-level password (a key tool) is declared non-cacheable', () => {
+        const keyTools = toolNames().filter((n) => 'password' in ((toolDefinition(n)?.inputSchema['properties'] ?? {}) as Record<string, unknown>));
+        expect(keyTools.sort()).toEqual(['inspect_pkcs12', 'inspect_private_key', 'open_pkcs12']);
+        for (const name of keyTools) expect(toolDefinition(name)?.cacheable, name).toBe(false);
+    });
+
+    it('an unencrypted key or PKCS#12 given inline, without a password, writes no cache entry and is never served from one', async () => {
+        for (const [tool, args] of [
+            ['inspect_private_key', { key: fixtureInput('leaf.key.pem') }],
+            ['inspect_pkcs12', { pkcs12: fixtureInput('plain-keybag.p12') }],
+        ] as const) {
+            const first = await callToolDirect(tool, args);
+            expect(first.isError, tool).not.toBe(true);
+            assertResultClean(first);
+            const second = await callToolDirect(tool, args);
+            expect(cachedFlag(second), tool).toBeUndefined();
+        }
+        expect(cachedFiles()).toHaveLength(0);
+    });
+
+    it('the tools that take any PEM (compute_fingerprint, convert_pem) are never cacheable: a PRIVATE KEY given to them writes no entry', async () => {
+        for (const name of ['compute_fingerprint', 'convert_pem']) expect(toolDefinition(name)?.cacheable, name).toBe(false);
+        for (const [tool, args] of [
+            ['compute_fingerprint', { input: fixtureInput('leaf.key.pem') }],
+            ['convert_pem', { mode: 'decode', input: fixtureInput('leaf.key.pem') }],
+        ] as const) {
+            const r = await callToolDirect(tool, args);
+            assertResultClean(r);
+            expect(cachedFlag(await callToolDirect(tool, args)), tool).toBeUndefined();
+        }
+        expect(cachedFiles()).toHaveLength(0);
+    });
+
+    it('final verifier: private-key material anywhere in an inline input is never hashed into a cache key (PEM bundle, DER in another slot, hex)', async () => {
+        const bundle = { pem: `${fixtureText('leaf.crt.pem')}\n${fixtureText('leaf.key.pem')}` };
+        const keyHex = Buffer.from(fixtureBase64('leaf.key.der'), 'base64').toString('hex');
+        for (const [tool, args] of [
+            ['inspect_certificate', { certificate: bundle }],
+            ['check_certificate_name', { certificate: bundle, host: 'a.wild.example.test' }],
+            ['verify_certificate_chain', { ...CHAIN, crls: [{ derBase64: fixtureBase64('leaf.key.der') }] }],
+            ['create_timestamp_request', { dataHex: keyHex }],
+        ] as const) {
+            const r = await callToolDirect(tool, args);
+            expect(r.isError, tool).not.toBe(true);
+            assertResultClean(r);
+            expect(cachedFlag(await callToolDirect(tool, args)), tool).toBeUndefined();
+        }
+        expect(cachedFiles()).toHaveLength(0);
+        // The control: the same certificate alone is cached.
+        await callToolDirect('inspect_certificate', { certificate: fixtureInput('leaf.crt.pem') });
+        expect(cachedFiles()).toHaveLength(1);
+    });
+
+    it('fails closed: an input nested deeper than the walk of the gates (WALK_DEPTH) is never cached', async () => {
+        let deep: Record<string, unknown> = { type: 'null' };
+        for (let i = 0; i < 6; i++) deep = { type: 'sequence', children: [deep] };
+        const r = await callToolDirect('encode_asn1', { spec: deep });
+        expect(r.isError).not.toBe(true);
+        expect(cachedFlag(await callToolDirect('encode_asn1', { spec: deep }))).toBeUndefined();
+        expect(cachedFiles()).toHaveLength(0);
+        // The control: a shallow spec is cached.
+        await callToolDirect('encode_asn1', { spec: { type: 'sequence', children: [{ type: 'null' }] } });
+        expect(cachedFiles()).toHaveLength(1);
     });
 });

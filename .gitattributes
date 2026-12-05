@@ -20,6 +20,7 @@
 *.tst   binary
 *.bin   binary
 *.png   binary
+*.gif   binary
 
 # The OpenSSL-made PEM and text fixtures are pinned by checksum over their LF
 # bytes; the rule above keeps them LF on every host.

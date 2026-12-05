@@ -1,0 +1,12 @@
+{
+  "name": "pkinative-mcp-fuzz-engine",
+  "private": true,
+  "description": "The coverage-guided fuzzing engine of .clusterfuzzlite/build.sh, pinned by this manifest's exact version and by every integrity hash of package-lock.json. Never a dependency of pkinative-mcp (the three-runtime-dependency rule).",
+  "license": "MIT",
+  "dependencies": {
+    "@jazzer.js/core": "4.0.0"
+  },
+  "overrides": {
+    "tar": "8.1.3"
+  }
+}

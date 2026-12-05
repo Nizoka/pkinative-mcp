@@ -107,7 +107,7 @@ describe('.claude/settings.json — the committed agent configuration', () => {
     it('every instruction file declares applyTo (the generator refuses an unscoped source)', () => {
         const dir = join(ROOT, '.github', 'instructions');
         const files = readdirSync(dir).filter((f) => f.endsWith('.instructions.md')).sort();
-        expect(files).toEqual(['mcp-server.instructions.md', 'release.instructions.md', 'security.instructions.md', 'testing.instructions.md', 'tools.instructions.md']);
+        expect(files).toEqual(['ci.instructions.md', 'mcp-server.instructions.md', 'release.instructions.md', 'security.instructions.md', 'testing.instructions.md', 'tools.instructions.md']);
         for (const name of files) {
             const text = readFileSync(join(dir, name), 'utf8').replace(/\r\n/g, '\n');
             expect(text, name).toMatch(/^---\n(?:[\s\S]*?\n)?applyTo:\s*"[^"\n]+"\n(?:[\s\S]*?\n)?---\n/);
@@ -295,7 +295,8 @@ describe.skipIf(lib === null)('agent-config — agent-config-parity', () => {
 describe.skipIf(lib === null)('agent-config — claude-rules-budget', () => {
     const m = lib!;
     const scoped = '---\npaths:\n  - "src/**"\n---\nbody\n';
-    it('sums CLAUDE.md, its @imports and unscoped rules against the 16 KiB budget', () => {
+    it('sums CLAUDE.md, its @imports and unscoped rules against the 12 KiB budget', () => {
+        expect(m.CLAUDE_CONTEXT_BUDGET).toBe(12 * 1024);
         expect(m.claudeImports(CLAUDE_MD)).toEqual(['AGENTS.md']);
         expect(m.checkClaudeRulesBudget({ claudeMd: CLAUDE_MD, resolveImport: () => 'x'.repeat(1000), rules: { 'a.md': scoped } })).toEqual([]);
         const over = m.checkClaudeRulesBudget({ claudeMd: CLAUDE_MD, resolveImport: () => 'x'.repeat(m.CLAUDE_CONTEXT_BUDGET), rules: {} });
@@ -308,6 +309,16 @@ describe.skipIf(lib === null)('agent-config — claude-rules-budget', () => {
         expect(m.checkClaudeRulesBudget({ claudeMd: CLAUDE_MD, resolveImport: () => null, rules: {} })[0].message).toContain('@AGENTS.md');
         const big = m.checkClaudeRulesBudget({ claudeMd: CLAUDE_MD, resolveImport: () => '', rules: { 'big.md': `${scoped}${'y'.repeat(33 * 1024)}` } });
         expect(big).toEqual([expect.objectContaining({ severity: 'warn', file: '.claude/rules/big.md' })]);
+    });
+
+    it('the committed tree fits: what every session loads is under the budget, and no rule is a second always-loaded file', () => {
+        const read = (rel: string): string | null => (existsSync(join(ROOT, rel)) ? readFileSync(join(ROOT, rel), 'utf8') : null);
+        const dir = join(ROOT, '.claude', 'rules');
+        const rules: Record<string, string> = {};
+        for (const name of existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.md')) : []) rules[name] = readFileSync(join(dir, name), 'utf8');
+        expect(m.checkClaudeRulesBudget({ claudeMd: read('CLAUDE.md') ?? '', resolveImport: read, rules })).toEqual([]);
+        // The token economy of a task is one or two rules, not the whole set: each stays a fraction of the always-loaded budget.
+        for (const [name, text] of Object.entries(rules)) expect(Buffer.byteLength(text, 'utf8'), name).toBeLessThan(m.CLAUDE_CONTEXT_BUDGET / 2);
     });
 });
 

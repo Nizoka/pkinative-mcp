@@ -6,15 +6,16 @@
  * and an optional signature check against the issuer. A valid signature
  * is one key, not trust; check_crl_revocation is the revocation verdict.
  */
-import { findRevocation, parseCertificate, parseCertificateList, verifyCrlSignature, type CertificateList, type RevokedCertificate } from 'pkinative';
+import { findRevocation, verifyCrlSignature, type CertificateList, type RevokedCertificate } from 'pkinative';
 import { z } from 'zod';
 
+import { loadCertificate, loadCrl } from '../certificates.js';
 import { HexSchema, hexSchema } from '../content-input.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
 import { ToolError } from '../errors.js';
-import { createParseContext, PARSE_INPUT_PROPERTIES, type ParseContext } from '../parse-context.js';
+import { createParseContext, PARSE_INPUT_PROPERTIES } from '../parse-context.js';
 import { guard, guardAsync } from '../pki-errors.js';
-import { LABELS, loadPkiObject, pkiInputSchema, PkiInputSchema, type PkiObject } from '../pki-input.js';
+import { pkiInputSchema, PkiInputSchema } from '../pki-input.js';
 import { PROJECTION_INPUT_PROPERTIES } from '../projection.js';
 import { ALLOW_SHA1_INPUT_PROPERTY } from '../signer.js';
 import { formatInstant } from '../time.js';
@@ -176,12 +177,6 @@ export function crlEntryView(serial: Uint8Array, entry: RevokedCertificate | und
     };
 }
 
-/** Load and parse one CRL input through the sink. */
-export async function loadCrl(input: z.infer<typeof PkiInputSchema>, what: string, label: string, ctx: ParseContext): Promise<{ obj: PkiObject; crl: CertificateList }> {
-    const obj = await loadPkiObject(input, what, LABELS.crl, ctx);
-    return { obj, crl: guard(`Cannot read the ${label}`, () => parseCertificateList(obj.der, ctx.options)) };
-}
-
 export async function inspectCrl(rawInput: unknown): Promise<InspectCrlResult> {
     const input = parseInput(InputSchema, rawInput);
     const ctx = createParseContext(input);
@@ -191,8 +186,7 @@ export async function inspectCrl(rawInput: unknown): Promise<InspectCrlResult> {
         let serial: Uint8Array;
         let issuerDer: Uint8Array | undefined;
         if (input.find.certificate !== undefined) {
-            const certObj = await loadPkiObject(input.find.certificate, 'find.certificate', LABELS.certificate, ctx);
-            const cert = guard('Cannot read the certificate to look up', () => parseCertificate(certObj.der, ctx.options));
+            const cert = await loadCertificate(input.find.certificate, 'find.certificate', 'certificate to look up', ctx);
             serial = cert.serialNumber.bytes;
             issuerDer = cert.issuer.der;
         } else {
@@ -205,8 +199,7 @@ export async function inspectCrl(rawInput: unknown): Promise<InspectCrlResult> {
     }
     let signature: InspectCrlResult['signature'];
     if (input.issuer !== undefined) {
-        const issuerObj = await loadPkiObject(input.issuer, 'issuer', LABELS.certificate, ctx);
-        const issuer = guard('Cannot read the issuer certificate', () => parseCertificate(issuerObj.der, ctx.options));
+        const issuer = await loadCertificate(input.issuer, 'issuer', 'issuer certificate', ctx);
         const valid = await guardAsync('Cannot verify the CRL signature', () => verifyCrlSignature(crl, issuer, { allowSha1: input.allowSha1 }));
         signature = { valid, issuerSubject: dn(issuer.subject) };
     }

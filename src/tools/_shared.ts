@@ -5,13 +5,13 @@
  */
 import { z } from 'zod';
 
-import { FIELD_PATH_PATTERN } from '../projection.js';
+import { FIELD_PATH_PATTERN, prototypeFieldPath } from '../projection.js';
 
 import { MAX_FIELDS_PATHS } from '../caps.js';
 import { ToolError } from '../errors.js';
 import { ParseShape } from '../parse-context.js';
 import type { DiagnosticsReport } from '../diagnostics.js';
-import { redact } from '../secrets.js';
+import { redact, secretsIn } from '../secrets.js';
 
 export { ParseShape };
 
@@ -26,7 +26,6 @@ export const AllowSha1Shape = {
     allowSha1: z.boolean().default(false),
 };
 
-/** Parse with a schema and convert a failure into `VALIDATION_ERROR` (the message names the path). */
 const PROTOTYPE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 /** The JSON path of the first own prototype key anywhere in the raw input, or null (B-010). */
@@ -47,8 +46,9 @@ export function findPrototypeKey(value: unknown, path = '$', depth = 0): string 
     return null;
 }
 
+/** Parse with a schema and convert a failure into `VALIDATION_ERROR` (the message names the path, never a password). */
 export function parseInput<T>(schema: z.ZodType<T>, rawInput: unknown): T {
-    const prototypeKey = findPrototypeKey(rawInput);
+    const prototypeKey = findPrototypeKey(rawInput) ?? prototypeFieldPath((rawInput as Record<string, unknown> | null | undefined)?.['fields']);
     if (prototypeKey !== null) {
         throw new ToolError('VALIDATION_ERROR', `Invalid arguments: ${prototypeKey}: a prototype key (__proto__, constructor, prototype) is never accepted.`, { issues: [`${prototypeKey}: prototype key`] });
     }
@@ -56,8 +56,7 @@ export function parseInput<T>(schema: z.ZodType<T>, rawInput: unknown): T {
     if (!parsed.success) {
         const issues = parsed.error.issues.map((i) => `${i.path.length > 0 ? i.path.map(String).join('.') : '$'}: ${i.message}`);
         // A rejected `password` value must never be echoed: the issue text names the path only.
-        const raw = rawInput as Record<string, unknown> | null | undefined;
-        const secrets = [raw?.['password'], (raw?.['signer'] as Record<string, unknown> | undefined)?.['password']].filter((s): s is string => typeof s === 'string');
+        const secrets = secretsIn(rawInput);
         throw new ToolError('VALIDATION_ERROR', redact(`Invalid arguments: ${issues.join('; ')}`, secrets), { issues: issues.map((i) => redact(i, secrets)) });
     }
     return parsed.data;

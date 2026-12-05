@@ -1,0 +1,10 @@
+{
+    "description": "What a time-stamp request asks a TSA to stamp: the hash algorithm, the message imprint, the policy, the nonce and whether the TSA certificate is asked for.",
+    "tool": "inspect_timestamp_request",
+    "arguments": {
+        "request": {
+            "path": "fixtures/content.tsq"
+        },
+        "verbosity": "summary"
+    }
+}

@@ -1,0 +1,17 @@
+{
+    "description": "ML-DSA verification is the host's to offer: on Node.js 24.7 and later (describe_engine.capabilities.node) the ML-KEM-768 leaf signed by the ML-DSA-44 root is valid: true; on an older runtime the verdict is valid: false with PKI_REASON_SIGNATURE_NOT_CHECKED, never a false valid, while a one-signature check (inspect_certificate checkSelfSignature, a link of validate_certificate_path) is refused with PKI_CRYPTO_KEY_UNSUPPORTED and a data.remedy naming this tool. Documentation only: the verdict depends on the host's Web Crypto.",
+    "tool": "verify_certificate_chain",
+    "arguments": {
+        "leaf": {
+            "path": "fixtures/mlkem768.crt.der"
+        },
+        "trustAnchors": [
+            {
+                "path": "fixtures/mldsa44.crt.der"
+            }
+        ],
+        "at": "2027-01-01T00:00:00Z",
+        "verbosity": "summary"
+    },
+    "documentationOnly": true
+}

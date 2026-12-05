@@ -3,7 +3,7 @@
  * (a) a wrapper code of src/wrapper-codes.ts or a frozen `PKI_*` code,
  * (b) documented in the error reference of docs/AGENT_CONTRACT.md §6 and
  * (c) exercised by at least one test under `tests/`; and every one of the
- * engine's 57 frozen `PKI_*` codes (passed through verbatim by
+ * engine's 58 frozen `PKI_*` codes (passed through verbatim by
  * `src/pki-errors.ts`) must either be named by a test that reaches it or be
  * listed in `UNREACHABLE_THROUGH_WRAPPER` with the reason. The second half
  * of this file adds the targeted tests for the codes no tool suite reached
@@ -103,7 +103,7 @@ describe('ToolError code inventory', () => {
     });
 
     it('every frozen PKI_* code is either reached by a test or declared unreachable with a reason', () => {
-        expect(PKI_ERROR_CODES).toHaveLength(57);
+        expect(PKI_ERROR_CODES).toHaveLength(58);
         expect(Object.keys(PKI_ERROR_CLASS)).toEqual([...PKI_ERROR_CODES]);
         const named = (c: string): boolean => tests.some((t) => t.text.includes(c)) || targeted.includes(c);
         const missing = PKI_ERROR_CODES.filter((c) => !named(c) && !(c in UNREACHABLE_THROUGH_WRAPPER));

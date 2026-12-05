@@ -67,6 +67,16 @@ describe('inspect_csr', () => {
             expect(result.content[0]).toEqual({ type: 'text', text: expect.stringContaining('signature INVALID (PKI_REASON_SIGNATURE_INVALID)') });
         });
 
+        it('A-008: a signature the host did not check reads NOT CHECKED, never INVALID (SHA-1 without allowSha1; ML-DSA without host support)', async () => {
+            const made = await callToolDirect('create_csr', { spec: { subject: { CN: 'sha1.example.test' } }, signer: { key: fixtureInput('leaf.key.pem'), hash: 'SHA-1' }, allowSha1: true });
+            assertResultClean(made);
+            const block = made.content.find((c) => c.type === 'resource') as { resource: { text: string } };
+            const result = await callToolDirect('inspect_csr', { request: { pem: block.resource.text } });
+            expect((result.structuredContent as { signature: { reasons: Array<{ code: string }> } }).signature.reasons.map((x) => x.code)).toEqual(['PKI_REASON_SIGNATURE_NOT_CHECKED']);
+            expect(result.content[0]).toEqual({ type: 'text', text: expect.stringContaining('signature NOT CHECKED (PKI_REASON_SIGNATURE_NOT_CHECKED)') });
+            expect((result.content[0] as { text: string }).text).not.toContain('INVALID');
+        });
+
         it('the text names the subject, the key and the extensions', async () => {
             const result = await callToolDirect('inspect_csr', { request: fixtureInput('leaf.csr.pem') });
             expect(result.content[0]).toEqual({ type: 'text', text: `inspect_csr: ${SUBJECT} requests a ec key certified, 1 extension(s) (subjectAltName), 1 attribute(s), signature valid (proof of possession), 0 diagnostic(s).` });

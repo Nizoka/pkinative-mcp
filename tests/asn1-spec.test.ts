@@ -107,7 +107,7 @@ describe('encodeSpec — refusals', () => {
         const err = thrown(() => encodeSpec(nest(3), shallow));
         expect(err.code).toBe('PKI_LIMIT_EXCEEDED');
         expect(err.message).toBe('asn1 spec $.children[0].children[0].children[0]: nesting exceeds maxDepth (2).');
-        expect(err.data).toEqual({ errorClass: 'limit', limit: 'maxDepth', configured: 2, observed: 3, remedy: 'limits.maxDepth (trusted input only)' });
+        expect(err.data).toEqual({ errorClass: 'limit', engineError: 'PkiLimitError', limit: 'maxDepth', configured: 2, observed: 3, remedy: 'limits.maxDepth (trusted input only)' });
         // Tagged wrappers count as a level too.
         expect(thrown(() => encodeSpec({ type: 'explicit', tag: 0, inner: { type: 'explicit', tag: 0, inner: { type: 'implicit', tag: 0, inner: { type: 'null' } } } }, shallow)).data).toMatchObject({ limit: 'maxDepth', observed: 3 });
         expect(() => encodeSpec(nest(DEFAULT_PKI_LIMITS.maxDepth), ctx)).not.toThrow();

@@ -6,27 +6,26 @@
  * returns the bare CertID instead. The server never sends the request:
  * POST it to the responder named by the certificate's authorityInfoAccess.
  */
-import { createOcspRequest, encodeOcspCertId, parseCertificate, type OcspHashAlgorithm } from 'pkinative';
+import { createOcspRequest, encodeOcspCertId, type OcspHashAlgorithm } from 'pkinative';
 import { z } from 'zod';
 
+import { loadCertificate } from '../certificates.js';
 import { HexSchema, hexSchema } from '../content-input.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
 import { ToolError } from '../errors.js';
-import { ARTEFACT_OUTPUT_PROPERTIES, emitArtefact, outputInputProperties, outputShape, type OutputResult } from '../output.js';
+import { nonceBytes, OCSP_HASH_ALGORITHMS } from '../ocsp.js';
+import { ARTEFACT_OUTPUT_PROPERTIES, deliveryText, emitArtefact, outputInputProperties, type OutputResult, outputShape } from '../output.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES } from '../parse-context.js';
+import { assertProducibleLabel, MAX_PEM_LABEL_LENGTH, PEM_LABEL_PATTERN } from '../pem-labels.js';
 import { guard } from '../pki-errors.js';
-import { LABELS, loadPkiObject, pkiInputSchema, PkiInputSchema } from '../pki-input.js';
+import { pkiInputSchema, PkiInputSchema } from '../pki-input.js';
 import { randomNonceBytes } from '../random.js';
 import { dn } from '../views.js';
 import { toHex } from '../wire.js';
 import { defineTool, PRODUCES } from './_definition.js';
-import { MAX_PEM_LABEL_LENGTH, PEM_LABEL_PATTERN, assertProducibleLabel } from './convert-pem.js';
 import { parseInput, ParseShape, withDiagnostics } from './_shared.js';
-import { nonceBytes } from './verify-certificate-chain.js';
 
 export const CREATE_OCSP_REQUEST_NAME = 'create_ocsp_request';
-
-export const OCSP_HASH_ALGORITHMS = ['SHA-1', 'SHA-256'] as const satisfies readonly OcspHashAlgorithm[];
 
 export const CREATE_OCSP_REQUEST_INPUT_SCHEMA = {
     type: 'object',
@@ -107,10 +106,8 @@ export async function createOcspRequestTool(rawInput: unknown): Promise<CreateOc
     if (input.certIdOnly && input.encoding === 'pem') {
         throw new ToolError('VALIDATION_ERROR', "certIdOnly: a bare CertID has no PEM label — use encoding:'der' or 'hex'.", { path: 'encoding', remedy: "encoding:'der'" });
     }
-    const certObj = await loadPkiObject(input.certificate, 'certificate', LABELS.certificate, ctx);
-    const certificate = guard('Cannot read the certificate', () => parseCertificate(certObj.der, ctx.options));
-    const issuerObj = await loadPkiObject(input.issuer, 'issuer', LABELS.certificate, ctx);
-    const issuer = guard('Cannot read the issuer certificate', () => parseCertificate(issuerObj.der, ctx.options));
+    const certificate = await loadCertificate(input.certificate, 'certificate', 'certificate', ctx);
+    const issuer = await loadCertificate(input.issuer, 'issuer', 'issuer certificate', ctx);
     const random = input.nonce === 'random';
     const nonce = random ? randomNonceBytes(16) : nonceBytes(input.nonce, 'nonce');
     const certId = guard('Cannot encode the CertID', () => encodeOcspCertId(certificate, issuer, input.hashAlgorithm));
@@ -157,5 +154,5 @@ export const CREATE_OCSP_REQUEST_TOOL = defineTool<CreateOcspRequestResult>({
         { title: 'The default SHA-1 request, written to the sandbox', input: { certificate: { path: 'fixtures/leaf.crt.pem' }, issuer: { path: 'fixtures/inter.crt.pem' }, outputMode: 'file', outputPath: 'ocsp/leaf.orq' } },
     ],
     handler: createOcspRequestTool,
-    text: (r) => `${CREATE_OCSP_REQUEST_NAME}: ${r.summary.certIdOnly ? 'CertID' : 'OCSP request'} for serial ${r.summary.serialNumber} (${r.summary.subject}) issued by ${r.summary.issuer}, ${r.summary.hashAlgorithm} CertID${r.summary.nonceHex !== undefined ? `, nonce ${r.summary.nonceHex}${r.summary.randomNonce ? ' (random)' : ''}` : ', no nonce'}, ${r.sizeBytes} bytes DER, sha256 ${r.sha256.slice(0, 16)}…${r.mode === 'file' ? `, written to ${r.filePath ?? ''}` : ` (${r.encoding} delivered as the embedded resource below)`}.`,
+    text: (r) => `${CREATE_OCSP_REQUEST_NAME}: ${r.summary.certIdOnly ? 'CertID' : 'OCSP request'} for serial ${r.summary.serialNumber} (${r.summary.subject}) issued by ${r.summary.issuer}, ${r.summary.hashAlgorithm} CertID${r.summary.nonceHex !== undefined ? `, nonce ${r.summary.nonceHex}${r.summary.randomNonce ? ' (random)' : ''}` : ', no nonce'}, ${r.sizeBytes} bytes DER, sha256 ${r.sha256.slice(0, 16)}…${deliveryText(r)}.`,
 });

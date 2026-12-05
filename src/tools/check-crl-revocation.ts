@@ -6,28 +6,24 @@
  * signature is verified here against `issuer` when one is given and
  * reported to the engine, which refuses an unverified list by policy.
  */
-import { checkRevocation, parseCertificate, verifyCrlSignature, type Certificate, type CertificateList } from 'pkinative';
+import { checkRevocation, verifyCrlSignature, type Certificate, type CertificateList } from 'pkinative';
 import { z } from 'zod';
 
+import { loadCertificate, loadCrl } from '../certificates.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
 import { ToolError } from '../errors.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES } from '../parse-context.js';
 import { guard, guardAsync } from '../pki-errors.js';
-import { LABELS, loadPkiObject, pkiInputSchema, PkiInputSchema } from '../pki-input.js';
+import { pkiInputSchema, PkiInputSchema } from '../pki-input.js';
 import { PROJECTION_INPUT_PROPERTIES } from '../projection.js';
 import { ALLOW_SHA1_INPUT_PROPERTY } from '../signer.js';
 import { resolveInstant } from '../time.js';
-import { REASONS_OUTPUT_PROPERTY, TRUST_INPUT_PROPERTIES, TrustShape } from '../trust.js';
+import { REASONS_OUTPUT_PROPERTY, STALE_TOLERANCE_INPUT_PROPERTY, TRUST_INPUT_PROPERTIES, TrustShape } from '../trust.js';
 import { reasonsView } from '../views.js';
 import { defineTool, PROJECTION_NOTE, projectableOutputSchema, READ_ONLY } from './_definition.js';
 import { AllowSha1Shape, diagnosticCount, parseInput, ParseShape, ProjectionShape, withDiagnostics } from './_shared.js';
-import { loadCrl } from './inspect-crl.js';
 
 export const CHECK_CRL_REVOCATION_NAME = 'check_crl_revocation';
-
-export const STALE_TOLERANCE_INPUT_PROPERTY = {
-    staleTolerance: { type: 'integer', minimum: 0, description: 'Milliseconds past nextUpdate the evidence is still accepted (default: the engine policy, none).' },
-} as const;
 
 export const CHECK_CRL_REVOCATION_INPUT_SCHEMA = {
     type: 'object',
@@ -96,8 +92,7 @@ export const CHECK_CRL_REVOCATION_SUMMARY_PROPERTIES = {
 export async function checkCrlRevocation(rawInput: unknown): Promise<CrlRevocationVerdict> {
     const input = parseInput(InputSchema, rawInput);
     const ctx = createParseContext(input);
-    const certObj = await loadPkiObject(input.certificate, 'certificate', LABELS.certificate, ctx);
-    const certificate = guard('Cannot read the certificate', () => parseCertificate(certObj.der, ctx.options));
+    const certificate = await loadCertificate(input.certificate, 'certificate', 'certificate', ctx);
     const base = await loadCrl(input.crl, 'crl', 'CRL', ctx);
     const delta = input.delta === undefined ? undefined : await loadCrl(input.delta, 'delta', 'delta CRL', ctx);
     if (delta !== undefined && !delta.crl.isDelta) {
@@ -105,8 +100,7 @@ export async function checkCrlRevocation(rawInput: unknown): Promise<CrlRevocati
     }
     let issuer: Certificate | undefined;
     if (input.issuer !== undefined) {
-        const issuerObj = await loadPkiObject(input.issuer, 'issuer', LABELS.certificate, ctx);
-        issuer = guard('Cannot read the issuer certificate', () => parseCertificate(issuerObj.der, ctx.options));
+        issuer = await loadCertificate(input.issuer, 'issuer', 'issuer certificate', ctx);
     }
     const verify = async (list: CertificateList, what: string): Promise<boolean | undefined> => (issuer === undefined
         ? undefined
@@ -130,6 +124,7 @@ export async function checkCrlRevocation(rawInput: unknown): Promise<CrlRevocati
         ...(deltaApplied ? { delta: { crl: delta.crl, crlDer: delta.obj.der, ...(deltaVerified !== undefined ? { signatureVerified: deltaVerified } : {}) } } : {}),
         ...(ctx.options.limits !== undefined ? { limits: ctx.options.limits } : {}),
         onDiagnostic: ctx.options.onDiagnostic,
+        ...(ctx.strict ? { strict: true } : {}),
     }));
     const rows = [...deltaRefused, ...reasonsView(reasons)];
     return withDiagnostics({

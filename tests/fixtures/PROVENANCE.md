@@ -2,8 +2,10 @@
 
 Every file under `pki/` was produced by **OpenSSL 3.5.5** running
 [`make-test-pki.sh`](make-test-pki.sh)
-on 2026-10-04. It has foreign provenance: neither the CLI nor pkinative wrote
-any of it, so a defect cannot be baked into both a fixture and its reading.
+on 2026-10-04, except the ten 1.1.0 additions at the end of the table, copied byte for byte from
+pkinative-cli 1.1.0 (OpenSSL 4.0.0 / 3.5.5 running its `scripts/fixtures/make-test-pki-1.1.sh`, and the
+attribute certificates of its `scripts/fixtures/make-acert.ts`). It has foreign provenance: neither the CLI's commands nor pkinative's encoders wrote
+any of it (the attribute certificates are hand-built DER signed by `node:crypto`), so a defect cannot be baked into both a fixture and its reading.
 The files are never regenerated in place; re-running the script makes new keys,
 which are new fixtures with new checksums.
 
@@ -41,15 +43,24 @@ CA, OCSP-responder and TSA keys were deleted after signing.
 | `content.txt` | The content every signature and time-stamp covers |
 | `attached.p7s`, `detached.p7s` | CMS SignedData by the leaf over `content.txt`, encapsulated and detached |
 | `content.tsq`, `content.tsr`, `content.tst` | RFC 3161 request (SHA-256, certReq), response and bare token from the TSA |
+| `mldsa44.crt.{pem,der}`, `mldsa44.key.pem` | Test ML-DSA-44 Root, self-signed CA, serial 0x21, and its key (added in 1.1.0; OpenSSL 4.0.0, pkinative-cli `scripts/fixtures/make-test-pki-1.1.sh`, 2026-11-29): ML-DSA verification where the host has it, and the signer refusal |
+| `mldsa44.key.enc.pem` | The ML-DSA-44 root key, PBES2-encrypted (AES-256-CBC, HMAC-SHA-256, password `test-only-password`; OpenSSL 3.5.5, same script): the refusal to sign with an encrypted ML-DSA key |
+| `leaf.ocsp-req-signed.der` | Signed OCSP request for the leaf: requestorName (the leaf DN) and an ECDSA signature by the leaf key, SHA-256 CertID, no nonce (OpenSSL 4.0.0, 2026-11-29) |
+| `slhdsa.crt.der` | Test SLH-DSA Root, SLH-DSA-SHA2-128s, self-signed, serial 0x22 (OpenSSL 4.0.0, 2026-11-29); its key was deleted |
+| `mlkem768.crt.der` | `kem.example.test`, an ML-KEM-768 key (keyUsage keyEncipherment), serial 0x23, issued by the ML-DSA-44 root (OpenSSL 4.0.0, 2026-11-29) |
+| `acert.{der,pem}` | RFC 5755 v2 attribute certificate, serial 0x4001: holder = the leaf (baseCertificateID), v2Form issuer = Test Ed25519 Root, one role attribute, noRevAvail. OpenSSL issues no attribute certificate: written by pkinative-cli `scripts/fixtures/make-acert.ts` with hand-built DER and a `node:crypto` Ed25519 signature (deterministic), never by pkinative (2026-11-29) |
+| `acert-profile.der` | The same attribute certificate with the role attribute given twice, serial 0x4002 (same script): a reader reports `PKI_DIAG_AC_ATTRIBUTE_DUPLICATE` (RFC 5755 §4.2.7), and the signature still verifies |
 
 All certificates are valid from 2026-01-01 to 2046-01-01 (UTC); the tests pin
 `--at` inside that window.
 
 ## Copy in pkinative-mcp
 
-This directory is a byte-identical copy of `tests/fixtures/` of pkinative-cli
-1.0.0, taken on 2026-10-13: the files, `SHA256SUMS` and this document. Nothing
-was regenerated; `tests/fixtures.test.ts` pins the checksum of `SHA256SUMS`
+This directory is a byte-identical copy of `tests/fixtures/` of pkinative-cli:
+the 42 files of its first release were taken on 2026-10-13, with `SHA256SUMS`
+and this document, and the ten additions of pkinative-cli 1.1.0 (the last seven
+rows of the table) were copied byte for byte when this server moved to the
+1.1.0 engine, 52 files in all. Nothing was regenerated; `tests/fixtures.test.ts` pins the checksum of `SHA256SUMS`
 itself, so the two repositories cannot drift silently. The generator
 `make-test-pki.sh` is kept next to it for provenance only and is never run in
 CI (a run would produce new keys, hence new fixtures with new checksums).

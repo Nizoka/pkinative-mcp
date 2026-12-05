@@ -1,0 +1,5 @@
+{
+    "description": "What each of the 22 engine limits bounds, with its CWE, before raising one: describe_engine projected to limitGuards (host-independent, so the answer is the same on every runtime).",
+    "tool": "describe_engine",
+    "arguments": { "fields": ["limitGuards"] }
+}

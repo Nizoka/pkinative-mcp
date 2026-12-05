@@ -7,8 +7,10 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 
 import { __resetCeilingsForTests } from '../src/caps.js';
+import { serverIdentity } from '../src/certificates.js';
+import { nonceBytes } from '../src/ocsp.js';
 import { callToolDirect } from '../src/server.js';
-import { chainSummary, nonceBytes, serverIdentity, verifyCertificateChainTool, VERIFY_CERTIFICATE_CHAIN_TOOL } from '../src/tools/verify-certificate-chain.js';
+import { chainSummary, verifyCertificateChainTool, VERIFY_CERTIFICATE_CHAIN_TOOL } from '../src/tools/verify-certificate-chain.js';
 import { assertResultClean, codeOf, errorCodeOf } from './_pki-assert.js';
 import { AT, fixture, fixtureBase64, fixtureInput, fixtureText } from './_pki-fixtures.js';
 import { cleanupSandbox, makeSandbox } from './_sandbox.js';

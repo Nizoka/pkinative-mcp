@@ -252,7 +252,9 @@ export function checkAgentConfigParity(input: AgentConfigInput): Finding[] {
 
 // ── claude-rules-budget ──────────────────────────────────────────────
 
-export const CLAUDE_CONTEXT_BUDGET = 16 * 1024;
+/** Bytes CLAUDE.md plus its imports plus every unscoped rule may load into every session (12 KiB, as the engine and pkinative-cli since 1.1.0). */
+export const CLAUDE_CONTEXT_BUDGET = 12 * 1024;
+/** A scoped rule above this taxes every task that touches its paths: split the instruction file. */
 export const SCOPED_RULE_WARN_BYTES = 32 * 1024;
 
 export interface RulesBudgetInput {

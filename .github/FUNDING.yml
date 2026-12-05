@@ -1,3 +1,2 @@
-# Configure GitHub Sponsors and external funding for pkinative-mcp.
-# Update with real handles before enabling sponsor button.
-github: [Nizoka]
+github: Nizoka
+custom: ['https://plika.app', 'https://github.com/Nizoka/pkinative-mcp/blob/main/SUPPORT.md#bitcoin']

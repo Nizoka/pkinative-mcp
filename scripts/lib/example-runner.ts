@@ -6,8 +6,11 @@
  *   { "description": "…", "tool": "<name>", "arguments": { … } }
  *   { "description": "…", "steps": [ { "tool": "<name>", "arguments": { … } }, … ] }
  *
- * plus two optional members: `expectError: "<CODE>"` (the call must fail with
- * that wrapper / engine code — a documented refusal) and
+ * plus three optional members: `expectError: "<CODE>"` (the call must fail with
+ * that wrapper / engine code — a documented refusal), `expectValid: true|false`
+ * (the LAST step must answer that verdict: a negative verdict is a report, not
+ * an error, so nothing else would notice an example that says "valid" and
+ * answers `valid: false`) and
  * `documentationOnly: true` (the payload is validated against the tool's
  * input schema but never executed: it names a file the reader must bring).
  *
@@ -42,6 +45,8 @@ export interface Example {
     readonly steps: readonly ExampleStep[];
     /** The call must fail with this code. */
     readonly expectError?: string;
+    /** The last step must answer this verdict (`structuredContent.valid`). */
+    readonly expectValid?: boolean;
     /** Validate against the input schema only; never execute. */
     readonly documentationOnly: boolean;
 }
@@ -52,6 +57,7 @@ interface ExampleFile {
     readonly arguments?: Record<string, unknown>;
     readonly steps?: readonly ExampleStep[];
     readonly expectError?: string;
+    readonly expectValid?: boolean;
     readonly documentationOnly?: boolean;
 }
 
@@ -69,6 +75,7 @@ export function parseExample(name: string, text: string): Example {
         description: typeof parsed.description === 'string' ? parsed.description : '',
         steps,
         ...(typeof parsed.expectError === 'string' ? { expectError: parsed.expectError } : {}),
+        ...(typeof parsed.expectValid === 'boolean' ? { expectValid: parsed.expectValid } : {}),
         documentationOnly: parsed.documentationOnly === true,
     };
 }
@@ -164,7 +171,16 @@ export interface RunnerDeps {
     readonly call: (tool: string, args: Readonly<Record<string, unknown>>) => Promise<{ readonly result: unknown; readonly artefactBase64: string | null; readonly isError: boolean; readonly code: string | null }>;
 }
 
-/** Run every step of a hermetic example in order, chaining artefacts; an `expectError` example must fail with its code on its LAST step. */
+/** The verdict a result carries (`structuredContent.valid`), or undefined when it carries none. */
+export function verdictOf(result: unknown): boolean | undefined {
+    const valid = (result as { structuredContent?: { valid?: unknown } } | undefined)?.structuredContent?.valid;
+    return typeof valid === 'boolean' ? valid : undefined;
+}
+
+/**
+ * Run every step of a hermetic example in order, chaining artefacts; an `expectError` example must fail with its code on its
+ * LAST step, an `expectValid` example must answer that verdict there.
+ */
 export async function runExample(example: Example, deps: RunnerDeps): Promise<StepOutput[]> {
     const outputs: StepOutput[] = [];
     const artefacts: Array<string | null> = [];
@@ -177,6 +193,8 @@ export async function runExample(example: Example, deps: RunnerDeps): Promise<St
             if (r.code !== example.expectError) throw new Error(`${example.name}: expected ${step.tool} to fail with ${example.expectError}, got ${r.code ?? 'no code'}`);
         } else if (r.isError) {
             throw new Error(`${example.name}: step ${i + 1} (${step.tool}) failed: ${describeError(r.result)}`);
+        } else if (example.expectValid !== undefined && last && verdictOf(r.result) !== example.expectValid) {
+            throw new Error(`${example.name}: expected ${step.tool} to answer valid: ${String(example.expectValid)}, got ${String(verdictOf(r.result))}`);
         }
         artefacts.push(r.artefactBase64);
         outputs.push({ step: i + 1, tool: step.tool, arguments: args, result: r.result, artefactBase64: r.artefactBase64 });

@@ -1,7 +1,7 @@
 /**
  * Custom error type for tool-level failures (returned to the client as
  * `isError: true`). `code` is either one of the wrapper codes documented in
- * docs/AGENT_CONTRACT.md §6 or one of pkinative's 57 frozen `PKI_*` codes
+ * docs/AGENT_CONTRACT.md §6 or one of pkinative's 58 frozen `PKI_*` codes
  * carried verbatim (see src/pki-errors.ts). `data` carries machine-readable
  * detail (the limit that fired, the ASN.1 path, the algorithm, the remedy, …)
  * and is surfaced as `_meta.error.data` — never anything secret: a password

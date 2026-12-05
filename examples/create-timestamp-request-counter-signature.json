@@ -1,0 +1,9 @@
+{
+    "description": "A counter time-stamp request with no re-encoding: the signature value inspect_cms gives for the signer of attached.p7s (fields:['signerInfos.signature'], hex) goes into dataHex unchanged; the request is what you POST to your TSA before amend_cms add-timestamp.",
+    "tool": "create_timestamp_request",
+    "arguments": {
+        "dataHex": "3046022100f22e7491006f2d0dcb4d05644663c9f37a06bf385b266ff80f60c283d047c7fb022100ed39b937726708cb13f4130da06a15804bd351c1b2d91adb1b9ab378e9b8701a",
+        "nonce": "0x0102030405060708",
+        "certReq": true
+    }
+}

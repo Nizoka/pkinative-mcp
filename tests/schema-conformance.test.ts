@@ -7,7 +7,7 @@
  *     file mode, diagnostics / summary extras) is validated against the
  *     advertised `outputSchema` with the SDK's own JSON Schema 2020-12 engine.
  *     The cases are the catalogue's own `_meta.examples` (every tool ships
- *     one or two), run in a sandbox holding the 42 fixtures under
+ *     one or two), run in a sandbox holding the 52 fixtures under
  *     `fixtures/`, plus their summary / fields variants and a few extras.
  *   - `_meta.examples[].input` ("a self-contained input") must validate
  *     against the tool's `inputSchema`, and must execute without
@@ -23,8 +23,8 @@ import { fileURLToPath } from 'node:url';
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/server/validators/ajv';
 
 import { callToolDirect, ensureEngineReady, listToolsPayload, toolDefinition } from '../src/server.js';
-import { assertResultClean } from './_pki-assert.js';
-import { FIXTURE_FILES, FIXTURES } from './_pki-fixtures.js';
+import { assertNoSecret, assertResultClean } from './_pki-assert.js';
+import { FIXTURE_FILES, FIXTURES, PASSWORD } from './_pki-fixtures.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SERVER_JSON = path.join(ROOT, 'server.json');
@@ -62,10 +62,13 @@ describe('MCP 2026-07-28 — structuredContent conforms to outputSchema (SDK 202
         process.env['PKINATIVE_MCP_OUTPUT_DIR'] = sandbox;
         delete process.env['PKINATIVE_MCP_CACHE_DIR'];
         delete process.env['PKINATIVE_MCP_AT'];
+        // The catalogue's examples carry no password: the operator channel supplies it, as it would in production.
+        process.env['PKINATIVE_MCP_PASSWORD'] = PASSWORD;
     });
 
     afterAll(async () => {
         delete process.env['PKINATIVE_MCP_OUTPUT_DIR'];
+        delete process.env['PKINATIVE_MCP_PASSWORD'];
         await fs.rm(sandbox, { recursive: true, force: true });
     });
 
@@ -157,6 +160,13 @@ describe('tool catalogue hygiene', () => {
         }
         expect(total).toBeGreaterThan(200);
         expect(missing, `undescribed input properties: ${missing.join(', ')}`).toEqual([]);
+    });
+
+    it('tools/list carries no secret: no example puts a password (or a key byte) in its arguments', () => {
+        assertNoSecret(JSON.stringify(listToolsPayload()));
+        for (const t of tools) {
+            for (const ex of examplesOf(t.name)) expect(JSON.stringify(ex.input), t.name).not.toMatch(/"password"/);
+        }
     });
 
     it('every _meta.examples[].input validates against its inputSchema', () => {

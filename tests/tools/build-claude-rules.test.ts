@@ -96,6 +96,6 @@ describe.skipIf(gen === null)('build-claude-rules', () => {
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
         const diff = g.diffClaudeRules(ROOT);
         expect(diff.invalid).toEqual([]);
-        expect(Object.keys(g.readInstructionSources(ROOT))).toEqual(['mcp-server.instructions.md', 'release.instructions.md', 'security.instructions.md', 'testing.instructions.md', 'tools.instructions.md']);
+        expect(Object.keys(g.readInstructionSources(ROOT))).toEqual(['ci.instructions.md', 'mcp-server.instructions.md', 'release.instructions.md', 'security.instructions.md', 'testing.instructions.md', 'tools.instructions.md']);
     });
 });

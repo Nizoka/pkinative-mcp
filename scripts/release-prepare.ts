@@ -10,13 +10,28 @@
  *   2. src/version.ts `PKINATIVE_MCP_VERSION` and server.json `version`
  *      (top level and `packages[0]`) — the lock-step tests/version.test.ts asserts
  *   3. docs/assets/ecosystem.json `packages.pkinative-mcp.version` + `verifiedOn`,
- *      and the "Verified on" stamp of llms.txt
+ *      and the "Verified on" stamp of llms.txt; then the sibling rows of the
+ *      same manifest — `packages.pkinative` from ../pkinative/docs/assets/ecosystem.json
+ *      (with the pin of package.json), `packages.pkinative-cli` and the two
+ *      `declared.cli*` counts from ../pkinative-cli/docs/assets/surface.json —
+ *      when those checkouts are beside this one; a row that cannot be
+ *      refreshed is left as it was, with a warning that names it
  *   4. CITATION.cff `version` + `date-released`
  *   5. SECURITY.md supported-versions table
  *   6. README.md engine badge and llms.txt `Current release:` line (the
  *      engine version is the package.json dependency floor)
  *   7. release-notes/vX.Y.Z.md scaffolded from release-notes/TEMPLATE.md, and
- *      .github/drafts/pr-vX.Y.Z.md scaffolded from .github/drafts/TEMPLATE.md
+ *      .github/drafts/pr-vX.Y.Z.md scaffolded from release-notes/PR_TEMPLATE.md
+ *   8. CHANGELOG.md: the heading of the release in the en-dash form the engine
+ *      and pkinative-cli write, `## [X.Y.Z] – YYYY-MM-DD` — an existing
+ *      `## [X.Y.Z]` heading is restamped, otherwise it is opened under
+ *      `## [Unreleased]` (whose bullets become the release's) — and the two
+ *      link definitions of the compare ladder
+ *   9. docs/assets/surface.json, the surface the release states about itself
+ *      for pkinative.dev (scripts/build-surface.ts): `releasedOn` is `--date`,
+ *      the day the tag is made, and the delta is taken against the previous
+ *      tag. Its ledger is the release note's `## Downstream integration notes`:
+ *      run `npx tsx scripts/build-surface.ts --write` again once they are written
  *
  * A file that does not exist yet is reported as "not present" and skipped —
  * the documentation set grows release by release — while a file that exists
@@ -54,6 +69,9 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+
+import { buildSurface } from './build-surface.js';
+import { SURFACE_REL, changelogHeading } from './lib/mcp-surface.js';
 
 /** The text of `file`, or null when it is absent — the read decides, never an existence check before it. */
 function readIfPresent(file: string): string | null {
@@ -186,6 +204,86 @@ export function restampVerifiedOn(text: string, date: string): Rewrite {
     return replaceCounting(text, /(Verified on |"verifiedOn":[ \t]*")\d{4}-\d{2}-\d{2}/, (_m, a) => `${a}${date}`);
 }
 
+// ── 3b. Sibling rows of the manifest ────────────────────────────────
+
+/** The `pkinative` dependency range of package.json as written (`^1.1.0`), or null. */
+export function enginePin(packageJson: string): string | null {
+    return /"dependencies":\s*\{[^}]*"pkinative":\s*"([^"]+)"/.exec(packageJson)?.[1] ?? null;
+}
+
+/** What the neighbouring checkouts say about themselves; a member is null when its file is absent or does not carry the figure. */
+export interface Siblings {
+    /** `packages.pkinative.version` of ../pkinative/docs/assets/ecosystem.json. */
+    readonly engineVersion: string | null;
+    /** `version` and `counts` of ../pkinative-cli/docs/assets/surface.json. */
+    readonly cli: { readonly version: string; readonly commands: number | null; readonly invocations: number | null } | null;
+}
+
+export const ENGINE_SIBLING_REL = '../pkinative/docs/assets/ecosystem.json';
+export const CLI_SIBLING_REL = '../pkinative-cli/docs/assets/surface.json';
+
+/** Parse the two sibling files (either may be null: the checkout is not beside this one). Invalid JSON reads as absent. */
+export function parseSiblings(engineManifest: string | null, cliSurface: string | null): Siblings {
+    const parse = (text: string | null): Record<string, unknown> | null => {
+        if (text === null) return null;
+        try {
+            const value: unknown = JSON.parse(text);
+            return value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+        } catch {
+            return null;
+        }
+    };
+    const child = (value: unknown, key: string): unknown => (value !== null && typeof value === 'object' ? (value as Record<string, unknown>)[key] : undefined);
+    const semver = (value: unknown): string | null => (typeof value === 'string' && SEMVER.test(value) ? value : null);
+    const count = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null);
+    const cli = parse(cliSurface);
+    const cliVersion = cli !== null && cli['package'] === 'pkinative-cli' ? semver(cli['version']) : null;
+    return {
+        engineVersion: semver(child(child(child(parse(engineManifest), 'packages'), 'pkinative'), 'version')),
+        cli: cliVersion === null ? null : { version: cliVersion, commands: count(child(child(cli, 'counts'), 'commands')), invocations: count(child(child(cli, 'counts'), 'invocations')) },
+    };
+}
+
+/** `packages.pkinative.version` and `.pin`: the engine the server is built on, with the range package.json pins. */
+export function bumpEngineRow(text: string, version: string, pin: string): Rewrite {
+    const v = replaceCounting(text, /("pkinative":\s*\{\s*"version":[ \t]*")([^"]*)(")/, (_m, a, _old, c) => `${a}${version}${c}`);
+    const p = replaceCounting(v.text, /("pkinative":\s*\{[^{}]*?"pin":[ \t]*)("[^"]*"|null)/, (_m, a) => `${a}"${pin}"`);
+    return { text: p.text, matched: Math.min(v.matched, p.matched) };
+}
+
+/** `packages.pkinative-cli.version`, and `declared.cliCommandGroups` / `declared.cliInvocations` when the CLI's surface counts them. */
+export function bumpCliRow(text: string, cli: NonNullable<Siblings['cli']>): Rewrite {
+    const v = replaceCounting(text, /("pkinative-cli":\s*\{\s*"version":[ \t]*")([^"]*)(")/, (_m, a, _old, c) => `${a}${cli.version}${c}`);
+    let out = v.text;
+    if (cli.commands !== null) out = out.replace(/("cliCommandGroups":[ \t]*)\d+/, (_m, a: string) => `${a}${cli.commands}`);
+    if (cli.invocations !== null) out = out.replace(/("cliInvocations":[ \t]*)\d+/, (_m, a: string) => `${a}${cli.invocations}`);
+    return { text: out, matched: v.matched };
+}
+
+// ── 8. CHANGELOG.md ─────────────────────────────────────────────────
+
+/**
+ * The heading of the release, `## [X.Y.Z] – YYYY-MM-DD` (an en dash: the form
+ * the engine and pkinative-cli write, and the one `changelog-ladder` holds).
+ * An existing `## [X.Y.Z]` heading is restamped, whatever dash and date it
+ * carried; otherwise the heading is opened directly under `## [Unreleased]`,
+ * so the bullets written there become the release's. The link definitions
+ * follow: `[Unreleased]` compares from the new tag, and `[X.Y.Z]` is added
+ * (comparing the previous tag with its own) when the file has none.
+ */
+export function stampChangelog(text: string, version: string, date: string, previousTag: string): Rewrite {
+    const eol = text.includes('\r\n') ? '\r\n' : '\n';
+    const heading = changelogHeading(version, date);
+    const escaped = version.replace(/\./g, '\\.');
+    let stamped = replaceCounting(text, new RegExp(`^## \\[${escaped}\\][^\\r\\n]*`, 'm'), () => heading);
+    if (stamped.matched === 0) stamped = replaceCounting(text, /^## \[Unreleased\][^\r\n]*/m, (m) => `${m}${eol}${eol}${heading}`);
+    if (stamped.matched === 0) return stamped;
+    const hasOwnLink = new RegExp(`^\\[${escaped}\\]:`, 'm').test(stamped.text);
+    const out = stamped.text.replace(/^(\[Unreleased\]:[ \t]*)(\S+?)\/compare\/\S+?\.\.\.HEAD[ \t]*$/m, (_m, a: string, repo: string) =>
+        `${a}${repo}/compare/v${version}...HEAD${hasOwnLink ? '' : `${eol}[${version}]: ${repo}/compare/${previousTag}...v${version}`}`);
+    return { text: out, matched: stamped.matched };
+}
+
 // ── 4. CITATION.cff ─────────────────────────────────────────────────
 
 /**
@@ -245,7 +343,7 @@ export function bumpCurrentRelease(text: string, version: string): Rewrite {
 // ── 7. Release note and PR draft scaffolds ──────────────────────────
 
 /**
- * release-notes/TEMPLATE.md and .github/drafts/TEMPLATE.md carry the
+ * release-notes/TEMPLATE.md and release-notes/PR_TEMPLATE.md carry the
  * document as a fenced ```markdown block whose own code fences are escaped as
  * \`\`\`. Extract it, resolve the `vX.Y.Z` / `X.Y.Z` / `vX.Y.Z-1` /
  * `YYYY-MM-DD` placeholders and unescape.
@@ -387,6 +485,25 @@ export function main(argv: readonly string[], root = resolve(import.meta.dirname
     console.log('\n3. Ecosystem manifest and the Verified-on stamp it governs');
     edit('docs/assets/ecosystem.json', `packages.pkinative-mcp.version + verifiedOn ${date}`, (t) => bumpManifest(t, version, date));
     edit('llms.txt', `Verified on ${date}`, (t) => restampVerifiedOn(t, date));
+    {
+        // The sibling rows: what the neighbouring checkouts say about themselves, never a figure typed here.
+        const siblings = parseSiblings(readIfPresent(resolve(root, ENGINE_SIBLING_REL)), readIfPresent(resolve(root, CLI_SIBLING_REL)));
+        const left = (row: string, why: string): void => console.log(`  ?  docs/assets/ecosystem.json — ${row} left as it was: ${why}`);
+        const pin = packageJson === null ? null : enginePin(packageJson);
+        const siblingEngine = siblings.engineVersion;
+        if (siblingEngine === null) left('packages.pkinative', `${ENGINE_SIBLING_REL} is not present (or names no packages.pkinative.version)`);
+        else if (pin === null || engine !== siblingEngine) {
+            left('packages.pkinative', `../pkinative is at ${siblingEngine} but package.json pins pkinative ${pin ?? '(nothing)'} — the row names the engine the server is built on`);
+        } else {
+            edit('docs/assets/ecosystem.json', `packages.pkinative ${siblingEngine} (pin ${pin}), from ${ENGINE_SIBLING_REL}`, (t) => bumpEngineRow(t, siblingEngine, pin));
+        }
+        const cli = siblings.cli;
+        if (cli === null) left('packages.pkinative-cli', `${CLI_SIBLING_REL} is not present (or is not a pkinative-cli surface)`);
+        else {
+            const counts = cli.commands === null || cli.invocations === null ? '' : `, ${cli.commands} command groups, ${cli.invocations} invocations`;
+            edit('docs/assets/ecosystem.json', `packages.pkinative-cli ${cli.version}${counts}, from ${CLI_SIBLING_REL}`, (t) => bumpCliRow(t, cli));
+        }
+    }
 
     console.log('\n4. Citation metadata');
     edit('CITATION.cff', `version + date-released ${date}`, (t) => bumpCitation(t, version, date));
@@ -409,17 +526,40 @@ export function main(argv: readonly string[], root = resolve(import.meta.dirname
 
     console.log('\n7. Release note and PR draft');
     scaffold(`release-notes/v${version}.md`, 'release-notes/TEMPLATE.md');
-    scaffold(`.github/drafts/pr-v${version}.md`, '.github/drafts/TEMPLATE.md');
+    scaffold(`.github/drafts/pr-v${version}.md`, 'release-notes/PR_TEMPLATE.md');
+
+    console.log('\n8. CHANGELOG heading and compare links');
+    edit('CHANGELOG.md', `${changelogHeading(version, date)} and its compare link`, (t) => stampChangelog(t, version, date, previousTag));
+
+    console.log('\n9. Release surface (scripts/build-surface.ts)');
+    if (readIfPresent(join(root, 'src', 'tools', '_registry.ts')) === null) {
+        console.log(`  -  ${SURFACE_REL} — src/tools/_registry.ts not present (skipped)`);
+        absent++;
+    } else if (dryRun) {
+        // The surface is computed from the tree as it will be once the files above are written: nothing to compare yet.
+        console.log(`  ${mark}  ${SURFACE_REL} — releasedOn ${date}, delta against ${previousTag}`);
+    } else {
+        const target = join(root, ...SURFACE_REL.split('/'));
+        const next = buildSurface({ date, previous: previousVersion }, root);
+        if (readIfPresent(target) === next) console.log(`  =  ${SURFACE_REL} — already current`);
+        else {
+            mkdirSync(dirname(target), { recursive: true });
+            writeFileSync(target, next);
+            console.log(`  ${mark}  ${SURFACE_REL} — releasedOn ${date}, delta against ${previousTag}`);
+        }
+    }
 
     console.log(`
 Next steps
   1. git diff --stat                      review: the diff should read as the bump and nothing else
   2. npm run verify:docs                  every count and version the docs quote
-  3. write release-notes/v${version}.md and the CHANGELOG.md entry ## [${version}] - ${date}
-     (every sample rebaseline goes in the note's Upgrade section; add the compare link)
+  3. write release-notes/v${version}.md and mirror it under the CHANGELOG.md entry ${changelogHeading(version, date)}
+     (every sample rebaseline goes in the note's Upgrade section)
   4. decide whether TOOL_API_VERSION moves (docs/API_STABILITY.md) — it is not bumped here
-  5. npx tsx scripts/gate.ts --publish --require-all   the full release gate (previous release: v${previousVersion})
-  6. fill .github/drafts/pr-v${version}.md — every figure from a command run on the branch
+  5. npx tsx scripts/build-surface.ts --write   again once the note's Downstream integration notes are written
+     (they are the ledger of ${SURFACE_REL}) and after any refresh of tests/_fixtures/tool-shape.json
+  6. npx tsx scripts/gate.ts --publish --require-all   the full release gate (previous release: v${previousVersion})
+  7. fill .github/drafts/pr-v${version}.md — every figure from a command run on the branch
   See CONTRIBUTING.md § Release for the merge, tag and publish steps (the maintainer's).`);
 
     if (absent > 0) console.log(`\nrelease-prepare: ${absent} file${absent === 1 ? '' : 's'} not present yet (marked "-"), skipped.`);

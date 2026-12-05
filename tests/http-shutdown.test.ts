@@ -8,6 +8,7 @@
  * CI (see tests/cli-stdio.test.ts).
  */
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { request as httpRequest } from 'node:http';
 import { createServer as createNetServer, type AddressInfo } from 'node:net';
 
 import { describe, expect, it } from 'vitest';
@@ -97,6 +98,30 @@ describe.skipIf(!hasDist)('A-016: dist/cli.js in HTTP mode', () => {
             expect(session.stderr()).toContain('received SIGTERM, shutting down');
         }
         expect(await portIsFree(session.port)).toBe(true);
+    }, 40_000);
+
+    it('A3-007: also serves the IPv6 loopback [::1] where the host has it (localhost may resolve there first)', async () => {
+        const session = await startHttpServer();
+        try {
+            if (session.stderr().includes('IPv6 loopback unavailable')) {
+                expect(session.stderr()).toContain(`serving http://127.0.0.1:${session.port}/mcp only`);
+                return;
+            }
+            expect(session.stderr()).toContain(`http://[::1]:${session.port}/mcp`);
+            const { headers, body } = modernRequest('server/discover');
+            const status = await new Promise<number>((resolve, reject) => {
+                const req = httpRequest({ host: '::1', family: 6, port: session.port, path: '/mcp', method: 'POST', headers: { ...headers, host: `[::1]:${session.port}`, 'content-length': String(Buffer.byteLength(body)) } }, (res) => {
+                    res.resume();
+                    res.on('end', () => resolve(res.statusCode ?? 0));
+                });
+                req.on('error', reject);
+                req.end(body);
+            });
+            expect(status).toBe(200);
+        } finally {
+            session.child.kill('SIGTERM');
+            await session.exited;
+        }
     }, 40_000);
 
     it('refuses to start with a weak bearer token (configuration error, exit 1, the token never echoed)', async () => {

@@ -1,0 +1,13 @@
+{
+    "description": "Did the test Ed25519 root sign this attribute certificate? One signature check: the verdict says scope 'signature-only' and lists in notChecked what RFC 5755 §5 asks beyond it.",
+    "tool": "verify_attribute_certificate_signature",
+    "arguments": {
+        "attributeCertificate": {
+            "path": "fixtures/acert.der"
+        },
+        "issuer": {
+            "path": "fixtures/ed25519.crt.pem"
+        }
+    },
+    "expectValid": true
+}

@@ -7,12 +7,14 @@
  * certificates. A valid signature is one key, not authorisation:
  * check_ocsp_status is the verdict.
  */
-import { OCSP_NONCE_OID, parseCertificate, parseOcspResponse, verifyOcspSignature, type Certificate, type OcspBasicResponse, type OcspResponse, type OcspSingleResponse } from 'pkinative';
+import { OCSP_NONCE_OID, parseOcspResponse, type Certificate, type OcspBasicResponse, type OcspResponse, type OcspSingleResponse } from 'pkinative';
 import { z } from 'zod';
 
+import { loadCertificate } from '../certificates.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
-import { createParseContext, PARSE_INPUT_PROPERTIES, type ParseContext } from '../parse-context.js';
-import { guard, guardAsync } from '../pki-errors.js';
+import { embeddedCertificates, findOcspSigner, OCSP_CERT_ID_SCHEMA } from '../ocsp.js';
+import { createParseContext, PARSE_INPUT_PROPERTIES } from '../parse-context.js';
+import { guard } from '../pki-errors.js';
 import { LABELS, loadPkiObject, pkiInputSchema, PkiInputSchema } from '../pki-input.js';
 import { PROJECTION_INPUT_PROPERTIES } from '../projection.js';
 import { ALGORITHM_VIEW_SCHEMA, algorithmView, CERTIFICATE_REF_SCHEMA, certificateRef, dn, EXTENSION_VIEW_SCHEMA, extensionView, stripRaw, TIME_VIEW_SCHEMA, timeView } from '../views.js';
@@ -67,13 +69,6 @@ export interface InspectOcspResponseResult extends DiagnosticsReport {
     readonly sizeBytes: number;
     readonly signature?: { readonly valid: boolean; readonly signer: string | null; readonly source: 'responder' | 'embedded' };
 }
-
-export const OCSP_CERT_ID_SCHEMA = {
-    type: 'object',
-    additionalProperties: false,
-    required: ['hashAlgorithm', 'issuerNameHash', 'issuerKeyHash', 'serialNumber'],
-    properties: { hashAlgorithm: ALGORITHM_VIEW_SCHEMA, issuerNameHash: { type: 'string', description: 'Hex.' }, issuerKeyHash: { type: 'string', description: 'Hex.' }, serialNumber: { type: 'string', description: 'Hex.' } },
-} as const;
 
 export const INSPECT_OCSP_RESPONSE_OUTPUT_SCHEMA = {
     type: 'object',
@@ -141,19 +136,6 @@ function singleResponseView(r: OcspSingleResponse): OcspSingleResponseView {
     };
 }
 
-/** Parse the certificates a BasicOCSPResponse embeds, through the sink. */
-export function embeddedCertificates(basic: OcspBasicResponse, ctx: ParseContext): Certificate[] {
-    return basic.certificates.map((der, i) => guard(`Cannot read the certificate embedded in the response (certs[${i}])`, () => parseCertificate(der, ctx.options)));
-}
-
-/** The first candidate whose key verifies the response signature. */
-export async function findOcspSigner(basic: OcspBasicResponse, candidates: readonly Certificate[]): Promise<Certificate | undefined> {
-    for (const c of candidates) {
-        if (await guardAsync('Cannot verify the OCSP signature', () => verifyOcspSignature(basic, c))) return c;
-    }
-    return undefined;
-}
-
 export function ocspBasicResponseView(basic: OcspBasicResponse, embedded: readonly Certificate[]): OcspBasicResponseView {
     return {
         responderId: stripRaw(basic.responderId),
@@ -169,14 +151,15 @@ export async function inspectOcspResponse(rawInput: unknown): Promise<InspectOcs
     const input = parseInput(InputSchema, rawInput);
     const ctx = createParseContext(input);
     const obj = await loadPkiObject(input.response, 'response', LABELS.any, ctx);
-    const response = guard('Cannot read the OCSP response', () => parseOcspResponse(obj.der, ctx.options));
+    // D-003: an OCSP request is the structure most often handed here by mistake.
+    const response = guard('Cannot read the OCSP response', () => parseOcspResponse(obj.der, ctx.options),
+        { PKI_X509_STRUCTURE_INVALID: 'if the input is an OCSP request (what create_ocsp_request writes), read it with inspect_ocsp_request; decode_asn1 shows any structure' });
     const basic = response.basicResponse;
     const embedded = basic === undefined ? [] : embeddedCertificates(basic, ctx);
     let signature: InspectOcspResponseResult['signature'];
     if (basic !== undefined) {
         if (input.responder !== undefined) {
-            const responderObj = await loadPkiObject(input.responder, 'responder', LABELS.certificate, ctx);
-            const responder = guard('Cannot read the responder certificate', () => parseCertificate(responderObj.der, ctx.options));
+            const responder = await loadCertificate(input.responder, 'responder', 'responder certificate', ctx);
             const signer = await findOcspSigner(basic, [responder]);
             signature = { valid: signer !== undefined, signer: signer === undefined ? null : dn(signer.subject), source: 'responder' };
         } else if (embedded.length > 0) {

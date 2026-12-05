@@ -42,10 +42,10 @@ const SILENT = { onDiagnostic: () => undefined };
 const GARBAGE = new Uint8Array([0x30, 0x03, 0x02, 0x01, 0x01]);
 
 describe('the code tables', () => {
-    it('PKI_ERROR_CLASS covers exactly the 57 codes of errors.json, in registry order, each with its engine class', () => {
+    it('PKI_ERROR_CLASS covers exactly the 58 codes of errors.json, in registry order, each with its engine class', () => {
         const errors = registry<{ code: PkiErrorCode; class: string }>('errors.json', 'errors');
-        expect(errors).toHaveLength(57);
-        expect(PKI_ERROR_CODES).toHaveLength(57);
+        expect(errors).toHaveLength(58);
+        expect(PKI_ERROR_CODES).toHaveLength(58);
         expect([...PKI_ERROR_CODES]).toEqual(errors.map((e) => e.code));
         expect(Object.keys(PKI_ERROR_CLASS)).toEqual(errors.map((e) => e.code));
         for (const e of errors) expect(PKI_ERROR_ENGINE_CLASS[e.code], e.code).toBe(e.class);
@@ -56,11 +56,11 @@ describe('the code tables', () => {
         expect(PKI_ERROR_CLASS.PKI_KEY_ENCRYPTION_UNSUPPORTED).toBe('security');
     });
 
-    it('PKI_REASON_CODES (43) and PKI_DIAGNOSTIC_CODES (97) match the vendored registries', () => {
+    it('PKI_REASON_CODES (43) and PKI_DIAGNOSTIC_CODES (111) match the vendored registries', () => {
         const reasons = registry<{ code: string }>('reasons.json', 'reasons');
         const diagnostics = registry<{ code: string }>('diagnostics.json', 'diagnostics');
         expect(reasons).toHaveLength(43);
-        expect(diagnostics).toHaveLength(97);
+        expect(diagnostics).toHaveLength(111);
         expect([...PKI_REASON_CODES]).toEqual(reasons.map((r) => r.code));
         expect([...PKI_DIAGNOSTIC_CODES]).toEqual(diagnostics.map((d) => d.code));
         expect(PKI_REASON_CODES.every((c) => c.startsWith('PKI_REASON_'))).toBe(true);
@@ -226,14 +226,14 @@ describe('pkcs12Failure', () => {
         expect(err.code).toBe('PKI_KEY_ENCRYPTION_UNSUPPORTED');
         expect(err.message).toContain('PKI_REASON_PKCS12_INTEGRITY_UNVERIFIED, PKI_REASON_PKCS12_ENCRYPTION_UNSUPPORTED');
         expect(err.message).not.toContain('UNSUPPORTED, PKI_REASON_PKCS12_ENCRYPTION_UNSUPPORTED');
-        expect(err.data).toEqual({ reasons, errorClass: 'security', remedy: LEGACY_PKCS12_REMEDY });
+        expect(err.data).toEqual({ reasons, errorClass: 'security', engineError: 'PkiKeyError', remedy: LEGACY_PKCS12_REMEDY });
     });
 
     it('a MAC mismatch is PKI_CRYPTO_DECRYPTION_FAILED (password)', () => {
         const err = pkcs12Failure({ integrity: 'mismatch', reasons: [reason('PKI_REASON_PKCS12_MAC_MISMATCH')] });
         expect(err.code).toBe('PKI_CRYPTO_DECRYPTION_FAILED');
         expect(err.message).toContain('the password is wrong');
-        expect(err.data).toEqual({ reasons: [reason('PKI_REASON_PKCS12_MAC_MISMATCH')], errorClass: 'password', remedy: WRONG_PASSWORD_REMEDY });
+        expect(err.data).toEqual({ reasons: [reason('PKI_REASON_PKCS12_MAC_MISMATCH')], errorClass: 'password', engineError: 'PkiCryptoError', remedy: WRONG_PASSWORD_REMEDY });
     });
 
     it('an unverifiable integrity is ENGINE_VERDICT with the allowUnverifiedIntegrity remedy; anything else is ENGINE_VERDICT with the reasons', () => {

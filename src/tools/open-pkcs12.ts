@@ -17,7 +17,7 @@ import { ToolError } from '../errors.js';
 import { SIGNING_KEY_VIEW_SCHEMA, signingKeyView, type SigningKeyView } from '../key-views.js';
 import { ARTEFACT_OUTPUT_PROPERTIES, outputInputProperties, outputShape, writeSandboxedText, type OutputResult } from '../output.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES } from '../parse-context.js';
-import { guard, guardAsync } from '../pki-errors.js';
+import { guard, guardAsync, raiseStrictRefusal } from '../pki-errors.js';
 import { LABELS, loadPkiObject, pkiInputSchema, PkiInputSchema } from '../pki-input.js';
 import { PROJECTION_INPUT_PROPERTIES } from '../projection.js';
 import { PASSWORD_INPUT_PROPERTY, PasswordSchema, resolvePassword, secretRequired } from '../secrets.js';
@@ -187,6 +187,7 @@ export async function openPkcs12Tool(rawInput: unknown): Promise<OpenPkcs12Resul
         allowUnverifiedIntegrity: input.allowUnverifiedIntegrity,
         ...(rsaAlgorithm !== undefined ? { rsaAlgorithm } : {}),
     }));
+    raiseStrictRefusal(report.reasons, 'Cannot open the PKCS#12 file');
 
     let artefact: OutputResult | undefined;
     // Nothing is exported from a file that did not open: neither an unauthenticated certificate nor an empty bundle.
@@ -253,8 +254,8 @@ export const OPEN_PKCS12_TOOL = defineTool<OpenPkcs12Result>({
     annotations: WRITES,
     cacheable: false,
     examples: [
-        { title: 'Open a .p12 and export its certificate chain as PEM', input: { pkcs12: { path: 'fixtures/leaf.p12' }, password: 'test-only-password', exportCertificates: true } },
-        { title: 'An RSA key signs PKCS#1 v1.5 — summary verdict only', input: { pkcs12: { path: 'fixtures/rsa.p12' }, password: 'test-only-password', rsaScheme: 'pkcs1', verbosity: 'summary' } },
+        { title: 'Open a .p12 and export its certificate chain as PEM — password from PKINATIVE_MCP_PASSWORD', input: { pkcs12: { path: 'fixtures/leaf.p12' }, exportCertificates: true } },
+        { title: 'An RSA key signs PKCS#1 v1.5 — summary verdict only — password from PKINATIVE_MCP_PASSWORD', input: { pkcs12: { path: 'fixtures/rsa.p12' }, rsaScheme: 'pkcs1', verbosity: 'summary' } },
     ],
     handler: openPkcs12Tool,
     text: openPkcs12Text,

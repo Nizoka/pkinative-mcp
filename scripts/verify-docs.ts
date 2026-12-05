@@ -15,7 +15,14 @@
  * byte, a private-key PEM body or a development-host path),
  * `engine-data-parity` (the docs/data/ registries are byte-identical to the
  * vendored src/data/pkinative/ copies) and `interop-counts` (the conformance
- * declaration equals the corpus table).
+ * declaration equals the corpus table). Two more come from pkinative-cli:
+ * `assets` (the README demo GIF is shown and in budget; the site and the two
+ * addresses are the project's — scripts/lib/assets.ts) and `funding` (the
+ * funding channels and the one Bitcoin address agree in five files —
+ * scripts/lib/funding.ts). Two hold the surface a release states about
+ * itself: `error-code-split` (the codes that are the server's own, apart from
+ * the engine codes the wrapper raises) and `surface-sync`
+ * (docs/assets/surface.json equals a fresh `computeSurface()`).
  *
  * Usage:
  *   npm run verify:docs                 # offline, hermetic — safe in CI
@@ -59,15 +66,18 @@ import {
 } from './lib/agent-config.js';
 import { diffClaudeRules, readRuleFiles } from './build-claude-rules.js';
 import {
+    SURFACE_REL,
     checkChangelogLadder,
     computeDerived,
     contractCatalogueTools,
     contractErrorRows,
     envVarTokens,
     errorCodes,
-    serverJsonEnvVars,
+    serverJsonEnvVarNames,
     promptNames,
     snakeTokens,
+    splitErrorCodes,
+    surfaceSyncFindings,
     toolNames,
     wrapperCodes,
 } from './lib/mcp-surface.js';
@@ -75,6 +85,8 @@ import { markdownAnchors, fragmentLinks } from './lib/markdown-anchors.js';
 import { buildSecretNeedles, findSecretMaterial } from './lib/secret-needles.js';
 import { CONFORMANT, KNOWN_OPENSSL_GAPS, REFUSED } from './lib/pki-corpus.js';
 import { COMMAND_IDS, COMMANDS } from './lib/interop-tools.js';
+import { checkAssets, type AssetsManifest } from './lib/assets.js';
+import { checkFunding } from './lib/funding.js';
 
 // ── Types ───────────────────────────────────────────────────────────
 
@@ -136,6 +148,8 @@ interface Manifest {
 }
 
 export const MANIFEST_REL = 'docs/assets/ecosystem.json';
+/** The pictures of the README and their byte budget (rule `assets`, scripts/lib/assets.ts). */
+export const ASSETS_REL = 'docs/data/assets.json';
 export const SELF_PACKAGE = 'pkinative-mcp';
 export const ENGINE_PACKAGE = 'pkinative';
 
@@ -195,7 +209,7 @@ export const OFFLINE_RULES = [
     'ruleset-parity', // every required status check in rulesets/main.json names a real job; sample-regression required; tags.json protects refs/tags/v*
     'agent-config-parity', // settings.json parses; every CLAUDE.md "Never Read" glob is denied; HITL denies present for Bash and PowerShell; guard hook passes node --check
     'claude-rules-sync', // .claude/rules/ equals a fresh render of .github/instructions/ (npm run agents:rules)
-    'claude-rules-budget', // CLAUDE.md + its @imports + unscoped rules ≤ 16 KiB; a scoped rule > 32 KiB warns
+    'claude-rules-budget', // CLAUDE.md + its @imports + unscoped rules ≤ 12 KiB; a scoped rule > 32 KiB warns
     'pr-template-parity', // every PR-template checklist item is verbatim in CONTRIBUTING.md; the template mentions npm run gate
     'eol-lf', // (git checkouts only) every tracked text blob is LF (EOL_LF_MODE)
     'skills-shape', // every .claude/skills/*/SKILL.md names its directory, has a description, and its referenced files exist
@@ -206,6 +220,10 @@ export const OFFLINE_RULES = [
     'no-secret-material', // no document, example, release note or draft carries a fixture key needle, a private-key PEM body or a development-host path
     'engine-data-parity', // docs/data/{errors,reasons,diagnostics,limits,core-exports}.json are byte-identical to src/data/pkinative/
     'interop-counts', // docs/data/interop.json declares the corpus table's counts, commands and levels
+    'assets', // the README shows docs/assets/demo.gif (a GIF89a under its budget, with alt text) and demo.png exists; CITATION.cff, SECURITY.md, security.txt and SECURITY-INSIGHTS give pkinative.dev, hello@ and security@pkinative.dev
+    'funding', // FUNDING.yml, package.json, README.md, SUPPORT.md and funding.json name the same channels and one Bitcoin address, whose bech32 checksum holds
+    'error-code-split', // derived.wrapperCodes (the ToolError codes that are not PKI_*) equals declared.wrapperCodes and the WRAPPER_CODES table; wrapperCodes + wrapperRaisedEngineCodes equals errorCodes
+    'surface-sync', // docs/assets/surface.json equals a fresh computeSurface() (npx tsx scripts/build-surface.ts --write); its delta states the tools and inputs added since the previous frozen tool shape
 ] as const;
 
 // ── Helpers ─────────────────────────────────────────────────────────
@@ -274,9 +292,26 @@ export function workflowJobs(workflowTexts: readonly string[]): { jobs: Set<stri
             if (list) {
                 for (const v of (list[1] as string).split(',')) matrixValues.get(current)!.add(v.trim().replace(/['"]/g, ''));
             }
+            // A job named `${{ matrix.name }}` reports one check per `include:` row, under the row's name
+            // (ci.yml: `ci (22)`, `windows`, `macos`): each row name is a context a ruleset may require.
+            const row = /^ {10}- \{ name: (?:'([^']+)'|"([^"]+)"|([^,'"}]+?))\s*[,}]/.exec(line);
+            if (row) jobs.add((row[1] ?? row[2] ?? row[3]) as string);
         }
     }
     return { jobs, matrixValues };
+}
+
+/**
+ * The Node.js majors a workflow's matrix names: the `node-version: [22, 24]`
+ * list form and the `- { …, node-version: 22, … }` rows of an `include:` list.
+ */
+export function matrixNodeVersions(workflowText: string): number[] {
+    const text = workflowText.replace(/\r\n/g, '\n');
+    const out: number[] = [];
+    const list = /^\s+node-version:\s*\[([^\]]*)\]\s*$/m.exec(text);
+    if (list) out.push(...(list[1] as string).split(',').map((s) => Number(s.trim().replace(/['"]/g, ''))));
+    for (const row of text.matchAll(/^\s+- \{[^}\n]*\bnode-version:\s*['"]?(\d+)['"]?\s*[,}]/gm)) out.push(Number(row[1]));
+    return out.filter((n) => Number.isFinite(n));
 }
 
 /** True when a relative path names one of the documents the release is written against. */
@@ -811,6 +846,33 @@ export async function verifyDocs(root: string, options: VerifyOptions = {}): Pro
         }
     }
 
+    // ── Rule: error-code-split ────────────────────────────────────
+    {
+        // Two counts sit side by side in the manifest and are not the same figure: `derived.errorCodes` is every
+        // code a ToolError is constructed with under src/, `declared.wrapperCodes` the codes that are the server's
+        // own. The difference is the engine PKI_* codes the wrapper raises itself — named, so no reader has to guess.
+        const split = splitErrorCodes(errorCodes(root));
+        const wrapperText = readOr('src/wrapper-codes.ts');
+        if (wrapperText !== null) {
+            const table = wrapperCodes(wrapperText);
+            const unlisted = split.wrapper.filter((c) => !table.includes(c));
+            const unraised = table.filter((c) => !split.wrapper.includes(c));
+            if (unlisted.length > 0) fail('src/wrapper-codes.ts', 1, 'error-code-split', `the WRAPPER_CODES table has no row for ${unlisted.join(', ')} — a ToolError code that is not PKI_* is the server's own and has a remedy there`);
+            if (unraised.length > 0) fail('src/wrapper-codes.ts', 1, 'error-code-split', `the WRAPPER_CODES table lists ${unraised.join(', ')}, which no ToolError under src/ carries`);
+        }
+        const stated = (block: Record<string, unknown>, key: string): number | null => (typeof block[key] === 'number' ? (block[key] as number) : null);
+        const wrapperN = stated(manifest.derived, 'wrapperCodes');
+        const raisedN = stated(manifest.derived, 'wrapperRaisedEngineCodes');
+        const allN = stated(manifest.derived, 'errorCodes');
+        const declaredN = stated(manifest.declared, 'wrapperCodes');
+        if (wrapperN !== null && declaredN !== null && wrapperN !== declaredN) {
+            fail(MANIFEST_REL, 1, 'error-code-split', `derived.wrapperCodes says ${wrapperN} but declared.wrapperCodes says ${declaredN} — both count the codes that are the server's own`);
+        }
+        if (wrapperN !== null && raisedN !== null && allN !== null && wrapperN + raisedN !== allN) {
+            fail(MANIFEST_REL, 1, 'error-code-split', `derived.wrapperCodes (${wrapperN}) + derived.wrapperRaisedEngineCodes (${raisedN}) is not derived.errorCodes (${allN}) — every ToolError code is the server's own or an engine PKI_* code`);
+        }
+    }
+
     // ── Rule: error-parity ────────────────────────────────────────
     {
         const codes = errorCodes(root);
@@ -852,7 +914,7 @@ export async function verifyDocs(root: string, options: VerifyOptions = {}): Pro
             fail('server.json', 1, 'env-var-parity', 'missing — it declares every operator variable');
         } else {
             try {
-                declaredVars = serverJsonEnvVars(serverJson);
+                declaredVars = serverJsonEnvVarNames(serverJson);
             } catch {
                 declaredVars = []; // manifest-shape reports invalid JSON
             }
@@ -993,15 +1055,16 @@ export async function verifyDocs(root: string, options: VerifyOptions = {}): Pro
                 if (uses.length === 0) continue;
                 const withFile = [...text.matchAll(/node-version-file:\s*\.nvmrc\b/g)].length;
                 if (withFile >= uses.length) continue;
-                const matrix = /node-version:\s*\$\{\{\s*matrix\.node-version\s*\}\}/.test(text) && /node-version:\s*\[([^\]]*)\]/.exec(text);
-                if (matrix) {
-                    const majors = (matrix[1] as string).split(',').map((s) => Number(s.trim().replace(/['"]/g, '')));
+                // A matrix job names its versions in the matrix: the list form, or the rows of an `include:` list.
+                const matrixUse = /node-version:\s*\$\{\{\s*matrix\.node-version\s*\}\}/.exec(text);
+                const majors = matrixUse ? matrixNodeVersions(text) : [];
+                if (matrixUse && majors.length > 0) {
                     if (name === 'ci.yml' && pinnedMajor !== null && !majors.includes(pinnedMajor)) {
-                        fail(relPath, lineOf(text, matrix.index), 'node-pin-parity', `matrix [${(matrix[1] as string).trim()}] does not include the .nvmrc major ${pinnedMajor}`);
+                        fail(relPath, lineOf(text, matrixUse.index), 'node-pin-parity', `matrix [${[...new Set(majors)].join(', ')}] does not include the .nvmrc major ${pinnedMajor}`);
                     }
                     continue;
                 }
-                // A forward probe (node-current.yml) names a major ABOVE the pin on purpose: the pin is the
+                // A forward probe (a node-current workflow) names a major ABOVE the pin on purpose: the pin is the
                 // floor CI proves, a newer line is a canary, never the floor.
                 const literal = /node-version:\s*['"]?(\d+)['"]?\s*$/m.exec(text);
                 if (literal && pinnedMajor !== null && Number(literal[1]) > pinnedMajor) continue;
@@ -1009,8 +1072,7 @@ export async function verifyDocs(root: string, options: VerifyOptions = {}): Pro
             }
         }
         const engines = pkgJsonText === null ? null : ((JSON.parse(pkgJsonText) as { engines?: { node?: string } }).engines?.node ?? null);
-        const ciMatrix = /node-version:\s*\[([^\]]*)\]/.exec(readOr('.github/workflows/ci.yml') ?? '')?.[1]
-            ?.split(',').map((s) => Number(s.trim().replace(/['"]/g, ''))).filter((n) => Number.isFinite(n)) ?? [];
+        const ciMatrix = matrixNodeVersions(readOr('.github/workflows/ci.yml') ?? '');
         report(checkNodeVersionPin({ nodeVersion: readOr('.node-version'), enginesNode: engines, ciMatrix }), 'node-pin-parity');
     }
 
@@ -1124,7 +1186,8 @@ export async function verifyDocs(root: string, options: VerifyOptions = {}): Pro
             let m: RegExpExecArray | null;
             while ((m = MD_LINK.exec(text)) !== null) {
                 const href = m[1] as string;
-                if (/^(https?:|mailto:|data:|\/\/)/.test(href) || href.includes('${') || href.includes('<')) continue;
+                // `bitcoin:` is the BIP-21 link of SUPPORT.md §Bitcoin (its address is held by the funding rule).
+                if (/^(https?:|mailto:|bitcoin:|data:|\/\/)/.test(href) || href.includes('${') || href.includes('<')) continue;
                 const target = resolve(dirname(file), href);
                 if (existsSync(target)) continue;
                 const line = lineOf(text, m.index);
@@ -1304,6 +1367,56 @@ export async function verifyDocs(root: string, options: VerifyOptions = {}): Pro
                     fail(MANIFEST_REL, 1, 'interop-counts', `derived.corpusConformant says ${String(manifest.derived['corpusConformant'])} but docs/data/interop.json declares ${String(interop.declared?.conformant)}`);
                 }
             }
+        }
+    }
+
+    // ── Rule: surface-sync ────────────────────────────────────────
+    for (const message of surfaceSyncFindings(root)) fail(SURFACE_REL, 1, 'surface-sync', message);
+
+    // ── Rules: assets, funding (ported from pkinative-cli) ────────
+    {
+        const jsonOr = <T>(p: string, rule: string): T | null => {
+            const text = readOr(p);
+            if (text === null) {
+                fail(p, 1, rule, 'missing');
+                return null;
+            }
+            try {
+                return JSON.parse(text) as T;
+            } catch (err) {
+                fail(p, 1, rule, `not valid JSON — ${(err as Error).message}`);
+                return null;
+            }
+        };
+        /** The file a message is about: the first path it names, else the rule's own manifest. */
+        const fileOf = (message: string, files: readonly string[], fallback: string): string => files.find((f) => message.includes(f)) ?? fallback;
+
+        const assetsManifest = jsonOr<AssetsManifest>(ASSETS_REL, 'assets');
+        if (assetsManifest !== null) {
+            const bytes = (p: string): Uint8Array | undefined => (existsSync(join(root, p)) ? new Uint8Array(readFileSync(join(root, p))) : undefined);
+            const found = checkAssets({
+                manifest: assetsManifest,
+                file: bytes,
+                readme: readOr('README.md') ?? '',
+                citation: readOr('CITATION.cff') ?? '',
+                security: readOr('SECURITY.md') ?? '',
+                securityTxt: readOr('docs/.well-known/security.txt') ?? '',
+                securityInsights: readOr('.github/SECURITY-INSIGHTS.yml') ?? '',
+            });
+            const named = [assetsManifest.demo.gif, assetsManifest.demo.png, 'docs/.well-known/security.txt', '.github/SECURITY-INSIGHTS.yml', 'README.md', 'CITATION.cff', 'SECURITY.md'];
+            for (const message of found) fail(fileOf(message, named, ASSETS_REL), 1, 'assets', message);
+        }
+
+        const pkgFunding = jsonOr<{ funding?: unknown }>('package.json', 'funding');
+        if (pkgFunding !== null) {
+            const found = checkFunding({
+                fundingYml: readOr('.github/FUNDING.yml') ?? '',
+                packageFunding: pkgFunding.funding,
+                readme: readOr('README.md') ?? '',
+                support: readOr('SUPPORT.md') ?? '',
+                fundingJson: readOr('funding.json') ?? '',
+            });
+            for (const message of found) fail(fileOf(message, ['.github/FUNDING.yml', 'package.json', 'funding.json', 'SUPPORT.md', 'README.md'], 'SUPPORT.md'), 1, 'funding', message);
         }
     }
 

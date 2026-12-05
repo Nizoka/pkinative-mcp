@@ -1,7 +1,7 @@
 /**
  * The wrapper's own error codes (the server boundary: validation, sandbox,
  * caps, secrets, output), with the one-line meaning and the fix an agent
- * acts on. The 57 `PKI_*` engine codes pass through verbatim (see
+ * acts on. The 58 `PKI_*` engine codes pass through verbatim (see
  * src/pki-errors.ts). `explain_code` serves this table; tests/error-codes
  * asserts every `ToolError` code in `src/` is listed here.
  */
@@ -29,7 +29,7 @@ export const WRAPPER_CODES: readonly WrapperCodeEntry[] = [
     { code: 'KEY_TYPE_REQUIRED', meaning: 'An encrypted PKCS#8 key reveals its type only once decrypted, and neither signer.keyType nor a certificate / public key input names it.', remedy: 'Pass signer.keyType (ec-p256|ec-p384|ec-p521|ed25519|ed448|rsa|rsa-pss), or the matching certificate / subjectPublicKey input.' },
     { code: 'RSA_SCHEME_REQUIRED', meaning: 'An RSA key (PKCS#8 or inside a PKCS#12) was given without rsaScheme: pkinative has no default RSA signature scheme (ADR 0015).', remedy: "rsaScheme:'pkcs1' (RSASSA-PKCS1-v1_5) or 'pss' (RSA-PSS)." },
     { code: 'KEY_MISMATCH', meaning: 'The signing key does not belong to the certificate, the issuer or the subject public key it was paired with (the artefact was verified after signing and refused).', remedy: 'Pair the key with its own certificate / public key.' },
-    { code: 'UNSUPPORTED_KEY', meaning: 'A key algorithm Web Crypto cannot sign with on this host (an unknown OID, a non-NIST curve, Ed448 where unsupported).', remedy: 'Use an EC P-256/384/521, RSA, Ed25519 or (where supported) Ed448 key.' },
+    { code: 'UNSUPPORTED_KEY', meaning: 'A key the engine cannot sign with on this host: an unknown OID, a non-NIST curve, Ed448 where unsupported, or an ML-DSA key (verified where the host can, never signed with).', remedy: 'Use an EC P-256/384/521, RSA, Ed25519 or (where supported) Ed448 key.' },
     { code: 'NOT_FOUND', meaning: 'A named element is absent: an extension kind the certificate lacks, a nodePath step, a signerIndex out of range, an extractIndex past the last block, an unknown code in explain_code.', remedy: 'Inspect the object first (the message names what exists).' },
     { code: 'ENGINE_VERDICT', meaning: 'A one-call engine operation (opening a PKCS#12 to sign) came back negative for a reason that is neither a wrong password nor a scheme or cipher refusal (data.reasons carries the PKI_REASON_* codes).', remedy: 'Read data.reasons; allowUnverifiedIntegrity:true for a file whose origin you trust.' },
     { code: 'ENGINE_ERROR', meaning: 'The engine threw something that is not a PkiError (a bug — data.errorClass: internal).', remedy: 'Report it with a reproduction via draft_governance_issue (targetRepo pkinative).' },

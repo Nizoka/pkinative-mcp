@@ -1,18 +1,21 @@
 /**
- * Backward-compatibility gate against the PUBLISHED 1.0.0 catalogue
- * (tests/_fixtures/tool-shape.v1.0.0.json, frozen at the 1.0.0 release commit
- * with every description string stripped). Within the 1.x line a release may
- * only ADD: every 1.0.0 tool, input property, enum value and bound must still
- * be accepted, no previously unbounded field may gain a bound, nothing may
- * become required, no annotation may flip. The parity gate
- * (catalogue-parity.test.ts) catches drift against the current fixture; this
- * one catches a refresh that silently narrowed the public contract.
+ * Backward-compatibility gate against every PUBLISHED catalogue: each
+ * tests/_fixtures/tool-shape.v<version>.json, frozen at its release commit
+ * with every description string stripped (v1.0.0 is the first). Within the
+ * 1.x line a release may only ADD: every tool, input property, enum value and
+ * bound of every published catalogue must still be accepted, no previously
+ * unbounded field may gain a bound, nothing may become required, no
+ * annotation may flip. The parity gate (catalogue-parity.test.ts) catches
+ * drift against the current fixture; this one catches a refresh that silently
+ * narrowed the public contract — against 1.0.0, and against each release
+ * frozen since, so what 1.1.0 added is held as firmly as what 1.0.0 shipped.
  *
- * Refresh the frozen fixture only when a new MAJOR is published
- * (docs/API_STABILITY.md §3). Until the release commit freezes it, the suite
- * is skipped — never failed — so the gate stays green while 1.0.0 is built.
+ * A frozen fixture is never regenerated; the frozen set restarts only when a
+ * new MAJOR is published (docs/API_STABILITY.md §3). With no frozen fixture
+ * at all the suite is skipped — never failed — so the gate stays green while
+ * a first release is built.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { strip, type ToolShape } from '../scripts/lib/tool-shape.js';
@@ -20,18 +23,39 @@ import { listToolsPayload } from '../src/server.js';
 
 type Schema = Record<string, unknown>;
 
-const FROZEN = new URL('./_fixtures/tool-shape.v1.0.0.json', import.meta.url);
-const hasFrozen = existsSync(FROZEN);
+interface Frozen {
+    readonly version: string;
+    readonly baseline: readonly ToolShape[];
+}
 
-const baseline: readonly ToolShape[] = hasFrozen ? (JSON.parse(readFileSync(FROZEN, 'utf8')) as ToolShape[]) : [];
+const FIXTURES = new URL('./_fixtures/', import.meta.url);
+
+/** `1.10.0` after `1.9.0`: the published catalogues in release order. */
+function bySemver(a: string, b: string): number {
+    const pa = a.split('.').map(Number);
+    const pb = b.split('.').map(Number);
+    for (let i = 0; i < 3; i++) if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) - (pb[i] ?? 0);
+    return 0;
+}
+
+/** Every frozen catalogue under tests/_fixtures/, oldest first. The file list is the table: nothing here names a version. */
+const FROZEN: readonly Frozen[] = readdirSync(FIXTURES)
+    .map((file) => /^tool-shape\.v(\d+\.\d+\.\d+)\.json$/.exec(file))
+    .filter((m): m is RegExpExecArray => m !== null)
+    .map((m) => ({ version: m[1] as string, baseline: JSON.parse(readFileSync(new URL(m[0], FIXTURES), 'utf8')) as ToolShape[] }))
+    .sort((a, b) => bySemver(a.version, b.version));
+
 const live = new Map(listToolsPayload().tools.map((t) => [t.name, { inputSchema: strip(t.inputSchema) as Schema, outputSchema: strip(t.outputSchema) as Schema | undefined, annotations: t.annotations as Record<string, unknown> | undefined }]));
 
 /**
- * Deliberate, reviewed deltas that are not pure additions. Each entry must be
- * justified in docs/API_STABILITY.md §5; anything else is a failure. Empty
- * while 1.0.0 is the only published catalogue.
+ * Deliberate, reviewed deltas that are not pure additions, per published
+ * catalogue they are measured against (`'1.0.0': ['tool.in.properties.x: widened to anyOf']`).
+ * Each entry must be justified in docs/API_STABILITY.md §5; anything else is
+ * a failure. Empty: every release so far only added.
  */
-const ACCEPTED_DELTAS = new Set<string>([]);
+const ACCEPTED_DELTAS: Readonly<Record<string, readonly string[]>> = {};
+
+const acceptedFor = (version: string): ReadonlySet<string> => new Set(ACCEPTED_DELTAS[version] ?? []);
 
 const UPPER_BOUNDS = ['maxLength', 'maximum', 'maxItems', 'exclusiveMaximum', 'maxProperties'];
 const LOWER_BOUNDS = ['minLength', 'minimum', 'minItems', 'exclusiveMinimum', 'minProperties'];
@@ -50,7 +74,7 @@ export function assertSuperset(oldS: Schema, newS: Schema | undefined, at: strin
             assertSuperset(oldS, member, at, sub);
             return sub.length === 0;
         });
-        issues.push(covers ? `${at}: widened to anyOf` : `${at}: replaced by an anyOf with no member accepting the 1.0.0 schema`);
+        issues.push(covers ? `${at}: widened to anyOf` : `${at}: replaced by an anyOf with no member accepting the published schema`);
         return;
     }
     if (oldS['type'] !== undefined && JSON.stringify(oldS['type']) !== JSON.stringify(newS['type'])) {
@@ -101,38 +125,65 @@ export function assertSuperset(oldS: Schema, newS: Schema | undefined, at: strin
     }
 }
 
-describe.skipIf(!hasFrozen)('tools/list is a superset of the published 1.0.0 catalogue', () => {
-    it('the frozen catalogue holds the 34 tools of 1.0.0 and every one still exists', () => {
-        expect(baseline).toHaveLength(34);
-        for (const old of baseline) expect(live.has(old.name), `${old.name} still exists`).toBe(true);
+/** Everything the live tool no longer accepts, returns or declares that the published one did. */
+function issuesAgainst(old: ToolShape): string[] {
+    const current = live.get(old.name);
+    if (current === undefined) return [`${old.name}: removed`];
+    const issues: string[] = [];
+    assertSuperset(old.inputSchema as Schema, current.inputSchema, `${old.name}.in`, issues);
+    if (old.outputSchema !== undefined) assertSuperset(old.outputSchema as Schema, current.outputSchema, `${old.name}.out`, issues);
+    for (const [k, v] of Object.entries((old.annotations ?? {}) as Record<string, unknown>)) {
+        if (current.annotations?.[k] !== v) issues.push(`${old.name}.annotations.${k}: ${String(v)} -> ${String(current.annotations?.[k])}`);
+    }
+    return issues;
+}
+
+describe.skipIf(FROZEN.length === 0)('the frozen catalogues', () => {
+    it('are found under tests/_fixtures/, one per published release, each a non-empty catalogue without a repeated tool', () => {
+        expect(new Set(FROZEN.map((f) => f.version)).size).toBe(FROZEN.length);
+        for (const { version, baseline } of FROZEN) {
+            expect(Array.isArray(baseline) && baseline.length > 0, `tool-shape.v${version}.json holds a catalogue`).toBe(true);
+            expect(new Set(baseline.map((t) => t.name)).size, `tool-shape.v${version}.json names each tool once`).toBe(baseline.length);
+        }
     });
 
-    for (const old of baseline) {
-        it(`${old.name}: every 1.0.0 input is still accepted, nothing narrowed, the output only grew, no annotation flipped`, () => {
-            const current = live.get(old.name);
-            expect(current, `${old.name} still exists`).toBeDefined();
-            const issues: string[] = [];
-            assertSuperset(old.inputSchema as Schema, current!.inputSchema, `${old.name}.in`, issues);
-            if (old.outputSchema !== undefined) assertSuperset(old.outputSchema as Schema, current!.outputSchema, `${old.name}.out`, issues);
-            for (const [k, v] of Object.entries((old.annotations ?? {}) as Record<string, unknown>)) {
-                if (current!.annotations?.[k] !== v) issues.push(`${old.name}.annotations.${k}: ${String(v)} -> ${String(current!.annotations?.[k])}`);
-            }
-            expect(issues.filter((i) => !ACCEPTED_DELTAS.has(i))).toEqual([]);
-        });
-    }
-
-    it('no accepted delta is stale (each one still occurs)', () => {
-        const seen = new Set<string>();
-        for (const old of baseline) {
-            const current = live.get(old.name)!;
-            const issues: string[] = [];
-            assertSuperset(old.inputSchema as Schema, current.inputSchema, `${old.name}.in`, issues);
-            if (old.outputSchema !== undefined) assertSuperset(old.outputSchema as Schema, current.outputSchema, `${old.name}.out`, issues);
-            issues.forEach((i) => seen.add(i));
+    it('grow from one release to the next: a published tool is in every later frozen catalogue', () => {
+        for (let i = 1; i < FROZEN.length; i++) {
+            const earlier = FROZEN[i - 1] as Frozen;
+            const later = FROZEN[i] as Frozen;
+            const names = new Set(later.baseline.map((t) => t.name));
+            expect(earlier.baseline.map((t) => t.name).filter((n) => !names.has(n)), `tools of ${earlier.version} missing from ${later.version}`).toEqual([]);
         }
-        expect([...ACCEPTED_DELTAS].filter((d) => !seen.has(d))).toEqual([]);
+    });
+
+    it('are the only versions an accepted delta is filed under', () => {
+        const versions = FROZEN.map((f) => f.version);
+        expect(Object.keys(ACCEPTED_DELTAS).filter((v) => !versions.includes(v))).toEqual([]);
     });
 });
+
+for (const { version, baseline } of FROZEN) {
+    describe(`tools/list is a superset of the published ${version} catalogue`, () => {
+        const accepted = acceptedFor(version);
+
+        it(`every tool of ${version} still exists`, () => {
+            expect(baseline.map((t) => t.name).filter((name) => !live.has(name))).toEqual([]);
+            expect(live.size).toBeGreaterThanOrEqual(baseline.length);
+        });
+
+        for (const old of baseline) {
+            it(`${old.name}: every ${version} input is still accepted, nothing narrowed, the output only grew, no annotation flipped`, () => {
+                expect(live.has(old.name), `${old.name} still exists`).toBe(true);
+                expect(issuesAgainst(old).filter((i) => !accepted.has(i))).toEqual([]);
+            });
+        }
+
+        it('no accepted delta is stale (each one still occurs)', () => {
+            const seen = new Set(baseline.flatMap(issuesAgainst));
+            expect([...accepted].filter((d) => !seen.has(d))).toEqual([]);
+        });
+    });
+}
 
 describe('the superset rule itself', () => {
     it('reports a removed enum value, a tightened bound, a new required member and a narrowed union', () => {
@@ -141,7 +192,7 @@ describe('the superset rule itself', () => {
         expect(issues).toEqual(["t.in: 'b' became required", 't.in.properties.a: enum value "y" removed', 't.in.properties.a: maxLength tightened 8 -> 4', 't.in.properties.b: minimum introduced (1)']);
         const union: string[] = [];
         assertSuperset({ type: 'string', pattern: '^[0-9a-f]+$' }, { anyOf: [{ type: 'string', pattern: '^[0-9]+$' }, { type: 'array' }] }, 'x', union);
-        expect(union).toEqual(['x: replaced by an anyOf with no member accepting the 1.0.0 schema']);
+        expect(union).toEqual(['x: replaced by an anyOf with no member accepting the published schema']);
         const widened: string[] = [];
         assertSuperset({ type: 'string', pattern: '^[0-9a-f]+$' }, { anyOf: [{ type: 'string', pattern: '^[0-9a-f]+$' }, { type: 'array' }] }, 'x', widened);
         expect(widened).toEqual(['x: widened to anyOf']);

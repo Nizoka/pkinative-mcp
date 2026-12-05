@@ -1,15 +1,14 @@
 /**
- * Shared HTTP test fixture: boots the exact wiring `src/cli.ts` uses in HTTP
- * mode (node:http → `src/http.ts` bridge → `createMcpHandler` with the
- * stateless legacy fallback) on an ephemeral loopback port.
+ * Shared HTTP test fixture: boots the wiring `src/cli.ts` uses in HTTP mode —
+ * the same `createMcpRequestListener` (src/http.ts) over `createMcpHandler`
+ * with the stateless legacy fallback — on an ephemeral loopback port.
  */
 import { createServer as createHttpServer, request as httpRequest, type Agent, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import { createMcpHandler, type McpHttpHandler } from '@modelcontextprotocol/server';
 
-import { guardBearer } from '../src/auth.js';
-import { guardLoopback, RequestTooLargeError, sendWebResponse, toWebRequest, MAX_REQUEST_BODY_BYTES } from '../src/http.js';
+import { createMcpRequestListener, hardenHttpServer, MAX_REQUEST_BODY_BYTES } from '../src/http.js';
 import { createServer } from '../src/server.js';
 
 export interface HttpFixture {
@@ -28,6 +27,8 @@ export interface HttpFixtureOptions {
     readonly maxBodyBytes?: number;
     /** Opt-in bearer token (mirrors PKINATIVE_MCP_HTTP_TOKEN in src/cli.ts). */
     readonly httpToken?: string;
+    /** Override the in-flight body budget (default: `MAX_INFLIGHT_BODY_BYTES`). */
+    readonly maxInflightBodyBytes?: number;
 }
 
 export async function startHttpFixture(opts?: HttpFixtureOptions): Promise<HttpFixture> {
@@ -38,38 +39,20 @@ export async function startHttpFixture(opts?: HttpFixtureOptions): Promise<HttpF
     // The SDK's own body bound follows the fixture cap (A2-045), as src/cli.ts raises it to the documented envelope.
     const handler = createMcpHandler(() => createServer(), { legacy: 'stateless', onerror, maxRequestBodySize: opts?.maxBodyBytes ?? MAX_REQUEST_BODY_BYTES });
     const httpServer: HttpServer = createHttpServer();
+    hardenHttpServer(httpServer);
     await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', () => resolve()));
     const port = (httpServer.address() as AddressInfo).port;
     const origin = `http://127.0.0.1:${port}`;
 
-    // Keep this request handler byte-for-byte in step with the one in src/cli.ts
-    // (404 for non-/mcp, 413 for RequestTooLargeError, 500 otherwise).
-    httpServer.on('request', (req, res) => {
-        void (async () => {
-            try {
-                const path = new URL(req.url ?? '/', origin).pathname;
-                if (path !== '/mcp') {
-                    res.writeHead(404, { 'Content-Type': 'text/plain' });
-                    res.end('Not Found. MCP endpoint is POST /mcp');
-                    return;
-                }
-                const request = await toWebRequest(req, origin, res, opts?.maxBodyBytes !== undefined ? { maxBodyBytes: opts.maxBodyBytes } : undefined);
-                const response = guardLoopback(request) ?? guardBearer(request, opts?.httpToken ?? null) ?? (await handler.fetch(request));
-                await sendWebResponse(res, response);
-            } catch (err) {
-                if (err instanceof RequestTooLargeError) {
-                    if (!res.headersSent) res.writeHead(413, { 'Content-Type': 'text/plain' });
-                    res.end('Payload Too Large');
-                    return;
-                }
-                onerror(err instanceof Error ? err : new Error(String(err)));
-                if (!res.headersSent) {
-                    res.writeHead(500, { 'Content-Type': 'text/plain' });
-                }
-                res.end();
-            }
-        })();
-    });
+    // The production listener itself (src/http.ts), not a copy of it.
+    httpServer.on('request', createMcpRequestListener({
+        handler,
+        origin,
+        httpToken: opts?.httpToken ?? null,
+        onerror,
+        ...(opts?.maxBodyBytes !== undefined ? { maxBodyBytes: opts.maxBodyBytes } : {}),
+        ...(opts?.maxInflightBodyBytes !== undefined ? { maxInflightBodyBytes: opts.maxInflightBodyBytes } : {}),
+    }));
 
     return {
         port,

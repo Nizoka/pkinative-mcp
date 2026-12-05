@@ -65,6 +65,7 @@ What actually ran on the release branch (<OS>, Node <version>, OpenSSL <version>
 | `npm run test:interop` | <N passed — OpenSSL version> |
 | `npx tsx scripts/tool-shape.ts --check` | <tools/list N bytes, instructions N bytes, matches the pinned shape> |
 | `npm run verify:docs` | <N rules, 0 errors, 0 skipped> |
+| `npm run compat:previous` | <the previous release's suite against the current sources: N passed; every exclusion named with its reason in `tests/compat/allow-<previous>.json`> |
 | `npm audit --audit-level=high` | <clean> |
 | Built server over stdio (`node dist/cli.js`) | <handshake, tools/list count, server version, stdout carries JSON-RPC frames only> |
 
@@ -74,8 +75,9 @@ confirmed finding with its fix commit, every waiver with its reason>.
 ## API stability
 
 - `TOOL_API_VERSION`: <`A.B.C` → `X.Y.Z` because … | unchanged because no schema, no wrapper code and no `PKI_*` mapping changed> (docs/API_STABILITY.md).
-- Superset gate: the live catalogue is still a superset of the frozen `tests/_fixtures/tool-shape.v1.0.0.json` —
-  no tool, property or enum value removed, no new `required`, no tighter bound.
+- Superset gate: the live catalogue is still a superset of every frozen `tests/_fixtures/tool-shape.v<version>.json`
+  (v1.0.0 is the first) — no tool, property or enum value removed, no new `required`, no tighter bound.
+- Previous-release suite: <every `behaviour` entry of `tests/compat/allow-<previous>.json` — an assertion of the previous release the server changed on purpose — with its line in the release note, or "none">.
 - Accepted deltas: <every widening (a new optional input, a new enum value, a widened bound), or "none">.
 - `tests/_fixtures/tool-shape.json`: <refreshed deliberately with `npx tsx scripts/tool-shape.ts --write` — what moved | unchanged>.
 - Error codes: <new wrapper codes and the only calls that can return them | unchanged>; documented in `docs/AGENT_CONTRACT.md` §6.
@@ -95,9 +97,9 @@ confirmed finding with its fix commit, every waiver with its reason>.
 
 Agents stop at this draft; everything below is done by the maintainer (`.github/AGENT_RULES.md` rule 8).
 
-1. Push the branch, open the pull request with this body, wait for `ci (22)`, `ci (24)`, `os (windows-latest)`, `os (macos-latest)`, `sample-regression`, `interop (ubuntu-24.04)` and `interop (windows-latest)`, merge.
+1. Push the branch, open the pull request with this body, wait for `ci (22)`, `ci (24)`, `ci (26)`, `windows`, `macos`, `workflow lint`, `compat-previous`, `dependency-review`, `sample-regression`, `interop (ubuntu-24.04)` and `interop (windows-latest)`, merge.
 2. Tag `vX.Y.Z` on the merge commit and publish the GitHub Release (title `vX.Y.Z - <short description>`, body = `release-notes/vX.Y.Z.md`).
-3. Approve the `npm-publish` environment: `publish.yml` re-runs the publish gate and publishes through npm Trusted Publishing, then attaches the SBOM and the attestation to the release. Confirm with `npm view pkinative-mcp version`.
+3. Approve the `npm-publish` environment: `publish.yml` (`guard` → `build` → `publish` → `attest`) re-runs the publish gate, publishes the tarball it packed through npm Trusted Publishing, then attaches six files to the release: the tarball, the runtime SBOM as SPDX and as CycloneDX, the build-toolchain SBOM, the Sigstore bundle of the attestation and `SHA256SUMS`. Confirm with `npm view pkinative-mcp version` and by reading the six names on the release.
 4. Validate and publish `server.json` to the MCP registry.
 5. Import or update the rulesets (`.github/rulesets/main.json`, `.github/rulesets/tags.json`) if they changed — CONTRIBUTING §Branch protection.
 6. Update the `pkinative-mcp` entry of `docs/assets/ecosystem.json` in the sibling repositories (pkinative, pkinative-cli).

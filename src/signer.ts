@@ -37,10 +37,10 @@ import { z } from 'zod';
 
 import { ToolError } from './errors.js';
 import type { ParseContext } from './parse-context.js';
-import { guard, guardAsync, LEGACY_PKCS8_REMEDY, mapPkiError, pkcs12Failure } from './pki-errors.js';
+import { guard, guardAsync, LEGACY_PKCS8_REMEDY, mapPkiError, pkcs12Failure, raiseStrictRefusal } from './pki-errors.js';
 import { LABELS, loadPkiObject, pkiInputSchema, PkiInputSchema, type PkiInputFields } from './pki-input.js';
 import { PASSWORD_INPUT_PROPERTY, PasswordSchema, resolvePassword, secretRequired } from './secrets.js';
-import type { KeyKind, KeyType } from './spki.js';
+import { isSigningKind, type KeyKind, type KeyType } from './spki.js';
 
 export const KEY_TYPES = ['ec-p256', 'ec-p384', 'ec-p521', 'ed25519', 'ed448', 'rsa', 'rsa-pss'] as const;
 export type KeyTypeName = (typeof KEY_TYPES)[number];
@@ -56,6 +56,8 @@ const KEY_TYPE_MAP: Readonly<Record<KeyTypeName, KeyType>> = {
 
 const CURVE_HASH: Readonly<Record<EcCurve, SignatureHash>> = { 'P-256': 'SHA-256', 'P-384': 'SHA-384', 'P-521': 'SHA-512' };
 export const HASHES = ['SHA-1', 'SHA-256', 'SHA-384', 'SHA-512'] as const;
+/** Longest RSA-PSS salt a call may ask for, in bytes (every `saltLength` input, JSON Schema and Zod). */
+export const MAX_PSS_SALT_LENGTH = 512;
 
 /** JSON Schema of the `signer` input object. */
 export const SIGNER_INPUT_SCHEMA = {
@@ -69,7 +71,7 @@ export const SIGNER_INPUT_SCHEMA = {
         keyType: { type: 'string', enum: [...KEY_TYPES], description: 'The type of an ENCRYPTED PKCS#8 key (it reveals its type only once decrypted); not needed when the tool has the matching certificate or public key.' },
         hash: { type: 'string', enum: [...HASHES], description: "Signature hash. Default: the curve's hash for ECDSA (SHA-256/384/512), SHA-256 for RSA; refused for Ed25519 / Ed448 (which hash internally). 'SHA-1' needs allowSha1:true." },
         rsaScheme: { type: 'string', enum: ['pkcs1', 'pss'], description: "REQUIRED for an RSA key: 'pkcs1' (RSASSA-PKCS1-v1_5) or 'pss' (RSA-PSS). An id-RSASSA-PSS key signs with 'pss' only. Refused for non-RSA keys." },
-        saltLength: { type: 'integer', minimum: 0, maximum: 512, description: "RSA-PSS salt length in bytes (rsaScheme:'pss' only; default: the hash length)." },
+        saltLength: { type: 'integer', minimum: 0, maximum: MAX_PSS_SALT_LENGTH, description: "RSA-PSS salt length in bytes (rsaScheme:'pss' only; default: the hash length)." },
     },
 } as const;
 
@@ -81,7 +83,7 @@ export const SignerSchema = z.strictObject({
     keyType: z.enum(KEY_TYPES).optional(),
     hash: z.enum(HASHES).optional(),
     rsaScheme: z.enum(['pkcs1', 'pss']).optional(),
-    saltLength: z.number().int().min(0).max(512).optional(),
+    saltLength: z.number().int().min(0).max(MAX_PSS_SALT_LENGTH).optional(),
 }).superRefine((v, ctx) => {
     if ((v.key === undefined) === (v.p12 === undefined)) {
         ctx.addIssue({ code: 'custom', message: 'pass exactly one of signer.key / signer.p12', path: ['key'] });
@@ -173,6 +175,11 @@ export async function importKeyInput(input: SignerInput, allowSha1: boolean, pas
     if (!encrypted) {
         const info = guard('Cannot read the private key', () => parsePrivateKeyInfo(obj.der, ctx.options));
         if (info.kind === 'unknown') throw new ToolError('UNSUPPORTED_KEY', `The private key algorithm ${info.algorithm.oid} cannot sign through Web Crypto.`, { errorClass: 'unsupported', algorithm: info.algorithm.oid });
+        if (!isSigningKind(info.kind)) {
+            // The engine reads an ML-DSA key and verifies ML-DSA signatures where the host can, but never signs with one.
+            throw new ToolError('UNSUPPORTED_KEY', `An ${info.kind.toUpperCase()} private key cannot sign: pkinative verifies ML-DSA signatures but does not create them.`,
+                { errorClass: 'unsupported', algorithm: info.algorithm.oid, detail: 'PKI_CRYPTO_KEY_UNSUPPORTED' });
+        }
         const algorithm = signatureAlgorithm(input, allowSha1, info.kind, info.curve);
         const signer = await guardAsync('Cannot import the private key', () => importPrivateKey(obj.der, { ...ctx.options, algorithm }));
         return { signer, encrypted, publicKey: derivePublicKey(obj.der) };
@@ -180,7 +187,7 @@ export async function importKeyInput(input: SignerInput, allowSha1: boolean, pas
     if (password === undefined) throw secretRequired('The key is encrypted and');
     const type = input.keyType !== undefined ? KEY_TYPE_MAP[input.keyType] : hint;
     if (type === undefined) {
-        throw new ToolError('KEY_TYPE_REQUIRED', `An encrypted key needs its type before it can be decrypted: pass signer.keyType (${KEY_TYPES.join('|')}), or the matching certificate / public key input.`, { path: 'signer.keyType', remedy: 'keyType' });
+        throw new ToolError('KEY_TYPE_REQUIRED', `An encrypted key needs its type before it can be decrypted: pass signer.keyType (${KEY_TYPES.join('|')}), or the matching certificate / public key input (an ML-DSA key has no type: it cannot sign).`, { path: 'signer.keyType', remedy: 'keyType' });
     }
     const algorithm = signatureAlgorithm(input, allowSha1, type.kind, type.curve);
     // A legacy PKCS#8 key needs the PKCS#8 conversion, not the PKCS#12 one.
@@ -226,6 +233,7 @@ async function loadPkcs12(input: SignerInput, allowSha1: boolean, password: stri
         password,
         ...(rsaAlgorithm !== undefined ? { rsaAlgorithm } : {}),
     }));
+    raiseStrictRefusal(report.reasons, 'Cannot open the PKCS#12 file');
     if (!report.valid) throw pkcs12Failure(report);
     const keys = report.keys.filter((k) => k.signingKey !== undefined);
     const [first] = keys;

@@ -51,18 +51,21 @@ describe('describe_engine', () => {
         expect(out.randomness).toEqual({ engine: 'none', wrapper: 'node:crypto', usedBy: expect.arrayContaining([expect.stringContaining('create_certificate')]) });
         expect(out.defaultLimits).toEqual({ ...DEFAULT_PKI_LIMITS });
         expect(Object.keys(out.defaultLimits)).toHaveLength(22);
+        // The long form of the `limits` input is served here once, not on every tool of the catalogue.
+        expect(Object.keys(out.limitGuards)).toEqual(Object.keys(out.defaultLimits));
+        expect(out.limitGuards['maxDepth']).toBe('The nesting depth of constructed values. (CWE-674)');
         expect(out.caps).toEqual(CAPS);
         expect(out.network).toBe('none');
     });
 
     it('lists the three frozen vocabularies, the wrapper codes, the purposes and the doctrine', async () => {
         const out = await describeEngine({});
-        expect(out.registries.errorCodes).toHaveLength(57);
+        expect(out.registries.errorCodes).toHaveLength(58);
         expect(out.registries.errorCodes.map((e) => e.code)).toEqual([...PKI_ERROR_CODES]);
         expect(out.registries.errorCodes.every((e) => e.code.startsWith('PKI_') && e.errorClass.length > 0 && e.engineClass.startsWith('Pki'))).toBe(true);
         expect(out.registries.reasonCodes).toHaveLength(43);
         expect(out.registries.reasonCodes).toEqual([...PKI_REASON_CODES]);
-        expect(out.registries.diagnosticCodes).toHaveLength(97);
+        expect(out.registries.diagnosticCodes).toHaveLength(111);
         expect(out.registries.diagnosticCodes.map((d) => d.code)).toEqual([...PKI_DIAGNOSTIC_CODES]);
         expect(out.registries.diagnosticCodes.every((d) => d.severity === 'warning' || d.severity === 'info')).toBe(true);
         expect(out.registries.wrapperCodes).toEqual([...WRAPPER_CODE_NAMES]);

@@ -9,7 +9,9 @@ import path from 'node:path';
 
 import { callToolDirect } from '../src/server.js';
 import { MAX_PREVIEW_BYTES } from '../src/caps.js';
-import { decodeAsn1Summary, decodeAsn1Tool, DECODE_ASN1_TOOL, selectNode, tagName } from '../src/tools/decode-asn1.js';
+import { tagName } from '../src/asn1-tags.js';
+import { decodeAsn1Summary, decodeAsn1Tool, DECODE_ASN1_TOOL, selectNode } from '../src/tools/decode-asn1.js';
+import { encryptedKeyWithIterations, mislabelledKeyPem, pemFixtureDer, wrappedKey } from './_crafted-keys.js';
 import { artefactBytes, assertResultClean, assertValidDer, codeOf, errorCodeOf } from './_pki-assert.js';
 import { fixture, fixtureBase64, fixtureBytes, fixtureInput, fixtureText } from './_pki-fixtures.js';
 import { cleanupSandbox, makeSandbox } from './_sandbox.js';
@@ -180,6 +182,55 @@ describe('decode_asn1', () => {
             assertResultClean(result);
             const ok = await decodeAsn1Tool({ input: fixtureInput('leaf.crt.der') });
             expect(ok.diagnosticCounts).toEqual({});
+        });
+
+        it.each([
+            ['leaf.key.der', { maxOidBytes: 1 }, 'inspect_private_key'],
+            ['leaf.key.der', { maxIntegerBytes: 1 }, 'inspect_private_key'],
+            ['plain-keybag.p12', { maxPkcs12Bags: 1 }, 'inspect_pkcs12'],
+            ['leaf.p12', { maxPkcs12KdfIterations: 1 }, 'inspect_pkcs12'],
+        ])('V-003: %s with limits %j is still refused — the caller\'s limits never reach the probe', async (name, limits, remedy) => {
+            for (const extra of [{}, { reencode: true, encoding: 'hex' }, { nodePath: '0', read: 'integer' }]) {
+                const result = await callToolDirect('decode_asn1', { input: { derBase64: fixtureBase64(name) }, limits, ...extra });
+                expect(errorCodeOf(result)).toBe('SECURITY_VIOLATION');
+                expect((result._meta?.['error'] as { data: { remedy: string } }).data.remedy).toBe(remedy);
+                assertResultClean(result);
+            }
+        });
+
+        it('V-003 / V-002: an encrypted key is refused under limits.maxKdfIterations:1, and at 20,000,000 iterations', async () => {
+            for (const [label, args] of [
+                ['maxKdfIterations 1', { input: { derBase64: Buffer.from(pemFixtureDer('leaf.key.enc.pem')).toString('base64') }, limits: { maxKdfIterations: 1 } }],
+                ['20,000,000 iterations', { input: { derBase64: Buffer.from(encryptedKeyWithIterations(20_000_000)).toString('base64') } }],
+            ] as const) {
+                const result = await callToolDirect('decode_asn1', { ...args, reencode: true, encoding: 'hex' });
+                expect(errorCodeOf(result), label).toBe('SECURITY_VIOLATION');
+                assertResultClean(result, label);
+            }
+        });
+
+        it('V-004: a key after a value (allowTrailingData), among values (sequence) or inside one (nodePath, reencode, read) is refused', async () => {
+            const keyDer = Buffer.from(fixtureBytes('leaf.key.der'));
+            const cases: Array<[string, Record<string, unknown>]> = [
+                ['key + newline, allowTrailingData', { input: { derBase64: Buffer.concat([keyDer, Buffer.from('\n')]).toString('base64') }, allowTrailingData: true, nodePath: '2', read: 'octet-string' }],
+                ['certificate + key, sequence', { input: { derBase64: Buffer.concat([Buffer.from(fixtureBytes('leaf.crt.der')), keyDer]).toString('base64') }, sequence: true, maxPreviewBytes: 256 }],
+                ['wrapped key, nodePath + reencode', { input: { derBase64: Buffer.from(wrappedKey()).toString('base64') }, nodePath: '1', reencode: true, encoding: 'hex' }],
+                ['wrapped key, nodePath + read', { input: { derBase64: Buffer.from(wrappedKey()).toString('base64') }, nodePath: '1.2', read: 'octet-string' }],
+                ['key under a CERTIFICATE label', { input: { pem: mislabelledKeyPem() } }],
+            ];
+            for (const [label, args] of cases) {
+                const result = await callToolDirect('decode_asn1', args);
+                expect(errorCodeOf(result), label).toBe('SECURITY_VIOLATION');
+                expect((result._meta?.['error'] as { data: { remedy: string } }).data.remedy, label).toBe('inspect_private_key');
+                assertResultClean(result, label);
+            }
+        });
+
+        it('D-001: a time-stamp request, response and token decode (a messageImprint is not an encrypted key)', async () => {
+            for (const name of ['content.tsq', 'content.tsr', 'content.tst']) {
+                const result = await callToolDirect('decode_asn1', { input: fixtureInput(name), verbosity: 'summary' });
+                expect(result.isError, name).not.toBe(true);
+            }
         });
     });
 

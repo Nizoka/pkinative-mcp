@@ -1,6 +1,6 @@
 # Keys guide — PKCS#8 and PKCS#12 without a key byte leaving (for AI agents and operators)
 
-Applies to pkinative-mcp v1.0.0 · pkinative 1.0.0.
+Applies to pkinative-mcp v1.1.0 · pkinative 1.1.0.
 
 This guide explains how the three key tools — `inspect_private_key`, `inspect_pkcs12` and
 `open_pkcs12` — describe and open key material, the doctrine behind what they refuse, the
@@ -60,7 +60,7 @@ allow-list — the interfaces **are** the allow-list — so no secret byte can r
 
 | View | Members |
 | --- | --- |
-| `PrivateKeyView` | `format: 'pkcs8'`, `version`, `kind` (`ec` `rsa` `rsa-pss` `ed25519` `ed448` `x25519` `x448` `ml-dsa` `unknown`), `curve`, `algorithm` (OID), `attributes[]` (OIDs), `publicKey` (whether one is embedded) |
+| `PrivateKeyView` | `format: 'pkcs8'`, `version`, `kind` (`ec` `rsa` `rsa-pss` `ed25519` `ed448` `ml-dsa-44` `ml-dsa-65` `ml-dsa-87` `unknown` — an X25519 or X448 key reports `unknown`), `curve`, `algorithm` (OID), `attributes[]` (OIDs), `publicKey` (whether one is embedded) |
 | `EncryptedKeyView` | `format: 'encrypted-pkcs8'`, `encryption { scheme, algorithm, pbes2 { iterations, prf, keyBits, cipher, saltBytes } }`, `encryptedBytes` |
 | `MacView` | `kind` (`pbmac1` — RFC 9579 — or `pkcs12-kdf`, the RFC 7292 Appendix B MAC pkinative never verifies), `algorithm`, `iterations`, `pbmac1 { iterations, prf, hmac, keyLength }` |
 | `BagView` | `path`, `kind` (`certBag` `keyBag` `pkcs8ShroudedKeyBag` `crlBag` `secretBag` `safeContentsBag`), `oid`, `friendlyName`, `localKeyId`, `certificate { subject, issuer, serialNumber }` (or `{ unreadable, bytes }`), `crlBytes`, `key` (a `PrivateKeyView` / `EncryptedKeyView` — algorithm and curve, never a byte) |
@@ -85,7 +85,9 @@ a wrong one is `PKI_CRYPTO_DECRYPTION_FAILED` on an encrypted key or SafeContent
 `open_pkcs12` a **report** — `integrity: 'mismatch'` + `PKI_REASON_PKCS12_MAC_MISMATCH`,
 nothing decrypted. The value is never echoed, logged, written to a cache key or a cache file
 (a call carrying a password is never cached, nor any password-accepting tool while the
-variable is set). A tool that does not open a key does not accept a `password` at all.
+variable is set; `inspect_private_key`, `inspect_pkcs12` and `open_pkcs12` are never cached at
+all, since an unencrypted key is a secret without a password, nor are `compute_fingerprint`
+and `convert_pem`, which accept a private key PEM). A tool that does not open a key does not accept a `password` at all.
 
 ## Doctrine: what is refused, and the remedy
 
@@ -99,6 +101,7 @@ variable is set). A tool that does not open a key does not accept a `password` a
 | An encrypted PKCS#8 key imported without its type | `KEY_TYPE_REQUIRED` | `keyType` (`ec-p256` `ec-p384` `ec-p521` `ed25519` `ed448` `rsa` `rsa-pss`): the type is visible only once decrypted, and Web Crypto unwraps into a key for one algorithm. |
 | A key bag whose `localKeyId` matches no certificate | `PKI_REASON_PKCS12_KEY_UNMATCHED` | Re-export with the key's certificate (`openssl pkcs12 -export` writes the localKeyId on both). |
 | A key of a kind Web Crypto does not import as a signing key (DSA, X25519 / X448, a non-NIST curve) or one this runtime refused | `PKI_REASON_PKCS12_KEY_UNSUPPORTED`, `PKI_CRYPTO_KEY_UNSUPPORTED`, `UNSUPPORTED_KEY` | Described, never signed with; try another runtime before concluding the file is at fault. |
+| An ML-DSA private key given as a signer, or to `inspect_private_key { tryImport: true }` | `UNSUPPORTED_KEY` (`data.detail` `PKI_CRYPTO_KEY_UNSUPPORTED`) | pkinative verifies ML-DSA-44 / 65 / 87 signatures where the host's Web Crypto has the algorithm and never creates one, on any runtime. The key is described (`kind: 'ml-dsa-44'` …); sign with EC, RSA, Ed25519 or Ed448. An encrypted ML-DSA key has no `keyType` to name, and the `KEY_TYPE_REQUIRED` refusal says so. |
 | A PUBLIC KEY or a non-PKCS#8 DER fed to `inspect_private_key` | the `PKI_*` cause (`PKI_PEM_UNEXPECTED_LABEL`, `PKI_KEY_STRUCTURE_INVALID`) | Pass the right object to the right tool. |
 | A key fed anywhere else — `convert_pem extractIndex`, `decode_asn1`, `encode_asn1`, `resources/read`, a certificate input | `SECURITY_VIOLATION` (by PEM label and by parsing the DER as PKCS#8 / PKCS#12), or `PKI_PEM_UNEXPECTED_LABEL` | The remedy names `inspect_private_key` / `inspect_pkcs12` / `open_pkcs12`; a refusal never echoes the key ([`convert-pem-private-key-refused.json`](../../examples/convert-pem-private-key-refused.json), [`decode-asn1-private-key-refused.json`](../../examples/decode-asn1-private-key-refused.json), [`inspect-certificate-private-key-refused.json`](../../examples/inspect-certificate-private-key-refused.json)). |
 
@@ -119,6 +122,11 @@ opens the file the same way `open_pkcs12` does — the bag's certificate serves 
 certificate or the issuer, the key signs — with the same refusals (`RSA_SCHEME_REQUIRED`,
 `PKI_KEY_ENCRYPTION_UNSUPPORTED`, `PKI_CRYPTO_DECRYPTION_FAILED`, or `ENGINE_VERDICT` with
 `data.reasons`; `allowUnverifiedIntegrity` is not available on the signer path).
+`strict: true` reaches inside the PKCS#12 composition: the engine refuses the first warning
+it meets while opening the file, and both `open_pkcs12` and a `signer.p12` answer `isError`
+`PKI_STRICT_DIAGNOSTIC`. A reason is not a warning: `strict` never turns a negative
+`open_pkcs12` verdict (`valid: false`, say `PKI_REASON_PKCS12_INTEGRITY_UNVERIFIED`) into an
+error.
 `limits.maxPkcs12Bags` (4 096), `limits.maxKdfIterations` and `limits.maxPkcs12KdfIterations`
 (10 000 000 each, under `PKINATIVE_MCP_MAX_KDF_ITERATIONS`) bound what a hostile file may
 declare — a PKCS#12 declaring 2^31 PBKDF2 iterations would otherwise freeze the reader inside
@@ -138,7 +146,8 @@ openssl pkcs12 -in legacy.p12 -legacy -aes256 -out bundle.pem && openssl pkcs12 
 
 The fixture keys and PKCS#12 files (`leaf.key.{pem,der,enc.pem}`, `rsa.key.*`,
 `ed25519.key.pem`, `leaf.p12`, `rsa.p12`, `ed25519.p12`, `legacy.p12`, `plain-keybag.p12`,
-`nomac.p12`, `certs-only.p12`) were made exactly this way by OpenSSL 3.5.5
+`nomac.p12`, `certs-only.p12`) were made exactly this way by OpenSSL 3.5.5, and the ML-DSA-44
+keys added in 1.1.0 (`mldsa44.key.pem`, `mldsa44.key.enc.pem`) by OpenSSL 4.0.0 / 3.5.5
 ([`tests/fixtures/PROVENANCE.md`](../../tests/fixtures/PROVENANCE.md)); every private key
 there is public **TEST-ONLY** material, password `test-only-password`, and the secret-leak
 suite proves that none of them ever appears in a result.

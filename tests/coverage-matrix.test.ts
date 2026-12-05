@@ -1,8 +1,8 @@
 /**
  * Coverage matrix: the whole pkinative 1.0.0 runtime surface is reached by a
  * named tool. The vendored registry `src/data/pkinative/core-exports.json`
- * (from the engine's frozen API at the v1.0.0 tag) lists 294 exports, 117 of
- * them runtime (`reach: "capability"`). Every one of those 117 must be
+ * (from the engine's frozen API at the v1.0.0 tag) lists 329 exports, 121 of
+ * them runtime (`reach: "capability"`). Every one of those 121 must be
  * imported, by name and not as a type, by a module under `src/`, and every
  * tool module must reach the engine (directly or through a shared module).
  * The engine surface deliberately left out of the inputs is enumerated by
@@ -66,12 +66,12 @@ function reachableModules(file: string, seen = new Set<string>()): Set<string> {
 }
 
 describe('engine surface registry', () => {
-    it('is the frozen pkinative 1.0.0 surface: 294 exports, 117 runtime, 177 type-only', () => {
-        expect(EXPORTS.pkinative).toBe('1.0.0');
-        expect(EXPORTS.counts).toEqual({ exports: 294, capability: 117, typeOnly: 177 });
-        expect(EXPORTS.exports).toHaveLength(294);
-        expect(CAPABILITY).toHaveLength(117);
-        expect(EXPORTS.exports.filter((e) => e.reach === 'type-only')).toHaveLength(177);
+    it('is the frozen pkinative 1.1.0 surface: 329 exports, 121 runtime, 208 type-only', () => {
+        expect(EXPORTS.pkinative).toBe('1.1.0');
+        expect(EXPORTS.counts).toEqual({ exports: 329, capability: 121, typeOnly: 208 });
+        expect(EXPORTS.exports).toHaveLength(329);
+        expect(CAPABILITY).toHaveLength(121);
+        expect(EXPORTS.exports.filter((e) => e.reach === 'type-only')).toHaveLength(208);
     });
 
     it('every runtime export of the registry exists on the installed engine with the declared kind', () => {
@@ -90,7 +90,7 @@ describe('engine surface registry', () => {
     });
 });
 
-describe('117 / 117 runtime exports are reached by a tool', () => {
+describe('121 / 121 runtime exports are reached by a tool', () => {
     const imports = engineImports();
     const all = new Set<string>();
     for (const names of imports.values()) for (const n of names) all.add(n);
@@ -128,7 +128,7 @@ describe('117 / 117 runtime exports are reached by a tool', () => {
         const names = TOOLS.map((t) => t.name).join(' ');
         const NOUN: Readonly<Record<string, RegExp>> = {
             pem: /convert_pem/, oid: /resolve_oid/, fingerprint: /compute_fingerprint/, asn1: /decode_asn1|encode_asn1/,
-            cert: /inspect_certificate|create_certificate/, csr: /inspect_csr|create_csr/, chain: /verify_certificate_chain|build_certificate_path/,
+            cert: /inspect_certificate|create_certificate/, acert: /inspect_attribute_certificate|verify_attribute_certificate_signature/, csr: /inspect_csr|create_csr/, chain: /verify_certificate_chain|build_certificate_path/,
             crl: /inspect_crl|check_crl_revocation/, ocsp: /inspect_ocsp_response|check_ocsp_status/, cms: /sign_cms|verify_cms/, tsp: /create_timestamp_request|verify_timestamp/,
             key: /inspect_private_key/, p12: /inspect_pkcs12|open_pkcs12/, doctor: /describe_engine/, limits: /describe_engine/, schema: /describe_engine|explain_code/, explain: /explain_code/,
         };

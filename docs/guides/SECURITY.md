@@ -55,7 +55,9 @@ the engine does not have — it holds keys, passwords and a filesystem — and b
 | Replayed or substituted OCSP / TSA answers | the nonce must be echoed (`check_ocsp_status nonce` / `requireNonce`, `verify_timestamp request`), the CertID / imprint must match, freshness is judged at `at` | CWE-294 | `PKI_REASON_REVOCATION_MISMATCH`, `PKI_REASON_TSP_REQUEST_MISMATCH`, `PKI_REASON_TSP_IMPRINT_MISMATCH`, `PKI_REASON_REVOCATION_STALE` |
 | Unauthorised OCSP responders | RFC 6960 §4.2.2.2: the CA, a delegate the CA issued with id-kp-OCSPSigning, or an explicit `responderTrusted: true` | — | `responderAuthorized: false` in the verdict |
 | RSA key used under the wrong scheme | no default scheme (`rsaScheme: 'pkcs1' \| 'pss'` required; an id-RSASSA-PSS key signs PSS only) | CWE-757 | `RSA_SCHEME_REQUIRED`, `PKI_REASON_PKCS12_RSA_SCHEME_UNSPECIFIED` |
-| Keys of a kind Web Crypto cannot sign with (DSA, X25519, non-NIST curves, ML-DSA) | parsed and described, never signed with or verified: a refusal, not a silent false | — | `UNSUPPORTED_KEY`, `PKI_CRYPTO_KEY_UNSUPPORTED`, `PKI_REASON_SIGNATURE_NOT_CHECKED` |
+| Keys of a kind Web Crypto cannot sign with (DSA, X25519, non-NIST curves) | parsed and described, never signed with or verified: a refusal, not a silent false | — | `UNSUPPORTED_KEY`, `PKI_CRYPTO_KEY_UNSUPPORTED`, `PKI_REASON_SIGNATURE_NOT_CHECKED` |
+| A post-quantum signature read on a host that cannot check it | ML-DSA-44 / 65 / 87 signatures are verified only where the host's Web Crypto has the algorithm (Node.js 24.7 and later); elsewhere the signature is reported as not checked, never as valid. Nothing signs with ML-DSA; SLH-DSA and ML-KEM public keys are named, their signatures not checked | — | `PKI_REASON_SIGNATURE_NOT_CHECKED` (`errorCode` `PKI_CRYPTO_KEY_UNSUPPORTED`), `PKI_CRYPTO_KEY_UNSUPPORTED`, `UNSUPPORTED_KEY` for an ML-DSA signer |
+| A signature check read as a validation (attribute certificates, OCSP requests) | `verify_attribute_certificate_signature` checks ONE signature and says so in every verdict: `scope: 'signature-only'`, `notChecked[]` (the issuer's path, the validity period, the holder binding, targeting, revocation, a non-CA issuer) — the engine composes no RFC 5755 §5 validation and the server adds none. `inspect_ocsp_request` reports `signature.verified: false` always: no request signature is verified | — | `scope`, `notChecked[]`, `signature.verified`; `describe_engine.refusals` |
 
 Every relaxation is an explicit, named input (`encodingRules`, `pemMode`, `allowSha1`,
 `allowTrailingData`, `allowUnverifiedIntegrity`, `allowCommonNameFallback`,
@@ -84,9 +86,9 @@ and [`../data/diagnostics.json`](../data/diagnostics.json).
 | DNS rebinding against the HTTP transport | bound to `127.0.0.1`; foreign `Host` / `Origin` answered 403; `GET` / `DELETE` 405; a fresh connection-less `Server` per request | CWE-350 |
 | Unauthenticated local access to the HTTP transport | *only when the operator opts in:* `PKINATIVE_MCP_HTTP_TOKEN` (≥ 16 chars, no whitespace; a weaker value aborts startup) makes every `/mcp` request require `Authorization: Bearer <token>`, else 401 + `WWW-Authenticate` (RFC 6750 §3.1); constant-time comparison; never logged | CWE-306 |
 | Listener exhaustion on keep-alive HTTP connections | disconnect detection is attached per response, not per socket | CWE-400 |
-| Diagnostics corrupting the stdio wire | the engine's `console.warn` fallback is never reached: a diagnostic sink is installed on every engine call (the three 1.0.0 entry points without an `onDiagnostic` option are pre-parsed through one) and the rows travel in the result | — |
+| Diagnostics corrupting the stdio wire | the engine's `console.warn` fallback is never reached: a diagnostic sink is installed on every engine call (the verify and check compositions take it directly since pkinative 1.1.0; `build_certificate_path` and `validate_certificate_path`, whose engine entry points have no `onDiagnostic` option, parse every certificate through one first) and the rows travel in the result | — |
 | Information leakage in errors | absolute sandbox paths, the HTTP token, passwords, key bytes and errno details beyond the code never appear in `_meta.error` or on stderr | CWE-209 |
-| A clock-dependent verdict served from the cache | the cache gate refuses an unpinned `at` / `notBefore` / `signingTime`, a `'now'`, a `'random'`, a `path`, a secret, file output, `describe_engine` and `draft_governance_issue`; the key namespace carries the tool API, package and engine versions | — |
+| A clock-dependent verdict served from the cache | the cache gate refuses an unpinned `at` / `notBefore` / `signingTime`, a `'now'`, a `'random'`, a `path`, a secret, file output, `describe_engine`, `draft_governance_issue` the key tools (`inspect_private_key`, `inspect_pkcs12`, `open_pkcs12`) the any-PEM tools (`compute_fingerprint`, `convert_pem`) and any inline input holding private-key material; the key namespace carries the tool API, package and engine versions | — |
 
 ## 5. Limits and ceilings — the fragment every engine tool accepts
 
@@ -118,7 +120,9 @@ and [`../data/diagnostics.json`](../data/diagnostics.json).
 ```
 
 The values above are the engine defaults (`DEFAULT_PKI_LIMITS`, reported by
-`describe_engine.defaultLimits`, CWE-tagged in [`../data/limits.json`](../data/limits.json)).
+`describe_engine.defaultLimits`; what each one bounds, with its CWE, is
+`describe_engine.limitGuards` and [`../data/limits.json`](../data/limits.json) — the per-key
+descriptions of the `limits` input carry the default only).
 Absent keys keep them; `Infinity` is not JSON and there is no "unbounded": "disable" is
 spelled as the ceiling. Raising a bound is always an explicit decision for **trusted input
 only**; the operator decides how far an agent may go by setting the three ceilings in the
@@ -138,10 +142,13 @@ but "use an empty destination" is the documented posture), and remember that eve
 in it is enumerable through `resources/list` and readable through `resources/read`
 (≤ 50 MiB per read) by the same host — **except key material**, which is never listed
 and never served: refused by extension (`.key .p8 .p12 .pfx`) and by **content** anywhere in
-the file (a PEM key after a prefix, hidden among many blocks, a raw DER key behind junk,
-base64 key material in a text file), whatever the name. The same content test guards
-`convert_pem encode` (exactly one DER value) and the content inputs (`content.path` of
-`sign_cms`, `data.path` of `create_timestamp_request`): content is never a key.
+the file (a PEM key after a prefix, hidden among many blocks, a raw DER key behind junk of
+any length or followed by other bytes, a key in a mislabelled PEM block, base64 key material
+in a text file), whatever the name. The scan is linear and its probes use fixed limits, so no
+per-call `limits` relaxes it. The same content test guards `convert_pem` (`encode` wraps
+exactly one DER value, `extractIndex` judges the block's bytes, not its label),
+`decode_asn1` and the content inputs (`content.path` of `sign_cms`, `data.path` of
+`create_timestamp_request`): content is never a key.
 Drop a `.key` or `.p12` in it only for the key and signer tools to read;
 prefer `PKINATIVE_MCP_PASSWORD` to a `password` input for its password.
 
@@ -172,7 +179,9 @@ Both at once is `VALIDATION_ERROR` ("give the password once"); neither when one 
 with `PKI_REASON_PKCS12_MAC_MISMATCH` on `open_pkcs12`) and the value is never echoed. A tool
 that does not open a key does not accept a `password` (its presence is `VALIDATION_ERROR`).
 The value never reaches stdout, stderr, a message, `_meta.error.data`, a cache key or a
-log; the needle tests hold it.
+log; the needle tests hold it. As a last line of defence, every error result is scrubbed of
+the password inputs of its call at the boundary (its code fields excepted). `PKINATIVE_MCP_PASSWORD` is not
+scrubbed: no code path puts it in a message, and a `[REDACTED]` mark over known text would reveal it.
 
 ## 9. Conformant does not mean safe
 
@@ -193,13 +202,16 @@ key export, no writer for PKCS#8 / PKCS#12 / CRL / OCSP response / time-stamp re
 except the opt-in cache, no overwrite, no silent fallback on a bad configuration (a weak
 token, an invalid ceiling or an invalid `PKINATIVE_MCP_AT` exits 1 with one `fatal:` line).
 The supply chain is three runtime dependencies; CI runs CodeQL, OpenSSF Scorecard,
-dependency review, `npm audit`, the OpenSSL gate on Linux, Windows and macOS, and the
-package is published through OIDC Trusted Publishing with provenance, a CycloneDX SBOM and a
-build attestation ([`SECURITY.md`](../../SECURITY.md) → *Release integrity*).
+a blocking dependency review, `npm audit` and OSV-Scanner, a lint of the workflows
+themselves (zizmor, actionlint, REUSE), ClusterFuzzLite over the read tools (not a required
+check), the OpenSSL gate on Linux, Windows and macOS, and the package is published through
+OIDC Trusted Publishing with provenance, SPDX and CycloneDX SBOMs and a build attestation
+([`SECURITY.md`](../../SECURITY.md) → *Supply chain*).
 
 ## 11. Reporting
 
-Privately, via GitHub Security Advisories — see [`SECURITY.md`](../../SECURITY.md).
+Privately, via GitHub private vulnerability reporting or
+[security@pkinative.dev](mailto:security@pkinative.dev) — see [`SECURITY.md`](../../SECURITY.md).
 Engine-level findings (a parser, a verifier, a limit, a `PKI_*` code raised on a valid
 object) belong to
 [Nizoka/pkinative](https://github.com/Nizoka/pkinative/security/advisories/new);

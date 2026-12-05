@@ -1,6 +1,6 @@
 # pkinative-mcp
 
-> **MCP server for PKI — inspect and verify X.509 certificates, CSRs, CRLs, OCSP responses, CMS SignedData and RFC 3161 time-stamps; build and validate certificate chains (RFC 5280 path validation, name and purpose checks, offline CRL and OCSP revocation); create certificates, CSRs, CMS signatures, OCSP and time-stamp requests; open PKCS#8 and PKCS#12 without ever returning a key byte; decode ASN.1, PEM and OIDs** — 34 tools and 7 prompts on the [pkinative](https://github.com/Nizoka/pkinative) engine (zero-dependency, pure TypeScript, Web Crypto for every signature; OpenSSL 3 interoperability validated in CI), for Claude Desktop, Cursor, ChatGPT and any Model Context Protocol client. No network, ever.
+> **MCP server for PKI — inspect and verify X.509 certificates, CSRs, CRLs, OCSP responses, CMS SignedData and RFC 3161 time-stamps; build and validate certificate chains (RFC 5280 path validation, name and purpose checks, offline CRL and OCSP revocation); create certificates, CSRs, CMS signatures, OCSP and time-stamp requests, and read those requests back; read RFC 5755 attribute certificates and check their signature; open PKCS#8 and PKCS#12 without ever returning a key byte; decode ASN.1, PEM and OIDs** — 38 tools and 7 prompts on the [pkinative](https://github.com/Nizoka/pkinative) engine (zero-dependency, pure TypeScript, Web Crypto for every signature; OpenSSL 3 interoperability validated in CI), for Claude Desktop, Cursor and any Model Context Protocol client (ChatGPT only through an HTTPS tunnel you run and secure yourself). No network, ever.
 
 [![npm version](https://img.shields.io/npm/v/pkinative-mcp.svg?logo=npm&color=cb3837)](https://www.npmjs.com/package/pkinative-mcp)
 [![npm downloads](https://img.shields.io/npm/dm/pkinative-mcp.svg?logo=npm)](https://www.npmjs.com/package/pkinative-mcp)
@@ -9,16 +9,21 @@
 [![CI](https://github.com/Nizoka/pkinative-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/Nizoka/pkinative-mcp/actions/workflows/ci.yml)
 [![OpenSSL interoperability](https://github.com/Nizoka/pkinative-mcp/actions/workflows/interop.yml/badge.svg)](https://github.com/Nizoka/pkinative-mcp/actions/workflows/interop.yml)
 [![MCP](https://img.shields.io/badge/MCP-2026--07--28-6f42c1.svg)](https://modelcontextprotocol.io)
-[![pkinative](https://img.shields.io/badge/pkinative-1.0-0a7e8c.svg)](https://github.com/Nizoka/pkinative)
+[![pkinative](https://img.shields.io/badge/pkinative-1.1-0a7e8c.svg)](https://github.com/Nizoka/pkinative)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6.svg?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Nizoka/pkinative-mcp/badge)](https://scorecard.dev/viewer/?uri=github.com/Nizoka/pkinative-mcp)
 [![CodeQL](https://github.com/Nizoka/pkinative-mcp/actions/workflows/codeql.yml/badge.svg)](https://github.com/Nizoka/pkinative-mcp/actions/workflows/codeql.yml)
+[![npm provenance](https://img.shields.io/badge/provenance-signed-blueviolet)](https://docs.npmjs.com/generating-provenance-statements)
+[![three runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-pkinative%20%2B%20MCP%20SDK%20%2B%20zod-brightgreen)](https://www.npmjs.com/package/pkinative-mcp?activeTab=dependencies)
+[![Sponsor: GitHub Sponsors](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Nizoka)
+
+<p align="center"><img src="docs/assets/demo.gif" width="800" alt="Demo, seventeen seconds: an MCP host asks pkinative-mcp, with the tool verify_certificate_chain, whether the chain leaf.pem, inter.pem, root.pem is good for the host wrong.example.test; the server answers NOT OK with the stable reason code PKI_REASON_NAME_MISMATCH and its RFC (RFC 6125 §6), as a verdict (valid: false) and not as an error; the same chain for example.test is OK (valid: true, a path of 3 certificates); then the JSON-RPC tab shows the tools/call frame written to the server's stdin and the compact structuredContent it answers with verbosity: summary. Every line on screen is the answer of the built server over the TEST-ONLY fixtures."></p>
 
 ---
 
 ## ✨ Features
 
-`pkinative-mcp` exposes **34 tools** to any MCP host, in six groups. The **kind** says how the result is shaped: a *read* tool returns facts (`structuredContent`, projectable with `verbosity` / `fields`); a *verdict* tool returns `valid` + `reasons[]` and is **never `isError` for a negative verdict**; an *artefact* tool delivers DER or PEM once, inline or into the sandbox. The last column names the refusal codes an agent branches on (the full table is in [`docs/AGENT_CONTRACT.md`](docs/AGENT_CONTRACT.md#6-error-reference)).
+`pkinative-mcp` exposes **38 tools** to any MCP host, in six groups. The **kind** says how the result is shaped: a *read* tool returns facts (`structuredContent`, projectable with `verbosity` / `fields`); a *verdict* tool returns `valid` + `reasons[]` and is **never `isError` for a negative verdict**; an *artefact* tool delivers DER or PEM once, inline or into the sandbox. The last column names the refusal codes an agent branches on (the full table is in [`docs/AGENT_CONTRACT.md`](docs/AGENT_CONTRACT.md#6-error-reference)).
 
 ### Encodings
 
@@ -42,6 +47,8 @@
 | `check_certificate_purpose` | verdict | May `certificate` be used for `purpose` (serverAuth, clientAuth, codeSigning, emailProtection, timeStamping, ocspSigning, any, or an OID) along `[certificate, ...chain]`? `restrictIssuers` (default true) applies a CA's own EKU to what it issued. | `PKI_REASON_PURPOSE_NOT_PERMITTED` (in `reasons[]`), `VALIDATION_ERROR` |
 | `inspect_csr` | read | The RFC 2986 report of one PKCS#10 request: subject, key, attributes, the extensions requested, whether a challengePassword is present (never its text), and by default the **proof of possession** (`signature.valid`). | `PKI_REASON_SIGNATURE_NOT_CHECKED` (in `reasons[]`), `PKI_X509_*`, `PKI_PEM_UNEXPECTED_LABEL` |
 | `create_csr` | artefact | A PKCS#10 request from `spec` (subject, the extensions to request) signed by `signer`; the public key is derived from a plain key, taken from the PKCS#12 certificate or given as `subjectPublicKey`; the proof of possession is verified **before** the bytes return. | `KEY_MISMATCH`, `RSA_SCHEME_REQUIRED`, `SECRET_REQUIRED`, `KEY_TYPE_REQUIRED`, `VALIDATION_ERROR` |
+| `inspect_attribute_certificate` | read | The RFC 5755 report of one attribute certificate (it binds attributes — a role, a group, a clearance — to a holder and carries no public key): serial, the holder and the AC issuer as *stated*, validity, the signature algorithm, the attributes (the six of §4.4 decoded, any other kept as `unknown`) and the extensions (`auditIdentity`, `targetInformation`, `noRevAvail` included); authentication data is reported by size, never echoed. **Read, not judged**: profile deviations are `PKI_DIAG_AC_*` diagnostics. | `PKI_X509_VERSION_INVALID`, `PKI_X509_ATTRIBUTE_MALFORMED`, `PKI_X509_EXTENSION_MALFORMED` |
+| `verify_attribute_certificate_signature` | verdict | Did the key of `issuer` sign this attribute certificate? **One signature check, nothing more**: every verdict carries `scope: 'signature-only'` and `notChecked[]` — the issuer's path to a trust anchor, the validity period, the holder binding, targeting, revocation, a non-CA issuer. The engine composes no RFC 5755 §5 validation and the server adds none; `valid: true` is not "the attribute certificate is valid". | `PKI_REASON_SIGNATURE_INVALID` (in `reasons[]`), `PKI_X509_VERSION_INVALID`, `PKI_CRYPTO_ALGORITHM_REFUSED`, `PKI_CRYPTO_KEY_UNSUPPORTED` |
 
 ### Paths, CRLs and OCSP
 
@@ -53,6 +60,7 @@
 | `inspect_crl` | read | The RFC 5280 §5 report of one CRL: issuer, updates, CRL number, delta indicator, IDP, entry count (walked, never all decoded), extensions; `find` looks one serial up; `issuer` adds one signature check. | `VALIDATION_ERROR`, `PKI_X509_*`, `PKI_CRYPTO_ALGORITHM_REFUSED` |
 | `check_crl_revocation` | verdict | One `certificate` against one base `crl` (and an optional `delta`) you fetched, at `at`: scope, freshness (`staleTolerance`), the signature verified against `issuer`, the serial looked up. A `delta` whose signature does not verify against `issuer` is not applied: `valid: false` with `PKI_REASON_REVOCATION_UNKNOWN` on `delta`. | `PKI_REASON_REVOKED`, `PKI_REASON_REVOCATION_UNKNOWN` (in `reasons[]`), `VALIDATION_ERROR` (a delta without `deltaCRLIndicator`) |
 | `create_ocsp_request` | artefact | The DER OCSPRequest (RFC 6960) for `certificate` under `issuer`: CertID with SHA-1 (default) or SHA-256, an RFC 8954 `nonce` (`'random'` or hex), `certIdOnly`. **You** POST the bytes to the responder; `summary.nonceHex` / `certIdHex` match the answer. | `VALIDATION_ERROR` |
+| `inspect_ocsp_request` | read | The RFC 6960 §4.1 report of one OCSPRequest — the one `create_ocsp_request` writes, or another client's: every CertID asked about with `certIdHex` (its DER exactly as encoded, the handle to compare with `create_ocsp_request` `summary.certIdHex` or `check_ocsp_status` `certIdHex`), the requestor name as *stated*, the extensions, `nonceHex` and, for a signed request, the signature algorithm and the certificates it carries. `signature.verified` is **always false**: the engine verifies no request signature. | `PKI_X509_STRUCTURE_INVALID`, `PKI_ASN1_TRAILING_DATA`, `PKI_STRICT_DIAGNOSTIC` (with `strict: true`) |
 | `inspect_ocsp_response` | read | The RFC 6960 report of one response: status, responder id, producedAt, every SingleResponse (CertID, status, updates), extensions, embedded certificates, nonce presence; `responder` adds one signature check. | `PKI_*` (`PKI_ASN1_*`, `PKI_X509_*`), `VALIDATION_ERROR` |
 | `check_ocsp_status` | verdict | One `response` for one `certificate`: the CertID recomputed from `issuer`, the signature verified (`responder`, the embedded certificates or the issuer), the signer **authorised** (RFC 6960 §4.2.2.2), status, freshness at `at`, nonce (`nonce`, `requireNonce`). | `PKI_REASON_REVOKED` and the other `PKI_REASON_*` in `reasons[]`, `VALIDATION_ERROR` |
 
@@ -65,6 +73,7 @@
 | `inspect_cms` | read | The RFC 5652 report: content type and length, digest algorithms, embedded certificates, CRL / OCSP counts, every signer (identifier, algorithms, signing time as *claimed*, attributes, time-stamp count, **the signature value** a counter time-stamp stamps); `signerCertificate` adds one key check on the signer `signerIndex` names. | `NOT_FOUND` (a `signerIndex` past the last signer, with `signerCertificate`), `PKI_ASN1_TRAILING_DATA`, `PKI_*` |
 | `amend_cms` | artefact | The one edit a signed message legitimately receives afterwards: `add-unsigned-attribute` (a DER Attribute as hex) or `add-timestamp` (a TimeStampToken or the whole TimeStampResp) on signer `signerIndex`, every signed octet unchanged; the token's imprint is checked against the signature value **before** anything is written. | `VALIDATION_ERROR` (`data.detail` `PKI_REASON_TSP_IMPRINT_MISMATCH`), `NOT_FOUND`, `PKI_API_MISUSE` |
 | `create_timestamp_request` | artefact | The RFC 3161 TimeStampReq you POST to a TSA yourself: imprint over `data` or `digestHex` (SHA-256 / 384 / 512), `nonce` (`'random'`, decimal or hex), `policy`, `certReq`. | `VALIDATION_ERROR` (a digest of the wrong length) |
+| `inspect_timestamp_request` | read | The RFC 3161 §2.4.1 report of a TimeStampReq (`.tsq`) — the one `create_timestamp_request` writes, or another client's: version, the message imprint asked to be stamped (algorithm + hex digest), the TSA policy (null = the TSA chooses), the nonce (decimal, or null), `certReq`, the extensions. It reads what is *asked*; whether a token answers it is `verify_timestamp`'s verdict (pass the same bytes as its `request`). | `PKI_CMS_STRUCTURE_INVALID`, `PKI_CMS_VERSION_UNSUPPORTED`, `PKI_STRICT_DIAGNOSTIC` (with `strict: true`) |
 | `inspect_timestamp` | read | A TimeStampResp, a TimeStampToken or a bare TSTInfo (auto-detected, or `as`): status, policy, imprint, serial, genTime, accuracy, nonce, the TSA name as *stated*, the CMS envelope. Parsing proves nothing. | `PKI_*`, `PKI_STRICT_DIAGNOSTIC` (with `strict: true`) |
 | `verify_timestamp` | verdict | `token` or `response` judged against what **you** say was stamped (`request`, `data` or `digestHex` — at least one), the TSA signature, its chain to your anchors at `at` with a critical timeStamping EKU, and revocation from the bytes you supply. | `PKI_REASON_TSP_IMPRINT_MISMATCH`, `PKI_REASON_TSP_NOT_GRANTED` and the other `PKI_REASON_*` in `reasons[]`, `VALIDATION_ERROR` |
 
@@ -80,17 +89,17 @@
 
 | Tool | Kind | What it does | Key refusal codes |
 | ---- | ---- | ------------ | ----------------- |
-| `describe_engine` | engine | Offline preflight: versions, the host's Web Crypto capabilities, the engine's 22 default limits, the operator ceilings, every server cap, sandbox / cache / pinned-instant state, the 57 `PKI_*` / 43 `PKI_REASON_*` / 97 `PKI_DIAG_*` vocabularies, the 21 wrapper codes, the doctrine refusals and the deliberately unexposed engine surface. `network` is always `'none'`. Never cached. | `VALIDATION_ERROR` |
-| `explain_code` | explain | Any code this server can emit, explained from the registries vendored at the pkinative v1.0.0 tag (class, standard, CWE, remedy, the MCP input that lifts it); `list: true` enumerates one vocabulary. | `NOT_FOUND` |
+| `describe_engine` | engine | Offline preflight: versions, the host's Web Crypto capabilities, the engine's 22 default limits and what each one bounds (`limitGuards`, with its CWE), the operator ceilings, every server cap, sandbox / cache / pinned-instant state, the 58 `PKI_*` / 43 `PKI_REASON_*` / 111 `PKI_DIAG_*` vocabularies, the 21 wrapper codes, the doctrine refusals and the deliberately unexposed engine surface. `network` is always `'none'`. Never cached. | `VALIDATION_ERROR` |
+| `explain_code` | explain | Any code this server can emit, explained from the registries vendored at the pkinative v1.1.0 tag (class, standard, CWE, remedy, the MCP input that lifts it); `list: true` enumerates one vocabulary. | `NOT_FOUND` |
 | `draft_governance_issue` | governance | A **local** GitHub issue draft plus a compliance report for pkinative, pkinative-cli or pkinative-mcp — never submitted; a human files it under their own identity. | `GOVERNANCE_VIOLATION`, `MISSING_OUTPUT_PATH`, `INVALID_EXTENSION`, `OUTPUT_EXISTS`, `SECURITY_VIOLATION` |
 
 **What every tool guarantees:**
 
 - 🌐 **No network, ever** — no CRL / OCSP / AIA / TSA fetch, no telemetry, no GitHub, no URL from any argument, no operator-configurable endpoint. Revocation evidence and time-stamp tokens are **inputs**; `create_ocsp_request` and `create_timestamp_request` produce bytes **you** transport. Every tool advertises `openWorldHint: false`.
 - 🔑 **No key byte leaves** — signing keys are non-extractable Web Crypto handles; every key / PKCS#12 report is an allow-list view; key-bearing files (`.key .p8 .p12 .pfx`) are never written and never served as resources; `convert_pem`, `decode_asn1` and `encode_asn1` refuse private-key material. There is no key generation and no key export.
-- 🧭 **Verdicts are reports, errors are refusals** — a negative verdict is `valid: false` + `reasons[]` with the engine's `PKI_REASON_*` codes (43 of them); `isError` is reserved for an input the engine refuses (one of the 57 `PKI_*` codes, passed through verbatim with `data.errorClass` and a remedy) or a wrapper refusal (21 codes, each with a remedy). Branch on the code, never on the message.
-- 📐 **Doctrine, surfaced not hidden** — SHA-1 only with `allowSha1: true`; RSA needs an explicit `rsaScheme` (`'pkcs1'` | `'pss'`, no default); PBES2 and PBMAC1 only (a legacy RC2 / 3DES PKCS#12 is refused with the OpenSSL 3.4 conversion remedy); DSA and ML-DSA are parsed, never verified; diagnostics (97 `PKI_DIAG_*` codes) are not errors unless `strict: true`; the engine's 22 limits raise per call and never above the operator ceilings.
-- 🪙 **Token-frugal** — read and verdict tools accept `verbosity: 'summary'` and `fields: [...]`; artefacts arrive **once** as an embedded `resource` block or a `resource_link`, never duplicated into `structuredContent`.
+- 🧭 **Verdicts are reports, errors are refusals** — a negative verdict is `valid: false` + `reasons[]` with the engine's `PKI_REASON_*` codes (43 of them); `isError` is reserved for an input the engine refuses (one of the 58 `PKI_*` codes, passed through verbatim with `data.errorClass` and a remedy) or a wrapper refusal (21 codes, each with a remedy). Branch on the code, never on the message.
+- 📐 **Doctrine, surfaced not hidden** — SHA-1 only with `allowSha1: true`; RSA needs an explicit `rsaScheme` (`'pkcs1'` | `'pss'`, no default); PBES2 and PBMAC1 only (a legacy RC2 / 3DES PKCS#12 is refused with the OpenSSL 3.4 conversion remedy); DSA is parsed, never verified; ML-DSA-44 / 65 / 87 signatures are verified where the host's Web Crypto has the algorithm (Node.js 24.7 and later) — elsewhere `verify_certificate_chain` answers `PKI_REASON_SIGNATURE_NOT_CHECKED` and a tool that checks signatures one at a time (`inspect_certificate` with `checkSelfSignature`, `validate_certificate_path`) refuses with `PKI_CRYPTO_KEY_UNSUPPORTED`, never a false valid — and nothing signs with ML-DSA (`UNSUPPORTED_KEY`); an attribute certificate is read and its signature checked, RFC 5755 §5 validation is not composed; diagnostics (111 `PKI_DIAG_*` codes) are not errors unless `strict: true`, which the verdict compositions honour too (`isError` `PKI_STRICT_DIAGNOSTIC`, never `valid: false`); the engine's 22 limits raise per call and never above the operator ceilings.
+- 🪙 **Token-frugal** — read and verdict tools accept `verbosity: 'summary'` and `fields: [...]`; artefacts arrive **once** — an embedded `resource` block, a `resource_link` in file mode, or `structuredContent.hex` with `encoding: 'hex'` — never twice.
 - 🔁 **Reproducible on request** — pin `at`, `notBefore`, `signingTime`, `serialNumber` and `nonce` (or let the operator pin the instant with `PKINATIVE_MCP_AT`) and an artefact or a verdict is a pure function of its inputs; `structuredContent.sha256` is the proof ([`docs/guides/REPRODUCIBLE.md`](docs/guides/REPRODUCIBLE.md)).
 - 🧪 **OpenSSL 3 is the judge** — every artefact the server writes is read back by OpenSSL 3.x in CI (23 conformant artefacts, 5 refused canaries, 12 command families), blocking on Linux and Windows.
 
@@ -113,10 +122,10 @@ The server also ships **seven MCP prompts** — `governance_contract`, `draft_is
 `pkinative-mcp` inherits every guarantee of the underlying engine:
 
 - **Zero runtime dependencies in the engine** — pure TypeScript, no native bindings; Web Crypto for every signature, so no secret-dependent arithmetic runs in JavaScript (this server adds only the MCP SDK and zod: three runtime dependencies in total).
-- **RFC 5280 path validation** (building, §6.1 validation, name constraints, policies), **RFC 6125 names**, **RFC 6960 OCSP**, **RFC 5652 CMS**, **RFC 3161 time-stamps**, **RFC 2986 CSRs**, **RFC 5958 / 8018 PKCS#8 with PBES2**, **RFC 7292 / 9579 PKCS#12 with PBMAC1**, strict X.690 DER with opt-in BER.
+- **RFC 5280 path validation** (building, §6.1 validation, name constraints, policies), **RFC 6125 names**, **RFC 6960 OCSP**, **RFC 5652 CMS**, **RFC 3161 time-stamps**, **RFC 2986 CSRs**, **RFC 5755 attribute certificates** (read, and one signature check), **RFC 5958 / 8018 PKCS#8 with PBES2**, **RFC 7292 / 9579 PKCS#12 with PBMAC1**, strict X.690 DER with opt-in BER.
 - **22 named, CWE-tagged limits** on every parser loop — raised only by explicit input, never silently.
-- **A frozen vocabulary** — 57 `PKI_*` error codes, 43 `PKI_REASON_*` verdict reasons and 97 `PKI_DIAG_*` diagnostics, vendored at the v1.0.0 tag and passed through verbatim.
-- **What it will NOT do:** no key generation, no key export, no writer for PKCS#8 / PKCS#12 / CRL / OCSP response / time-stamp response, no DSA / ML-DSA verification, **no network access, ever**.
+- **A frozen vocabulary** — 58 `PKI_*` error codes, 43 `PKI_REASON_*` verdict reasons and 111 `PKI_DIAG_*` diagnostics, vendored at the v1.1.0 tag and passed through verbatim.
+- **What it will NOT do:** no key generation, no key export, no writer for PKCS#8 / PKCS#12 / CRL / OCSP response / time-stamp response, no DSA verification, no ML-DSA signature, no RFC 5755 §5 validation of an attribute certificate, no verification of an OCSP request signature, **no network access, ever**.
 
 ---
 
@@ -131,7 +140,7 @@ npm install -g pkinative-mcp
 pkinative-mcp
 ```
 
-Requirements: **Node.js ≥ 22** (the engine's floor is `^22.22.2 || ^24.14.1 || >=25.8.2`; `describe_engine.capabilities.nodeFloorSatisfied` tells you). From source: `git clone https://github.com/Nizoka/pkinative-mcp.git && cd pkinative-mcp && npm ci --ignore-scripts && npm run build && node dist/cli.js`.
+Requirements: **Node.js ≥ 22**, inside the engine's range — `engines.node` is `^22.22.2 || ^24.14.1 || ^25.8.2 || >=26.0.0`, the range of pkinative 1.1.0, so Node.js 22.22.2+, 24.14.1+, 25.8.2+ and 26 are in and the earlier patch levels of each line are out (`describe_engine.capabilities.nodeFloorSatisfied` tells you). ML-DSA signatures are verified on Node.js 24.7 and later only. From source: `git clone https://github.com/Nizoka/pkinative-mcp.git && cd pkinative-mcp && npm ci --ignore-scripts && npm run build && node dist/cli.js`.
 
 ---
 
@@ -157,7 +166,13 @@ Edit `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) o
 
 ### Claude Code
 
-`.mcp.json` at the root of the project (the repository ships one that drives the **built** server from `dist/cli.js`):
+One command, with the sandbox as an **absolute** path (the server refuses to start on a relative one):
+
+```bash
+claude mcp add --transport stdio --env PKINATIVE_MCP_OUTPUT_DIR=/absolute/path/to/mcp-pki pkinative -- npx -y pkinative-mcp
+```
+
+Or `.mcp.json` at the root of the project:
 
 ```json
 {
@@ -166,11 +181,15 @@ Edit `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) o
       "type": "stdio",
       "command": "npx",
       "args": ["-y", "pkinative-mcp"],
-      "env": { "PKINATIVE_MCP_OUTPUT_DIR": "${CLAUDE_PROJECT_DIR}/.mcp-pki" }
+      "env": { "PKINATIVE_MCP_OUTPUT_DIR": "/absolute/path/to/mcp-pki" }
     }
   }
 }
 ```
+
+Do not write `${CLAUDE_PROJECT_DIR}` there: Claude Code sets that variable in the environment of the server it starts, not in its own, so in a project `.mcp.json` the text reaches the server unexpanded and the server refuses it as a relative path. `${VAR}` and `${VAR:-default}` are expanded from the environment Claude Code itself runs in: a team can commit `"${PKINATIVE_MCP_OUTPUT_DIR:-/absolute/path/to/mcp-pki}"` and let each developer export their own absolute path. Leave `env` out to run on inline PEM / base64 only.
+
+The repository's own `.mcp.json` drives the **built** server through `scripts/mcp-dev.mjs`, which resolves the sandbox to the absolute path of `test-output/mcp-sandbox` before it loads `dist/cli.js`.
 
 ### Cursor / Continue / Zed / Windsurf / Cline / Roo Code
 
@@ -209,7 +228,9 @@ Any MCP-compatible client that supports stdio servers will work. Use the same `c
 
 ### 🌐 Supported AI Ecosystem & Clients
 
-`pkinative-mcp` is designed for MCP-native environments and works with clients that support MCP over stdio or Streamable HTTP: Claude Desktop, Claude Code, Cursor, Continue, Zed, Windsurf, Cline, Roo Code, VS Code, ChatGPT (Streamable HTTP), the MCP Inspector, and any client built on the MCP TypeScript / Python SDKs. Because the server never opens a socket of its own, it is also safe to run inside air-gapped or egress-restricted hosts — which is where PKI material usually lives.
+`pkinative-mcp` is designed for MCP-native environments and works with clients that support MCP over stdio or Streamable HTTP: Claude Desktop, Claude Code, Cursor, Continue, Zed, Windsurf, Cline, Roo Code, VS Code, the MCP Inspector, and any client built on the MCP TypeScript / Python SDKs. Because the server never opens a socket of its own, it is also safe to run inside air-gapped or egress-restricted hosts — which is where PKI material usually lives.
+
+**ChatGPT is not a turnkey client.** A ChatGPT connector calls a public HTTPS URL, and the HTTP transport of this server binds `127.0.0.1` only, behind a `Host` / `Origin` guard. Reaching it from ChatGPT therefore takes an HTTPS tunnel or reverse proxy that you run and secure yourself: it must present a loopback `Host` to the server (anything else is answered 403), and `PKINATIVE_MCP_HTTP_TOKEN` must be set, because the tunnel puts the endpoint on the public internet. Nothing in this package opens, configures or secures that tunnel for you.
 
 It is the third server of the "native" family, after [pdfnative-mcp](https://github.com/Nizoka/pdfnative-mcp) (PDF) and [zipnative-mcp](https://github.com/Nizoka/zipnative-mcp) (ZIP): the same thin-wrapper architecture, the same sandbox, cache, projection and governance conventions, the same human-in-the-loop rules. The same engine is on the command line as [pkinative-cli](https://github.com/Nizoka/pkinative-cli).
 
@@ -221,8 +242,8 @@ The server is built on the MCP TypeScript SDK v2 (`@modelcontextprotocol/server`
 - **Cache hints** — `tools/list` and `prompts/list` are `public` with a 24 h `ttlMs`, `server/discover` is `public` for 1 h, and `resources/list` / `resources/templates/list` / `resources/read` are `private` with `ttlMs: 0` (sandbox files are per-host user data).
 - **Protocol errors** — `tools/call` with an unknown tool name is a JSON-RPC error (`-32602`, `[UNKNOWN_TOOL] Unknown tool: …`) rather than an `isError` result, and an unknown resource URI is `-32602` (Invalid params), as the specification requires; `isError: true` is reserved for execution failures.
 - **Automatic legacy fallback** — a client that opens with `initialize` is served through the SDK's legacy path on both stdio and HTTP for every revision the SDK negotiates: **2024-10-07, 2024-11-05, 2025-03-26, 2025-06-18 and 2025-11-25** (legacy) next to **2026-07-28** (modern). Nothing changes for existing hosts.
-- **HTTP** — `POST /mcp` only; `GET` / `DELETE /mcp` answer **405** (no SSE resumability; the server is stateless). Bound to `127.0.0.1` with a `Host` / `Origin` guard (foreign values → 403); `PKINATIVE_MCP_HTTP_TOKEN` adds an opt-in bearer-token gate (`401` + `WWW-Authenticate` without it); bodies above 256 MiB → 413.
-- **stdio** — the frame cap is **256 MiB** so a multi-MiB base64 CMS message or PKCS#12 fits in one `tools/call`; as in every SDK release, a request sent before `initialize` is dropped without a reply on the legacy path.
+- **HTTP** — `POST /mcp` only; `GET` / `DELETE /mcp` answer **405** (no SSE resumability; the server is stateless). Bound to the loopback only — `127.0.0.1`, and `[::1]` where the host has IPv6, so `http://localhost:<port>/mcp` works wherever `localhost` resolves — with a `Host` / `Origin` guard (foreign values → 403); `PKINATIVE_MCP_HTTP_TOKEN` adds an opt-in bearer-token gate (`401` + `WWW-Authenticate` without it). Both are judged on the headers **before any body byte is read** (the connection is then closed). Bodies above 256 MiB → 413 (a declared `Content-Length` is refused before reading); request bodies held at once are bounded to 512 MiB in all (→ 503 + `Retry-After: 1`); a malformed request target → 400. Headers must arrive within 15 s and a whole request within 120 s. On SIGINT / SIGTERM the requests in flight get 5 s to finish.
+- **stdio** — the frame cap is **256 MiB** so a multi-MiB base64 CMS message or PKCS#12 fits in one `tools/call`; when the input ends, the requests already accepted are answered before the server exits (within 60 s), so `node dist/cli.js < requests.jsonl` gets every answer; as in every SDK release, a request sent before `initialize` is dropped without a reply on the legacy path.
 - **Output schemas** — every `structuredContent` validates against the tool's `outputSchema` (a 2026-07-28 MUST), including `verbosity: 'summary'` and `fields` projections: the read and verdict tools declare projectable schemas (all properties optional, `additionalProperties: false` kept). Input schemas carry no `$schema` keyword and no `$ref` by policy (some hosts forward `inputSchema` to function-calling APIs that reject unknown keywords). `serverInfo` carries `websiteUrl`; the resource template is `pkinative://output/{+path}`.
 
 The `tools/call` payload (`content`, `structuredContent`, `isError`) is identical between the 2026-07-28 path and the legacy path; `tests/http-modern.test.ts` asserts it, and `tests/schema-conformance.test.ts` validates `structuredContent` with the SDK's JSON Schema 2020-12 validator.
@@ -230,7 +251,7 @@ The `tools/call` payload (`content`, `structuredContent`, `isError`) is identica
 | Client                                                   | Transport        | Protocol negotiated                                 |
 | -------------------------------------------------------- | ---------------- | --------------------------------------------------- |
 | Claude Desktop, Cursor, Continue, Zed, Windsurf, Cline   | stdio            | legacy `initialize` (2024-xx / 2025-xx) — unchanged |
-| ChatGPT and other Streamable HTTP hosts                  | HTTP `POST /mcp` | legacy stateless streamable HTTP — unchanged        |
+| Streamable HTTP hosts on the same machine; ChatGPT only through an operator-run HTTPS tunnel | HTTP `POST /mcp` (loopback) | legacy stateless streamable HTTP — unchanged |
 | MCP 2026-07-28 clients (SDK v2 `Client`, current MCP Inspector) | stdio / HTTP | `server/discover`, cache hints, `_meta` envelope |
 
 Compatibility matrix — every negotiated revision, on both transports, with the test that proves it:
@@ -251,7 +272,7 @@ All nine are declared in [`server.json`](server.json), read **once** at boot; an
 | Variable | Default | Meaning |
 | -------- | ------- | ------- |
 | `PKINATIVE_MCP_OUTPUT_DIR` | *(unset)* | Absolute path of the **one** sandbox directory: every `path` input (PKI objects, content, keys) is read from it and `outputMode: 'file'` outputs are written under it (exclusive create — never overwritten). The **real** path of every file read and of every parent written must stay inside it: a symlink or junction planted in the sandbox is `SECURITY_VIOLATION` on both sides. Key-bearing files (`.key .p8 .p12 .pfx`) are read by the key tools only, never written, never served as resources — and `resources/*` refuse key material by **content** too, whatever the name. Unset ⇒ every tool works on inline PEM / base64 only. |
-| `PKINATIVE_MCP_CACHE_DIR` | *(unset)* | Opt-in content-addressed response cache (SHA-256 keyed, 1 h TTL, 256 MiB LRU, plaintext at rest; key namespaced by tool API, package and engine version). Never caches a `path` input, file output, a call carrying a `password` or a `signer`, a `'random'` serial or nonce, a `'now'` or unpinned instant, `describe_engine` or `draft_governance_issue` — nor any password-accepting tool while `PKINATIVE_MCP_PASSWORD` is set; a hit carries `_meta.cached: true`. |
+| `PKINATIVE_MCP_CACHE_DIR` | *(unset)* | Opt-in content-addressed response cache (SHA-256 keyed, 1 h TTL from the write, 256 MiB evicted least recently used first, atomic writes, plaintext at rest; key namespaced by tool API, package, engine and Node.js version and the operator ceilings). Never caches a `path` input, file output, a call carrying a `password` or a `signer`, a `'random'` serial or nonce, a `'now'` or unpinned instant, `describe_engine` or `draft_governance_issue` — nor any password-accepting tool while `PKINATIVE_MCP_PASSWORD` is set; a hit carries `_meta.cached: true`. |
 | `PKINATIVE_MCP_PORT` | *(unset → stdio)* | When set to a valid port (1–65535), serves Streamable HTTP on `http://127.0.0.1:<port>/mcp` instead of stdio; any other value refuses to start. Request bodies up to 256 MiB are accepted (**413** above). Loopback only, DNS-rebinding protection (foreign `Host` / `Origin` → **403**), `GET` / `DELETE` → 405. **No authentication unless `PKINATIVE_MCP_HTTP_TOKEN` is set** — other local processes can reach the endpoint. |
 | `PKINATIVE_MCP_HTTP_TOKEN` | *(unset)* | *(secret)* Opt-in bearer token for the HTTP transport (≥ 16 characters, no whitespace — a weaker value aborts startup). When set, every `/mcp` request must carry `Authorization: Bearer <token>`; otherwise **401** + `WWW-Authenticate: Bearer realm="pkinative-mcp"` (with `error="invalid_token"` only when credentials were sent — RFC 6750 §3.1). Compared constant-time, never logged. |
 | `PKINATIVE_MCP_PASSWORD` | *(unset)* | *(secret)* The operator-side password of the encrypted PKCS#8 key or PKCS#12 file the tools open — it keeps the secret out of the model transcript. It counts as the password of **every** password-accepting tool (`inspect_private_key`, `inspect_pkcs12`, `open_pkcs12`, the `signer` of the signing tools): "describe without a password" needs it unset. Exclusive with the per-call `password` input (both at once is `VALIDATION_ERROR`). Never logged; only its presence is reported at startup. |
@@ -266,11 +287,11 @@ All nine are declared in [`server.json`](server.json), read **once** at boot; an
 
 ## 🛠 Tool reference
 
-Every PKI object input is an object with **exactly one** of `pem` (RFC 7468 text), `derBase64` (the DER as base64, exactly once — no `data:` URI, not PEM) or `path` (relative, inside the sandbox; `.pem .crt .cer .der .csr .p10 .crl .p7s .p7b .p7c .p7m .cms .p12 .pfx .key .p8 .pub .ocsp .ors .orq .tsq .tsr .tst .bin .asn1`). Every engine-touching tool takes the `PARSE` fragment (`encodingRules`, `pemMode`, `strict`, `limits`); the read and verdict tools take `verbosity` and `fields`; the artefact tools take `outputMode`, `outputPath` and `encoding`. The fragments are described in [Shared input fragments](#-shared-input-fragments). Error results: `content[0].text = "<tool> failed [CODE]: message"`, `isError: true`, `_meta.error = { code, message, data? }`. Full input / output schemas are advertised by `tools/list`; the consumer contract — catalogue, decision tree, recipes and the complete error table — is [`docs/AGENT_CONTRACT.md`](docs/AGENT_CONTRACT.md). Every example below is an executable call from [`examples/`](examples/) or a tool's `_meta.examples` (the `fixtures/…` paths are the TEST-ONLY PKI the examples runner copies into the sandbox; `test-only-password` is their published password).
+Every PKI object input is an object with **exactly one** of `pem` (RFC 7468 text), `derBase64` (the DER as base64, exactly once — not PEM; a `data:…;base64,` prefix is stripped, never needed) or `path` (relative, inside the sandbox; `.pem .crt .cer .der .csr .p10 .crl .p7s .p7b .p7c .p7m .cms .p12 .pfx .key .p8 .pub .ocsp .ors .orq .tsq .tsr .tst .bin .asn1`). Every engine-touching tool takes the `PARSE` fragment (`encodingRules`, `pemMode`, `strict`, `limits`); the read and verdict tools take `verbosity` and `fields`; the artefact tools take `outputMode`, `outputPath` and `encoding`. The fragments are described in [Shared input fragments](#-shared-input-fragments). Error results: `content[0].text = "<tool> failed [CODE]: message"`, `isError: true`, `_meta.error = { code, message, data? }`. Full input / output schemas are advertised by `tools/list`; the consumer contract — catalogue, decision tree, recipes and the complete error table — is [`docs/AGENT_CONTRACT.md`](docs/AGENT_CONTRACT.md). Every example below is an executable call from [`examples/`](examples/) or a tool's `_meta.examples` (the `fixtures/…` paths are the TEST-ONLY PKI the examples runner copies into the sandbox; `test-only-password` is their published password).
 
 ### `convert_pem`
 
-The RFC 7468 layer ([catalogue](docs/AGENT_CONTRACT.md#1-tool-catalogue-34-tools)). **Inputs:** `mode` (`decode` | `encode`), `input` (PKI_INPUT; `encode` takes exactly one DER value), `label`, `extractIndex`, PARSE, PROJECTION, OUTPUT (`encoding` der / pem / hex). **Output:** `blocks[]` (index, label, sizeBytes, offset, sha256), `count`, `extracted`, and the `artefact` when a block is extracted or DER is wrapped. **Codes:** `SECURITY_VIOLATION` (a private-key block, or key material anywhere in the input — a key behind a prefix or among other blocks included — under any label), `NOT_FOUND` (an index past the last block), `VALIDATION_ERROR`, `PKI_PEM_UNEXPECTED_LABEL`, `PKI_PEM_*`.
+The RFC 7468 layer ([catalogue](docs/AGENT_CONTRACT.md#1-tool-catalogue-38-tools)). **Inputs:** `mode` (`decode` | `encode`), `input` (PKI_INPUT; `encode` takes exactly one DER value), `label`, `extractIndex`, PARSE, PROJECTION, OUTPUT (`encoding` der / pem / hex). **Output:** `blocks[]` (index, label, sizeBytes, offset, sha256), `count`, `extracted`, and the `artefact` when a block is extracted or DER is wrapped. **Codes:** `SECURITY_VIOLATION` (a private-key block, or key material anywhere in the input — a key behind a prefix or among other blocks included — under any label), `NOT_FOUND` (an index past the last block), `VALIDATION_ERROR`, `PKI_PEM_UNEXPECTED_LABEL`, `PKI_PEM_*`.
 
 ```jsonc
 { "mode": "decode", "input": { "path": "fixtures/leaf.crt.pem" }, "label": "CERTIFICATE", "extractIndex": 0, "encoding": "hex", "fields": ["extracted", "artefact"] }
@@ -387,6 +408,22 @@ A PKCS#10 request. **Inputs:** `spec` (`subject`, `extensions` — subjectAltNam
 }
 ```
 
+### `inspect_attribute_certificate`
+
+The RFC 5755 report of one attribute certificate — read, not judged. **Inputs:** `attributeCertificate` (PKI_INPUT; an `ATTRIBUTE CERTIFICATE` PEM block or DER), `rawExtensions`, PARSE, PROJECTION. **Output:** `version` (always 2), `serialNumber` (`hex`, `decimal`), `holder` (`baseCertificateId`, `entityName`, `objectDigestInfo` — as stated) + `holderString`, `issuer` (`form`, `name`, `issuerName`, `baseCertificateId`, `objectDigestInfo`) + `issuerString`, `signatureAlgorithm`, `validity`, `attributes[]` (`kind`, `oid`, `name`, `valueCount` and the decoded members of the six RFC 5755 §4.4 kinds; authentication data by size, never echoed), `extensions[]` (`auditIdentity`, `targetInformation`, `noRevAvail` included), `issuerUniqueId` (present or not), `sizeBytes`. **Codes:** `PKI_X509_VERSION_INVALID` (not a v2 attribute certificate — a public-key certificate is `inspect_certificate`'s input, a request `inspect_csr`'s), `PKI_X509_ATTRIBUTE_MALFORMED` (a §4.4 attribute that does not match its syntax), `PKI_X509_EXTENSION_MALFORMED` (`rawExtensions: true` is the way past); profile deviations come back as `PKI_DIAG_AC_*` diagnostics. The signature is `verify_attribute_certificate_signature`'s question; RFC 5755 §5 validation is not implemented upstream.
+
+```jsonc
+{ "attributeCertificate": { "path": "fixtures/acert.pem" }, "fields": ["holderString", "attributes"] }
+```
+
+### `verify_attribute_certificate_signature`
+
+Did the key of `issuer` sign this attribute certificate? One signature check, and nothing more. **Inputs:** `attributeCertificate` (PKI_INPUT), `issuer` (PKI_INPUT — the AC issuer's public-key certificate; nothing here establishes that it is trusted), `requireAlgorithmMatch` (default true: the outer `signatureAlgorithm` must equal the one inside the signed part, RFC 5755 §4.2.4), `allowSha1`, PARSE, PROJECTION. There is no `at`: the signature does not depend on the clock. **Output:** `valid`, `reasons[]`, `scope` (always `'signature-only'`), `notChecked[]` (what RFC 5755 §5 asks beyond the signature: the issuer's path to a trust anchor, the validity period, the holder binding, targeting, revocation, a non-CA issuer), `issuerSubject`, `attributeCertificate` (`serialNumber`, `holder`, `issuer`, `notBefore`, `notAfter`). **Codes:** `PKI_REASON_SIGNATURE_INVALID` in `reasons[]` (a verdict, never `isError`); `PKI_X509_VERSION_INVALID` (a public-key certificate given as the attribute certificate), `PKI_CRYPTO_ALGORITHM_REFUSED` (SHA-1 without `allowSha1`), `PKI_CRYPTO_ALGORITHM_UNSUPPORTED` / `PKI_CRYPTO_KEY_UNSUPPORTED` (an algorithm or key this host cannot verify). `valid: true` says only that this key signed these bytes: compose the rest yourself — `verify_certificate_chain` on `issuer`, the validity window of `inspect_attribute_certificate` against your instant.
+
+```jsonc
+{ "attributeCertificate": { "path": "fixtures/acert.der" }, "issuer": { "path": "fixtures/ed25519.crt.pem" }, "verbosity": "summary" }
+```
+
 ### `verify_certificate_chain`
 
 The RFC 5280 §6 verdict. **Inputs:** `leaf` (PKI_INPUT), TRUST (`trustAnchors[]`, `candidates[]`, `crls[]`, `ocspResponses[]`, `at`, `requireRevocation`, `purposes[]`, `policy`), `serverName` (`host` | `ip`), `ocspNonce`, `requireOcspNonce`, `allowSha1`, PARSE, PROJECTION. **Output:** `valid`, `reasons[]`, `path[]` (leaf first up to the anchor), `pathLength`, `explored`, `signatureVerifications[]`, `evaluatedAt` + `evaluatedAtSource`, `revocationEvidence`. **Codes:** `PKI_REASON_*` in `reasons[]` — `NO_TRUST_ANCHOR`, `EXPIRED`, `NOT_YET_VALID`, `REVOKED`, `REVOCATION_UNKNOWN`, `REVOCATION_STALE`, `NAME_MISMATCH`, `PURPOSE_NOT_PERMITTED`, … (a verdict, never `isError`); `VALIDATION_ERROR`, `PKI_*` for inputs the engine refuses.
@@ -442,6 +479,14 @@ The RFC 6960 request you POST yourself. **Inputs:** `certificate`, `issuer`, `ha
 
 ```jsonc
 { "certificate": { "path": "fixtures/leaf.crt.pem" }, "issuer": { "path": "fixtures/inter.crt.pem" }, "hashAlgorithm": "SHA-256", "nonce": "random", "encoding": "hex" }
+```
+
+### `inspect_ocsp_request`
+
+The RFC 6960 §4.1 report of what a request asks. **Inputs:** `request` (PKI_INPUT), PARSE, PROJECTION. **Output:** `version`, `requestorName` (as stated, or null), `requests[]` (`certId` — hashAlgorithm, issuerNameHash, issuerKeyHash, serialNumber —, `certIdHex`, `extensions[]`), `requestCount`, `extensions[]`, `nonceHex` (or null), `signed`, `signature` (`signatureAlgorithm`, `certificates[]`, `verified` — always false; null for an unsigned request), `sizeBytes`. **Codes:** `PKI_X509_STRUCTURE_INVALID` (not an OCSPRequest — a response is `inspect_ocsp_response`'s input), `PKI_ASN1_TRAILING_DATA`; a nonce outside the 1 to 128 octets of RFC 9654 is returned and reported as `PKI_DIAG_OCSP_NONCE_LENGTH`, never refused. `certIdHex` equals `create_ocsp_request` `summary.certIdHex` and `check_ocsp_status` `certIdHex` for the same certificate, issuer and hash. The engine verifies no request signature: a signed request authenticates nobody here.
+
+```jsonc
+{ "request": { "path": "fixtures/leaf.ocsp-req-signed.der" }, "fields": ["requestorName", "signature", "requests.certIdHex"] }
 ```
 
 ### `inspect_ocsp_response`
@@ -507,6 +552,14 @@ The RFC 3161 request you POST yourself. **Inputs:** `data` (CONTENT_INPUT) or `d
 { "data": { "path": "fixtures/content.txt" }, "nonce": "random" }
 ```
 
+### `inspect_timestamp_request`
+
+The RFC 3161 §2.4.1 report of what a TimeStampReq asks. **Inputs:** `request` (PKI_INPUT, a `.tsq`), `pemMode`, `strict`, `limits` (no `encodingRules`: a TimeStampReq is always read as DER), PROJECTION. **Output:** `version`, `messageImprint` (`hashAlgorithm`, `hashedMessage` as hex), `policy` (or null: the TSA chooses), `nonce` (decimal, the form `create_timestamp_request` reports; null when the request carries none), `certReq`, `extensions[]`, `sizeBytes`. **Codes:** `PKI_CMS_STRUCTURE_INVALID` (not a TimeStampReq — a response or a token is `inspect_timestamp`'s input), `PKI_CMS_VERSION_UNSUPPORTED` (a version other than 1). Whether a token answers this request is `verify_timestamp`'s verdict: pass the same bytes as its `request`.
+
+```jsonc
+{ "request": { "path": "fixtures/content.tsq" }, "verbosity": "summary" }
+```
+
 ### `inspect_timestamp`
 
 The RFC 3161 report. **Inputs:** `input` (PKI_INPUT), `as` (`response` | `token` | `tstinfo`), PARSE, PROJECTION. **Output:** `as`, `status` (statusStrings, failInfo), `token` (CMS envelope: signer count, certificates), `tstInfo` (policy, messageImprint, serialNumber, genTime, accuracy, ordering, nonce, tsa, extensions). **Codes:** `PKI_*` (the bytes are none of the three structures), `PKI_STRICT_DIAGNOSTIC` (with `strict: true` — OpenSSL tokens carry `PKI_DIAG_CMS_SET_NOT_SORTED`).
@@ -525,7 +578,7 @@ The RFC 3161 verdict. **Inputs:** `token` or `response`, `request` (the `.tsq` y
 
 ### `inspect_private_key`
 
-A PKCS#8 key described, no key byte. **Inputs:** `key` (PKI_INPUT), `tryImport`, `password` (or `PKINATIVE_MCP_PASSWORD`), `keyType` (ec-p256 | ec-p384 | ec-p521 | ed25519 | ed448 | rsa | rsa-pss), `hash`, `rsaScheme`, `saltLength`, `allowSha1`, PARSE, PROJECTION. **Output:** `format` (`pkcs8` | `encrypted-pkcs8`), `kind`, `curve`, `algorithm` + `algorithmName`, `attributes`, `publicKey` (embedded or not), `encryption` (scheme, PBKDF2 iterations, PRF, AES key size, salt length), `encryptedBytes`, `imported` (handle type, algorithm, usages). **Codes:** `SECRET_REQUIRED`, `KEY_TYPE_REQUIRED`, `RSA_SCHEME_REQUIRED`, `PKI_CRYPTO_DECRYPTION_FAILED` (a wrong password), `PKI_KEY_ENCRYPTION_UNSUPPORTED` (a legacy cipher, with the `openssl pkcs8` remedy), `PKI_*` (a PUBLIC KEY or a non-PKCS#8 DER).
+A PKCS#8 key described, no key byte. **Inputs:** `key` (PKI_INPUT), `tryImport`, `password` (or `PKINATIVE_MCP_PASSWORD`), `keyType` (ec-p256 | ec-p384 | ec-p521 | ed25519 | ed448 | rsa | rsa-pss), `hash`, `rsaScheme`, `saltLength`, `allowSha1`, PARSE, PROJECTION. **Output:** `format` (`pkcs8` | `encrypted-pkcs8`), `kind` (ec, rsa, rsa-pss, ed25519, ed448, ml-dsa-44 / 65 / 87, unknown — an X25519 or X448 key reports unknown), `curve`, `algorithm` + `algorithmName`, `attributes`, `publicKey` (embedded or not), `encryption` (scheme, PBKDF2 iterations, PRF, AES key size, salt length), `encryptedBytes`, `imported` (handle type, algorithm, usages). **Codes:** `SECRET_REQUIRED`, `KEY_TYPE_REQUIRED`, `RSA_SCHEME_REQUIRED`, `PKI_CRYPTO_DECRYPTION_FAILED` (a wrong password), `PKI_KEY_ENCRYPTION_UNSUPPORTED` (a legacy cipher, with the `openssl pkcs8` remedy), `PKI_*` (a PUBLIC KEY or a non-PKCS#8 DER).
 
 ```jsonc
 { "key": { "path": "fixtures/leaf.key.enc.pem" }, "tryImport": true, "password": "test-only-password", "keyType": "ec-p256", "fields": ["imported", "encryption.scheme"] }
@@ -549,7 +602,7 @@ A PKCS#12 opened in one call. **Inputs:** `pkcs12`, `password` (or `PKINATIVE_MC
 
 ### `describe_engine`
 
-The offline preflight. **Inputs:** PROJECTION only. **Output:** `server` (name, version, toolApiVersion, protocol, toolCount), `engine` (name, version, nodeFloor), `capabilities` (canVerify, canSign, canDecrypt, node, nodeFloorSatisfied, platform), `randomness`, `defaultLimits`, `ceilings`, `caps`, `sandbox` (enabled, cacheEnabled, pinnedInstant, the extension allow-lists), `network: 'none'`, `registries` (the 57 / 43 / 97 codes, the wrapper codes, purposes, key-usage bits, the OID registry count), `refusals` (the doctrine), `unexposed`. **Codes:** `VALIDATION_ERROR`.
+The offline preflight. **Inputs:** PROJECTION only. **Output:** `server` (name, version, toolApiVersion, protocol, toolCount), `engine` (name, version, nodeFloor), `capabilities` (canVerify, canSign, canDecrypt, node, nodeFloorSatisfied, platform), `randomness`, `defaultLimits`, `limitGuards` (what each of the 22 limits bounds, with its CWE — the long form of the `limits` input, whose per-key descriptions carry the default only), `ceilings`, `caps`, `sandbox` (enabled, cacheEnabled, pinnedInstant, the extension allow-lists), `network: 'none'`, `registries` (the 58 / 43 / 111 codes, the wrapper codes, purposes, key-usage bits, the OID registry count), `refusals` (the doctrine), `unexposed`. **Codes:** `VALIDATION_ERROR`.
 
 ```jsonc
 { "fields": ["defaultLimits", "ceilings", "sandbox", "capabilities"] }
@@ -590,12 +643,12 @@ The same ten fragments appear across the catalogue; a tool's description names t
 
 | Fragment | Shape | Rules |
 | -------- | ----- | ----- |
-| `PKI_INPUT` | `{ pem }` \| `{ derBase64 }` \| `{ path }` | Exactly one. `pem` is RFC 7468 text starting with `-----BEGIN` (a PEM text holding several blocks where **one** object is expected is refused — use `convert_pem extractIndex` or a bundle); `derBase64` is the DER as base64 exactly once (no `data:` URI, not PEM); `path` is relative to the sandbox, PEM or DER sniffed by its first bytes, extension allow-listed, never cached. The label is checked before any byte is parsed (`PKI_PEM_UNEXPECTED_LABEL`). |
+| `PKI_INPUT` | `{ pem }` \| `{ derBase64 }` \| `{ path }` | Exactly one. `pem` is RFC 7468 text starting with `-----BEGIN` (a PEM text holding several blocks where **one** object is expected is refused — use `convert_pem extractIndex` or a bundle); `derBase64` is the DER as base64 exactly once (not PEM; a `data:…;base64,` prefix is stripped, never needed); `path` is relative to the sandbox, PEM or DER sniffed by its first bytes, extension allow-listed, never cached. The label is checked before any byte is parsed (`PKI_PEM_UNEXPECTED_LABEL`). |
 | `PKI_BUNDLE` | `PKI_INPUT[]` (1–256 items) | `trustAnchors`, `candidates`, `crls`, `ocspResponses`, `chain`, `path`: every PEM block of every item is taken, in order. |
 | `CONTENT_INPUT` | `{ text }` \| `{ base64 }` \| `{ path }` | The bytes to sign, verify or time-stamp: UTF-8 text, base64 (≤ 128 MiB decoded) or a sandbox file (any extension but a key-bearing one, ≤ 1 GiB — it is content, not a PKI object; a file holding key material is `SECURITY_VIOLATION`, since content a tool reads is never a key). |
 | `HEX` | string | `contentDigest`, `digestHex`, `valueHex`, `attribute`, `nonce`, `ocspNonce`, `serialHex`: hexadecimal; an `0x` prefix, colons and spaces are tolerated (`^(?:0x)?(?:[0-9a-fA-F]{2}[:\s]?)+$`). |
-| `PARSE` | `encodingRules`, `pemMode`, `strict`, `limits` | `encodingRules` `'der'` (strict X.690, default) or `'ber'` (indefinite / non-minimal lengths, as legacy CMS producers write); `pemMode` `'strict'` (RFC 7468 exactly) or `'lax'` (whitespace, line length, RFC 1421 headers); `strict: true` escalates the first engine warning to `PKI_STRICT_DIAGNOSTIC`; `limits` below. |
-| `LIMITS` | `{ maxInputBytes, maxDepth, … }` (the 22 keys) | Raise the engine's named bounds for this call, trusted input only; absent keys keep the engine defaults; every value is an integer ≥ 1; `maxInputBytes`, `maxKdfIterations` / `maxPkcs12KdfIterations` and `maxPathsExplored` are bounded by the operator ceilings (`LIMIT_CEILING_EXCEEDED`); a call stack exhausted inside a raised `maxDepth` is a coded `ENGINE_ERROR` naming the remedy (lower it). |
+| `PARSE` | `encodingRules`, `pemMode`, `strict`, `limits` | `encodingRules` `'der'` (strict X.690, default) or `'ber'` (indefinite / non-minimal lengths, as legacy CMS producers write); `pemMode` `'strict'` (RFC 7468 exactly) or `'lax'` (whitespace, line length, RFC 1421 headers); `strict: true` escalates the first engine warning to `PKI_STRICT_DIAGNOSTIC` — in the readers and, since 1.1.0, inside the compositions too (`verify_certificate_chain`, `verify_cms`, `verify_timestamp`, `check_crl_revocation`, `check_ocsp_status`, `open_pkcs12`, a PKCS#12 `signer`): always `isError`, never `valid: false`; `limits` below. |
+| `LIMITS` | `{ maxInputBytes, maxDepth, … }` (the 22 keys) | Raise the engine's named bounds for this call, trusted input only; absent keys keep the engine defaults; every value is an integer ≥ 1 (`describe_engine.limitGuards` says what each one bounds); `maxInputBytes`, `maxKdfIterations` / `maxPkcs12KdfIterations` and `maxPathsExplored` are bounded by the operator ceilings (`LIMIT_CEILING_EXCEEDED`); a call stack exhausted inside a raised `maxDepth` is a coded `ENGINE_ERROR` naming the remedy (lower it). |
 | `SIGNER` | `{ key }` \| `{ p12 }`, + `password`, `keyType`, `hash`, `rsaScheme`, `saltLength` | Exactly one of `key` (a PKCS#8 private key, plain or PBES2-encrypted, PEM or DER — SEC1 / PKCS#1 keys must be converted with `openssl pkcs8 -topk8` first) or `p12` (PBES2 + PBMAC1 only). The key is imported into a **non-extractable** Web Crypto key and never leaves the engine. The algorithm follows the key: ECDSA on the key's curve (SHA-256 / 384 / 512 by curve), Ed25519 / Ed448 (no hash), RSA **requires** `rsaScheme` (`'pkcs1'` \| `'pss'`, optional `saltLength`); an encrypted key needs `password` (or `PKINATIVE_MCP_PASSWORD`) and `keyType` unless a certificate or public key input names it. A call carrying a signer is never cached. |
 | `TRUST` | `trustAnchors`, `candidates`, `crls`, `ocspResponses`, `at`, `requireRevocation`, `purposes`, `policy` | A verdict is relative to the anchors **you** name (at least one). `at` is an ISO 8601 date-time (UTC unless zoned), epoch milliseconds, or `'now'`; omitted = `PKINATIVE_MCP_AT`, else the wall clock (never cached). `requireRevocation: true` demands fresh evidence for the end-entity certificate (`PKI_REASON_REVOCATION_UNKNOWN` otherwise — the engine's rule; an intermediate is judged from the evidence you pass, its status reported in `revocationEvidence`). `purposes` (≤ 16) are EKU names or OIDs; `policy` holds the RFC 5280 §6.1.1 inputs (`initialPolicySet`, `requireExplicitPolicy`, `inhibitPolicyMapping`, `inhibitAnyPolicy`). |
 | `PROJECTION` | `verbosity`, `fields` | `'full'` (default) or `'summary'`; up to 16 dot-paths kept after `verbosity` (arrays map over elements); every path that matched nothing, nested ones included, is reported in `_meta.unmatchedFields` with `_meta.availableFields`; a `__proto__` / `constructor` / `prototype` segment is `VALIDATION_ERROR`. |
@@ -627,10 +680,10 @@ Every result also carries `diagnostics[]` (de-duplicated by code and path, cappe
 | diagnostics per result | 200 (de-duplicated by code and path) |
 | `resources/list` entries / walk depth / `resources/read` | 1000 / 8 / 50 MiB |
 | response cache TTL / size | 3600 s / 256 MiB |
-| engine defaults (`limits`) | the 22 `PkiLimits` of pkinative 1.0.0 — `maxInputBytes` 64 MiB, `maxKdfIterations` 10 000 000, `maxPathsExplored` 1000, … (`describe_engine.defaultLimits`) |
+| engine defaults (`limits`) | the 22 `PkiLimits` of pkinative 1.1.0 — `maxInputBytes` 64 MiB, `maxKdfIterations` 10 000 000, `maxPathsExplored` 1000, … (`describe_engine.defaultLimits`) |
 
 - **The cache gate** (`isCacheable`, `src/server.ts`) — with `PKINATIVE_MCP_CACHE_DIR` set, a result is served from the cache only when nothing about it depends on the environment, a secret, the clock or randomness: never a `path` input (a path is a reference, not content), never `outputMode: 'file'`, never a call carrying a `password` or a `signer`, never a `'random'` serial or nonce, never a `'now'` or unpinned instant, never `describe_engine` or `draft_governance_issue`, and never any password-accepting tool while `PKINATIVE_MCP_PASSWORD` is set (the operator password may have been used without any secret in the input). The key namespace carries the tool API, package and engine versions, so an engine upgrade never serves bytes the previous engine wrote.
-- **Doctrine refusals** (`describe_engine.refusals`) — the lines the server will not cross, each with its remedy: no network, no key generation (bring keys from your HSM, KMS or `openssl genpkey`), no key export, no writer for PKCS#8 / PKCS#12 / CRL / OCSP response / time-stamp response (use the issuing software or OpenSSL and verify the result here), SHA-1 refused by default, no default RSA scheme, legacy PKCS#12 and PBES1 keys refused (convert once with OpenSSL 3.4+: `openssl pkcs12 -legacy … ` then `-export -pbmac1_pbkdf2`), DSA / ML-DSA parsed but never verified or signed, diagnostics are not errors, limits raise only explicitly and under the ceilings, randomness lives in the wrapper and is reported (`randomSerial`, `randomNonce`).
+- **Doctrine refusals** (`describe_engine.refusals`) — the lines the server will not cross, each with its remedy: no network, no key generation (bring keys from your HSM, KMS or `openssl genpkey`), no key export, no writer for PKCS#8 / PKCS#12 / CRL / OCSP response / time-stamp response (use the issuing software or OpenSSL and verify the result here), SHA-1 refused by default, no default RSA scheme, legacy PKCS#12 and PBES1 keys refused (convert once with OpenSSL 3.4+: `openssl pkcs12 -legacy … ` then `-export -pbmac1_pbkdf2`), DSA parsed but never verified or signed, ML-DSA verified where the host's Web Crypto has it and never signed with, an attribute certificate read and its signature checked but never validated (no RFC 5755 §5), an OCSP request read but its signature never verified, diagnostics are not errors, limits raise only explicitly and under the ceilings, randomness lives in the wrapper and is reported (`randomSerial`, `randomNonce`).
 - **Inputs** are validated against strict JSON Schemas + Zod at the boundary of every tool — unknown or misspelt keys at any depth are `VALIDATION_ERROR`; base64 is sanity-checked (`data:` URIs, PEM where DER is expected, double-encoded or empty payloads refused with a remedy) before any parser runs; specs are built prototype-pollution-safe (`tests/prototype-pollution.test.ts`).
 - **HTTP transport** (`PKINATIVE_MCP_PORT`) binds loopback only with a Host / Origin guard; it has **no authentication** unless `PKINATIVE_MCP_HTTP_TOKEN` is set (then `401` without a valid bearer token).
 
@@ -653,7 +706,7 @@ OpenSSL 3.x is the external judge of this server — the role veraPDF plays for 
 
 A coverage canary holds the corpus to `declared.conformant` / `declared.refused` in [`docs/data/interop.json`](docs/data/interop.json), so a silent regression cannot shrink the validated set. Per file the validator reports `PASS` / `FAIL` / `XFAIL` / `XPASS` / `INFRA` / `SKIP`; exit codes: 0 every expectation met, 1 a `FAIL` / `XPASS` / canary, 2 the corpus or `dist/` missing, 3 OpenSSL required but absent. The vitest form of the same level-1 checks is `tests/interop/openssl.test.ts` (`npm run test:interop`), and `tests/interop/lint.test.ts` (`npm run test:lint-certs`, publish profile) runs the zlint and pkilint certificate linters over the corpus with the reviewed waivers of `scripts/data/lint-waivers.json` (none today).
 
-The gate is **blocking**: the `ci` workflow runs it with `--require-all` on Linux (Node 22 and 24), Windows and macOS, and the `interop` workflow repeats it on four OS legs (`ubuntu-22.04`, `ubuntu-24.04`, `windows-latest`, `macos-latest`), two of which — `interop (ubuntu-24.04)` and `interop (windows-latest)` — are required status checks. OpenSSL is a runner tool, never a dependency. A PASS is validation evidence against a specific OpenSSL revision (3.5.5 on the development host), not a certification. See [`docs/guides/CONFORMANCE.md`](docs/guides/CONFORMANCE.md).
+The gate is **blocking**: the `ci` workflow runs it with `--require-all` on Linux (Node 22, 24 and 26), Windows and macOS, and the `interop` workflow repeats it on four OS legs (`ubuntu-22.04`, `ubuntu-24.04`, `windows-latest`, `macos-latest`), two of which — `interop (ubuntu-24.04)` and `interop (windows-latest)` — are required status checks. OpenSSL is a runner tool, never a dependency. A PASS is validation evidence against a specific OpenSSL revision (3.5.5 on the development host), not a certification. See [`docs/guides/CONFORMANCE.md`](docs/guides/CONFORMANCE.md).
 
 ### Autonomy proof
 
@@ -672,7 +725,7 @@ npm run gate              # the CI profile: + build, dist checks, stdio smoke te
 npx tsx scripts/gate.ts --publish --require-all   # release branches: everything incl. lint:certs (zlint / pkilint); a skipped step fails
 ```
 
-`npm run gate` ([`scripts/gate.ts`](scripts/gate.ts)) is the single definition of green — 2381 tests across 111 files, the coverage thresholds of `vitest.config.ts` (94 / 90 / 95 / 94), and the **built** server driven over stdio, where stdout must carry JSON-RPC frames only and `dist/` must hold no byte of a test key. It prints one line per step and writes the logs to `test-output/.gate/<step>.log`; `--only <step>` runs one step, `--from <step>` resumes, `--json` gives machine output (call the script directly to pass flags: PowerShell swallows a bare `--` after `npm run`). The individual steps are ordinary npm scripts:
+`npm run gate` ([`scripts/gate.ts`](scripts/gate.ts)) is the single definition of green — 2796 tests across 124 files, the coverage thresholds of `vitest.config.ts` (94 / 90 / 95 / 94), and the **built** server driven over stdio, where stdout must carry JSON-RPC frames only and `dist/` must hold no byte of a test key. It prints one line per step and writes the logs to `test-output/.gate/<step>.log`; `--only <step>` runs one step, `--from <step>` resumes, `--json` gives machine output (call the script directly to pass flags: PowerShell swallows a bare `--` after `npm run`). The individual steps are ordinary npm scripts:
 
 | Script | What it does |
 | ------ | ------------ |
@@ -680,17 +733,18 @@ npx tsx scripts/gate.ts --publish --require-all   # release branches: everything
 | `npm run lint` | `eslint src --max-warnings 0` — a warning fails |
 | `npm test` / `npm run test:coverage` | vitest (dot reporter) / with v8 coverage — thresholds in `vitest.config.ts` |
 | `npm run build` | `tsc -p tsconfig.build.json` → `dist/` |
-| `npm run examples:check` | runs the 89 `examples/*.json` live through the `tools/call` handler (multi-step examples chained) |
-| `npm run test:generate` / `npm run verify:samples` | the 98-sample baseline: the built server under the hermetic env → `test-output/samples/`, held to `tests/_fixtures/samples.sha256.json` (10 byte-exact, 3 by their TBS structure, 85 semantic) |
+| `npm run examples:check` | runs the 95 `examples/*.json` live through the `tools/call` handler (multi-step examples chained) |
+| `npm run test:generate` / `npm run verify:samples` | the 109-sample baseline: the built server under the hermetic env → `test-output/samples/`, held to `tests/_fixtures/samples.sha256.json` (13 byte-exact, 2 by their TBS structure, 94 semantic) |
 | `npm run corpus:pki` / `npm run validate:pki` | the OpenSSL corpus (23 + 5) written to `test-output/pki/` and validated at levels 0 and 1 |
 | `npm run test:interop` / `npm run test:lint-certs` | the vitest form of level 1 (`PKINATIVE_INTEROP_REQUIRED=1` fails instead of skipping) / the zlint + pkilint linters |
 | `npm run verify:tool-shape` | the built `tools/list` structure against `tests/_fixtures/tool-shape.json`, under the 448 KiB catalogue and 8 KiB instructions budgets (`npx tsx scripts/tool-shape.ts --write` after a deliberate schema change only) |
 | `npm run verify:docs` | every count, version, tool, code, operator variable, link and anchor in the docs held to `docs/assets/ecosystem.json` and the source tree |
+| `npm run compat:previous` | the previous release's test suite run against the current sources (`scripts/run-compat.ts`; the reviewed exceptions are `tests/compat/allow-1.0.0.json`) |
 | `npm run agents:rules` | regenerates `.claude/rules/*.md` from `.github/instructions/*.instructions.md` |
 | `npm run release:prepare` | the mechanical version bump (never commits, tags or publishes) |
 | `npm run hooks:install` / `hooks:uninstall` | opt-in git hooks (pre-commit: lint + a CRLF guard; pre-push: the fast gate) |
 
-Every script, its flags and its exit codes are listed in [`scripts/README.md`](scripts/README.md). The 42 fixtures under `tests/fixtures/pki/` were made by OpenSSL 3.5.5 ([`tests/fixtures/PROVENANCE.md`](tests/fixtures/PROVENANCE.md)), are pinned by `SHA256SUMS`, and are never regenerated in place: every private key there is public TEST-ONLY material (password `test-only-password`).
+Every script, its flags and its exit codes are listed in [`scripts/README.md`](scripts/README.md). The 52 fixtures under `tests/fixtures/pki/` have foreign provenance ([`tests/fixtures/PROVENANCE.md`](tests/fixtures/PROVENANCE.md)): 42 were made by OpenSSL 3.5.5 and ten were copied byte for byte from pkinative-cli 1.1.0 (ML-DSA, SLH-DSA and ML-KEM material and a signed OCSP request written by OpenSSL, three attribute certificates built by the CLI's fixture script, since OpenSSL issues none). They are pinned by `SHA256SUMS`, and are never regenerated in place: every private key there is public TEST-ONLY material (password `test-only-password`).
 
 **OpenSSL on your machine.** Level 1 needs `openssl` 3.x on `PATH` (or `OPENSSL_BIN`). Linux: the distribution package. macOS: `brew install openssl@3` (the system `/usr/bin/openssl` is LibreSSL and is refused with the reason). Windows: an OpenSSL 3 build on `PATH`, or the one that ships with Git for Windows (`usr/bin/openssl.exe`); point `OPENSSL_BIN` at it when it is not first on `PATH`. Without it, `validate:pki` and `interop` SKIP with the reason — and fail under `--require-all`.
 
@@ -720,8 +774,8 @@ PKINATIVE_MCP_PORT=3000 PKINATIVE_MCP_HTTP_TOKEN=change-me-to-a-real-secret PKIN
 - GitHub Release body is copied from `release-notes/vX.Y.Z.md`
 - `npx tsx scripts/release-prepare.ts --version X.Y.Z` applies the mechanical part of a version bump (it never commits, tags or publishes); the version moves in lock-step across `package.json`, `src/version.ts`, `server.json` and `CITATION.cff` (`tests/metadata.test.ts`) and in [`docs/assets/ecosystem.json`](docs/assets/ecosystem.json) (`npm run verify:docs`, rule `manifest-shape`)
 - A release branch must pass `npx tsx scripts/gate.ts --publish --require-all` — every step, OpenSSL included, with no skip (the certificate linters run when zlint and pkilint are installed)
-- npm publication is handled by GitHub Actions Trusted Publishing (OIDC), without `NPM_TOKEN`, from the protected `npm-publish` environment: the workflow checks that the tag equals the package version, runs the publish gate and publishes with `--provenance`; a second job attests the tarball (build provenance) together with a CycloneDX SBOM and attaches both to the GitHub Release
-- Every Linux and Windows job starts with `step-security/harden-runner` (the action does not support macOS; the macOS job is the one documented exemption), checks out with `persist-credentials: false`, installs with `npm ci --ignore-scripts` and runs under least-privilege `permissions`; actions are pinned by commit SHA; the OpenSSL interoperability gate is **blocking**
+- npm publication is handled by GitHub Actions Trusted Publishing (OIDC), without `NPM_TOKEN`, from the protected `npm-publish` environment: the workflow checks that the tag equals the package version, runs the publish gate and publishes with `--provenance`; the workflow is four jobs, `guard` → `build` → `publish` → `attest`, and the last one fetches the published tarball back from the registry, attests it (build provenance) together with its SBOMs — the runtime dependencies as SPDX and CycloneDX, the build toolchain as CycloneDX — and attaches them with `SHA256SUMS` to the GitHub Release
+- Every job starts with `step-security/harden-runner` (in audit mode on the Windows and macOS legs), checks out with `persist-credentials: false`, installs with `npm ci --ignore-scripts` and runs under least-privilege `permissions`; actions are pinned by commit SHA and the workflows are linted on every pull request (`workflow lint`: zizmor, actionlint, REUSE); `dependency-review` is blocking, OSV-Scanner runs in the `audit` workflow, the previous release's suite runs against the current sources (`compat-previous`), and a ClusterFuzzLite `fuzz` workflow runs without blocking; the OpenSSL interoperability gate is **blocking**
 - Human-in-the-loop: coding agents prepare and verify; the maintainer pushes, opens the pull request, tags and publishes ([`.github/AGENT_RULES.md`](.github/AGENT_RULES.md))
 
 See `release-notes/TEMPLATE.md` for the canonical structure and publication checklist, and [CONTRIBUTING.md](CONTRIBUTING.md#release) for the release procedure.
@@ -733,11 +787,11 @@ See `release-notes/TEMPLATE.md` for the canonical structure and publication chec
 ```
 src/
 ├── cli.ts                      # entrypoint: stdio (default, 256 MiB frames) or Streamable HTTP (PKINATIVE_MCP_PORT); reads the operator knobs once
-├── http.ts                     # Node http <-> Web Request/Response bridge, 256 MiB body cap, Host/Origin loopback guard
+├── http.ts                     # the HTTP listener: Host/Origin + bearer judged on the headers, 256 MiB body cap, in-flight budget, timeouts, graceful close
 ├── auth.ts                     # opt-in HTTP bearer token (PKINATIVE_MCP_HTTP_TOKEN)
 ├── server.ts                   # Server factory, dispatch by tool kind, cache hints, the cache gate, SERVER_INSTRUCTIONS, 7 prompts, resources
 ├── caps.ts                     # every byte / count cap + the three operator ceilings
-├── limits.ts                   # the 22 PkiLimits as the `limits` fragment; LIMIT_CEILING_EXCEEDED
+├── limits.ts                   # the 22 PkiLimits as the `limits` fragment; LIMIT_CEILING_EXCEEDED; LIMIT_GUARDS (describe_engine.limitGuards)
 ├── sandbox.ts                  # the single filesystem boundary (PKINATIVE_MCP_OUTPUT_DIR): extension allow-lists, realpath checks, wx writes
 ├── pki-input.ts                # pem XOR derBase64 XOR path; PEM sniffing, label discipline, bundles
 ├── content-input.ts            # text XOR base64 XOR path for the bytes to sign / verify / time-stamp; the HEX grammar
@@ -750,7 +804,7 @@ src/
 ├── random.ts                   # serialNumber:'random' / nonce:'random' (node:crypto), reported in summaries
 ├── x509-spec.ts, asn1-spec.ts  # the closed JSON specs of create_certificate / create_csr / encode_* (depth-bounded, pollution-safe)
 ├── names.ts, spki.ts           # host / IP identity inputs; public-key kinds and curves
-├── pki-errors.ts               # PkiError -> ToolError (the 57 PKI_* codes verbatim, classes, remedies), guard()
+├── pki-errors.ts               # PkiError -> ToolError (the 58 PKI_* codes verbatim, classes, remedies), guard(), engineData() for the PKI_* codes the wrapper raises itself
 ├── wrapper-codes.ts            # the 21 wrapper codes with meaning and remedy (served by explain_code)
 ├── diagnostics.ts              # engine diagnostic sink (de-duplicated, capped at 200) -> diagnostics[]; strict escalation
 ├── projection.ts               # verbosity / fields projection for the read and verdict tools
@@ -761,12 +815,13 @@ src/
 ├── engine.ts                   # engine version and Node floor, the Web Crypto capability probe
 ├── governance.ts               # AI-governance / HITL contract text + draft validation
 ├── errors.ts, version.ts, index.ts
-├── data/pkinative/             # the registries vendored at the pkinative v1.0.0 tag: errors, reasons, diagnostics, limits, core-exports + generated code-tables.ts
-└── tools/                      # one file per tool (34), _definition.ts (kinds, annotations), _registry.ts + _group-*.ts (catalogue order), _shared.ts
+├── data/pkinative/             # errors, reasons, diagnostics, limits vendored at the pkinative v1.1.0 tag; core-exports vendored from pkinative-cli 1.1.0
+│                               #   (docs/data/core-exports.json there, derived from the engine's frozen API; its `via` names CLI commands); generated code-tables.ts
+└── tools/                      # one file per tool (38), _definition.ts (kinds, annotations), _registry.ts + _group-*.ts (catalogue order), _shared.ts
 scripts/                        # TypeScript run by tsx — the full table is in scripts/README.md
 ├── gate.ts                     # THE quality gate (npm run gate / gate:fast; --publish --require-all on release branches)
 ├── generate-samples.ts         # npm run test:generate — the examples through the built server -> test-output/samples/
-├── verify-samples.ts           # npm run verify:samples — the 98-sample baseline (tests/_fixtures/samples.sha256.json)
+├── verify-samples.ts           # npm run verify:samples — the 109-sample baseline (tests/_fixtures/samples.sha256.json)
 ├── generate-pki-corpus.ts      # npm run corpus:pki — the OpenSSL interoperability corpus (23 + 5)
 ├── validate-pki.ts             # npm run validate:pki — level 0 (engine round trip) + level 1 (OpenSSL 3.x); exit 0 / 1 / 2 / 3
 ├── tool-shape.ts               # structural tools/list fingerprint and size budgets (--write refreshes the fixture)
@@ -775,6 +830,8 @@ scripts/                        # TypeScript run by tsx — the full table is in
 ├── build-claude-rules.ts       # npm run agents:rules — .github/instructions/ -> .claude/rules/
 ├── build-code-tables.mjs       # regenerates src/data/pkinative/code-tables.ts from the vendored registries
 ├── verify-issue.mjs            # governance draft checker (npm run verify:issue)
+├── run-compat.ts               # npm run compat:previous — the previous release's suite against the current sources
+├── build-surface.ts            # docs/assets/surface.json — the release's surface as lists, with the delta against the previous release
 ├── lib/                        # pki-corpus, interop-tools (OpenSSL), sample-fingerprint, tool-shape, mcp-surface, markdown-anchors, agent-config, prose-language, json-schema-lite
 └── helpers/, data/, validators/  # hermetic env, I/O, the lint waivers, the pkilint driver
 docs/
@@ -782,29 +839,33 @@ docs/
 ├── AI_GUIDE.md, KNOWLEDGE_BASE.md, API_STABILITY.md
 ├── guides/                     # AI_GOVERNANCE, LOCAL_TESTING, SECURITY, SIGNING, VERIFICATION, REVOCATION, TIMESTAMPS, KEYS, CONFORMANCE, REPRODUCIBLE
 ├── data/                       # errors, reasons, diagnostics, limits, core-exports (mirrors of src/data/pkinative/), interop.json (the corpus counts)
-└── assets/ecosystem.json       # the single source of every count and version quoted in the docs
-examples/                       # 89 executable tools/call sequences (npm run examples:check)
+└── assets/                     # ecosystem.json (the single source of every count and version quoted in the docs), surface.json (the same surface as lists), the demo
+examples/                       # 99 examples: tools/call sequences (npm run examples:check)
 AGENTS.md, CLAUDE.md            # repository rules for coding agents; .github/instructions/ holds the per-area rules
 .claude/                        # shared agent settings, the fail-closed guard hook, generated rules, the release-audit skill
-.github/workflows/              # ci (Linux Node 22 / 24, Windows, macOS — the gate with --require-all), interop (4 OS legs, blocking),
-                                #   sample-regression, publish (Trusted Publishing + SBOM + attestation), docs, codeql, scorecard,
-                                #   dependency-review, audit, node-current
+.github/workflows/              # ci (Linux Node 22 / 24 / 26, Windows, macOS — the gate with --require-all; workflow lint; compat-previous),
+                                #   interop (4 OS legs, blocking), sample-regression, publish (guard / build / publish / attest: Trusted Publishing,
+                                #   SBOMs, attestation), docs, codeql, scorecard, dependency-review (blocking), audit (npm audit, OSV-Scanner),
+                                #   fuzz (ClusterFuzzLite, non-blocking)
 .github/rulesets/               # branch and tag rulesets to import
 tests/                          # vitest suites (one per tool / module), _fixtures/ (tool shape, sample baseline, the registry schema),
-                                #   fixtures/pki/ (42 OpenSSL-made TEST-ONLY files, SHA256SUMS, PROVENANCE.md), interop/ (OpenSSL, linters), tools/ (repository tooling)
+                                #   fixtures/pki/ (52 TEST-ONLY files of foreign provenance, SHA256SUMS, PROVENANCE.md), interop/ (OpenSSL, linters), compat/ (the previous-release allow-list),
+                                #   tools/ (repository tooling)
 ```
 
 ---
 
 ## 🗺 Roadmap
 
-v1.0.0 is the first release, on pkinative 1.0.0: the whole runtime surface of the engine (117 / 117 runtime exports reached by a named tool), offline. The full plan — the released milestone, what is blocked upstream, next steps and the long-term direction — lives in [ROADMAP.md](ROADMAP.md).
+v1.1.0 follows pkinative 1.1.0: four tools over the engine's new readers (a time-stamp request, an OCSP request, an RFC 5755 attribute certificate and its signature), ML-DSA verification where the host has it, and still the whole runtime surface of the engine (121 / 121 runtime exports reached by a named tool), offline. The full plan — the released milestone, what is blocked upstream, next steps and the long-term direction — lives in [ROADMAP.md](ROADMAP.md).
 
 **Blocked upstream, by design** (the engine does not have it, and a thin wrapper will not fake it):
 
 - **Key generation** — pkinative generates nothing; keys come from your HSM, KMS or `openssl genpkey`.
 - **Writers for PKCS#8, PKCS#12, CRL, OCSP response and time-stamp response** — the engine has none; issue them with your CA software or OpenSSL and verify them here.
-- **DSA and ML-DSA verification** — parsed, reported, never verified or signed (`PKI_REASON_SIGNATURE_NOT_CHECKED` / `UNSUPPORTED_KEY`).
+- **DSA verification** — parsed, reported, never verified or signed (`PKI_REASON_SIGNATURE_NOT_CHECKED` / `UNSUPPORTED_KEY`). ML-DSA is verified where the host's Web Crypto has it; signing with it is not in the engine.
+- **RFC 5755 §5 validation of an attribute certificate** — the engine reads one and checks one signature; the issuer path, validity, holder binding, targeting and revocation are yours to compose.
+- **OCSP request signature verification, and pairing a request with its response** — the engine has no verb for either; compare `certIdHex` and the nonce yourself.
 
 Have a feature idea? Open an issue or PR — or let an agent draft one with `draft_governance_issue` and submit it yourself.
 
@@ -813,6 +874,18 @@ Have a feature idea? Open an issue or PR — or let an agent draft one with `dra
 ## ⭐ Star the project
 
 If `pkinative-mcp` is useful to you, please ⭐ this repository — and consider also starring the underlying engine [Nizoka/pkinative](https://github.com/Nizoka/pkinative). Stars help others discover the project and motivate continued development.
+
+---
+
+## Support the project
+
+pkinative-mcp is MIT-licensed and free. Three things fund the time spent on it:
+
+- **[GitHub Sponsors](https://github.com/sponsors/Nizoka)** — once or monthly.
+- **A [Plika](https://plika.app) licence** — the personal-finance application of pkinative's author. It is the purchase of that product, not a donation, and it buys nothing in pkinative-mcp: neither support nor priority.
+- **Bitcoin** — `bc1q2yja00rn7rc2t4un667qsn0hld32dsapfh87rk` (native SegWit; the BIP-21 link and how to check the address are in [SUPPORT.md](SUPPORT.md#bitcoin)).
+
+Starring the repository helps too. Where to ask a question, report a bug or write to the project: [SUPPORT.md](SUPPORT.md).
 
 ---
 

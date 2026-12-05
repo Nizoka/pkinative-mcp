@@ -23,7 +23,7 @@ describe('hermetic environment', () => {
     it('recognises every variable server.json declares as an operator knob', () => {
         const declared = serverJsonEnvVars(readFileSync(resolve(ROOT, 'server.json'), 'utf8'));
         expect(declared.length).toBeGreaterThanOrEqual(9);
-        for (const name of declared) expect(isOperatorKnob(name), name).toBe(true);
+        for (const { name } of declared) expect(isOperatorKnob(name), name).toBe(true);
     });
 
     it('recognises the prefix and nothing unrelated', () => {

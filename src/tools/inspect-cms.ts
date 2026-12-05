@@ -7,31 +7,28 @@
  * ONE-signer-against-ONE-certificate signature check. The check is a key
  * check, not the verdict: verify_cms is.
  *
- * Also exports the helpers every CMS tool shares: `loadSignedData`,
- * `signerAt`, `signerInfoView`, `signedDataView`, `generalNameView`.
+ * The helpers the CMS tools share live in src/cms.ts (`loadSignedData`,
+ * `signerAt`) and src/views.ts (`generalNameView`, `oidView`).
  */
-import { getOidName, parseCertificate, parseSignedData, verifySignerInfoSignature, type Attribute, type Certificate, type GeneralName, type SignedData, type SignerInfo } from 'pkinative';
+import { parseCertificate, verifySignerInfoSignature, type Attribute, type Certificate, type SignedData, type SignerInfo } from 'pkinative';
 import { z } from 'zod';
 
+import { loadCertificate } from '../certificates.js';
+import { ALLOW_TRAILING_DATA_INPUT_PROPERTY, loadSignedData, signerAt } from '../cms.js';
 import { ContentInputSchema, contentInputSchema, loadContent } from '../content-input.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
-import { ToolError } from '../errors.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES, type ParseContext } from '../parse-context.js';
 import { guard, guardAsync } from '../pki-errors.js';
-import { LABELS, loadPkiObject, pkiInputSchema, PkiInputSchema, type PkiInputFields } from '../pki-input.js';
+import { pkiInputSchema, PkiInputSchema } from '../pki-input.js';
 import { PROJECTION_INPUT_PROPERTIES } from '../projection.js';
 import { ALLOW_SHA1_INPUT_PROPERTY } from '../signer.js';
 import { formatInstant } from '../time.js';
-import { ALGORITHM_VIEW_SCHEMA, algorithmView, CERTIFICATE_REF_SCHEMA, certificateRef, dn } from '../views.js';
+import { ALGORITHM_VIEW_SCHEMA, algorithmView, CERTIFICATE_REF_SCHEMA, certificateRef, dn, generalNameView, oidView } from '../views.js';
 import { toHex, type Wire } from '../wire.js';
 import { defineTool, PROJECTION_NOTE, projectableOutputSchema, READ_ONLY } from './_definition.js';
 import { AllowSha1Shape, diagnosticCount, parseInput, ParseShape, ProjectionShape, withDiagnostics } from './_shared.js';
 
 export const INSPECT_CMS_NAME = 'inspect_cms';
-
-export const ALLOW_TRAILING_DATA_INPUT_PROPERTY = {
-    allowTrailingData: { type: 'boolean', default: false, description: 'Ignore bytes after the ContentInfo (the zero padding of a PDF /Contents). Default false: trailing bytes are PKI_ASN1_TRAILING_DATA.' },
-} as const;
 
 export const INSPECT_CMS_INPUT_SCHEMA = {
     type: 'object',
@@ -61,39 +58,6 @@ const InputSchema = z.strictObject({
 }).superRefine((v, ctx) => {
     if (v.content !== undefined && v.signerCertificate === undefined) ctx.addIssue({ code: 'custom', message: 'content serves the signature check: pass signerCertificate', path: ['content'] });
 });
-
-/** `{ oid, name }` of an OID. */
-export function oidView(oid: string): { readonly oid: string; readonly name: string | null } {
-    return { oid, name: getOidName(oid) ?? null };
-}
-
-/** A GeneralName for an agent: its kind and one rendered value (a DN, a text, an address, an OID). */
-export function generalNameView(gn: GeneralName): Record<string, Wire> {
-    switch (gn.kind) {
-        case 'directoryName':
-            return { kind: gn.kind, name: dn(gn.name) };
-        case 'rfc822Name':
-        case 'dNSName':
-        case 'uniformResourceIdentifier':
-            return { kind: gn.kind, value: gn.value };
-        case 'otherName':
-            return { kind: gn.kind, typeId: gn.typeId };
-        case 'x400Address':
-        case 'ediPartyName':
-            return { kind: gn.kind };
-        case 'iPAddress':
-            return { kind: gn.kind, address: gn.address, ...(gn.mask !== undefined ? { mask: gn.mask } : {}) };
-        default:
-            return { kind: gn.kind, oid: gn.oid };
-    }
-}
-
-export const GENERAL_NAME_VIEW_SCHEMA = {
-    type: 'object',
-    additionalProperties: true,
-    required: ['kind'],
-    properties: { kind: { type: 'string' }, name: { type: 'string' }, value: { type: 'string' }, typeId: { type: 'string' }, address: { type: 'string' }, mask: { type: 'string' }, oid: { type: 'string' } },
-} as const;
 
 export interface SidView {
     readonly kind: 'issuerAndSerialNumber' | 'subjectKeyIdentifier';
@@ -183,22 +147,6 @@ export function signedDataView(sd: SignedData, ctx: ParseContext): SignedDataVie
     };
 }
 
-/** Load and parse one SignedData input through the call's sink. */
-export async function loadSignedData(input: PkiInputFields, what: string, ctx: ParseContext, allowTrailingData = false): Promise<{ der: Uint8Array; source: string; signedData: SignedData }> {
-    const obj = await loadPkiObject(input, what, LABELS.cms, ctx);
-    const signedData = guard('Cannot read the SignedData', () => parseSignedData(obj.der, { ...ctx.options, allowTrailingData }));
-    return { der: obj.der, source: obj.source, signedData };
-}
-
-/** The signer at `index`, or NOT_FOUND naming how many there are. */
-export function signerAt(sd: SignedData, index: number, path = 'signerIndex'): SignerInfo {
-    const signerInfo = sd.signerInfos[index];
-    if (signerInfo === undefined) {
-        throw new ToolError('NOT_FOUND', `${path} ${index} is out of range: the SignedData has ${sd.signerInfos.length} signer(s).`, { path, signerIndex: index, signerCount: sd.signerInfos.length });
-    }
-    return signerInfo;
-}
-
 export interface InspectCmsResult extends SignedDataView, DiagnosticsReport {
     readonly signerSignature?: { readonly index: number; readonly valid: boolean; readonly signerSubject: string };
 }
@@ -275,8 +223,7 @@ export async function inspectCms(rawInput: unknown): Promise<InspectCmsResult> {
     let signerSignature: InspectCmsResult['signerSignature'];
     if (input.signerCertificate !== undefined) {
         const signerInfo = signerAt(signedData, input.signerIndex);
-        const certObj = await loadPkiObject(input.signerCertificate, 'signerCertificate', LABELS.certificate, ctx);
-        const cert = guard('Cannot read the signer certificate', () => parseCertificate(certObj.der, ctx.options));
+        const cert = await loadCertificate(input.signerCertificate, 'signerCertificate', 'signer certificate', ctx);
         const content = input.content === undefined ? undefined : (await loadContent(input.content, 'content')).bytes;
         const valid = await guardAsync(`Cannot verify signer ${input.signerIndex}`, () => verifySignerInfoSignature(signerInfo, cert, { ...(content !== undefined ? { content } : {}), allowSha1: input.allowSha1 }));
         signerSignature = { index: input.signerIndex, valid, signerSubject: dn(cert.subject) };

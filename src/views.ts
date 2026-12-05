@@ -14,6 +14,7 @@ import {
     type CertificationRequest,
     type DistinguishedName,
     type Extension,
+    type GeneralName,
     type PkiReason,
     type PkiTime,
     type SubjectPublicKeyInfo,
@@ -149,6 +150,32 @@ export function reasonsView(reasons: readonly PkiReason[]): ReadonlyArray<Record
     }));
 }
 
+/** `{ oid, name }` of an OID. */
+export function oidView(oid: string): { readonly oid: string; readonly name: string | null } {
+    return { oid, name: getOidName(oid) ?? null };
+}
+
+/** A GeneralName for an agent: its kind and one rendered value (a DN, a text, an address, an OID). */
+export function generalNameView(gn: GeneralName): Record<string, Wire> {
+    switch (gn.kind) {
+        case 'directoryName':
+            return { kind: gn.kind, name: dn(gn.name) };
+        case 'rfc822Name':
+        case 'dNSName':
+        case 'uniformResourceIdentifier':
+            return { kind: gn.kind, value: gn.value };
+        case 'otherName':
+            return { kind: gn.kind, typeId: gn.typeId };
+        case 'x400Address':
+        case 'ediPartyName':
+            return { kind: gn.kind };
+        case 'iPAddress':
+            return { kind: gn.kind, address: gn.address, ...(gn.mask !== undefined ? { mask: gn.mask } : {}) };
+        default:
+            return { kind: gn.kind, oid: gn.oid };
+    }
+}
+
 /** JSON Schema fragments of the shared views (inlined, never $ref). */
 export const TIME_VIEW_SCHEMA = {
     type: 'object',
@@ -179,7 +206,7 @@ export const SPKI_VIEW_SCHEMA = {
     additionalProperties: true,
     required: ['kind', 'algorithm', 'publicKeyBits'],
     properties: {
-        kind: { type: 'string', description: 'rsa, rsa-pss, ec, ed25519, ed448, x25519, x448, ml-dsa-44/65/87 or unknown.' },
+        kind: { type: 'string', description: 'rsa, rsa-pss, ec, ed25519, ed448, x25519, x448, ml-dsa-44/65/87, slh-dsa-*, ml-kem-512/768/1024 or unknown.' },
         algorithm: ALGORITHM_VIEW_SCHEMA,
         publicKeyBits: { type: 'integer' },
         modulusBits: { type: 'integer' },
@@ -217,4 +244,11 @@ export const CERTIFICATE_REF_SCHEMA = {
     additionalProperties: false,
     required: ['subject', 'issuer', 'serialNumber', 'notAfter'],
     properties: { subject: { type: 'string' }, issuer: { type: 'string' }, serialNumber: { type: 'string' }, notAfter: { type: 'string' } },
+} as const;
+
+export const GENERAL_NAME_VIEW_SCHEMA = {
+    type: 'object',
+    additionalProperties: true,
+    required: ['kind'],
+    properties: { kind: { type: 'string' }, name: { type: 'string' }, value: { type: 'string' }, typeId: { type: 'string' }, address: { type: 'string' }, mask: { type: 'string' }, oid: { type: 'string' } },
 } as const;

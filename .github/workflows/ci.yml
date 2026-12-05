@@ -1,6 +1,6 @@
 name: CI
 
-# The `ci` job runs `scripts/gate.ts --ci`, the single definition of "green":
+# The `ci` jobs run `scripts/gate.ts --ci`, the single definition of "green":
 # the step list lives in that file's STEPS table (typecheck:all, lint,
 # code-tables, build, dist-check, dist-probe, smoke, verify:tool-shape,
 # server-json, test:generate, test:coverage, verify:docs, verify:samples,
@@ -8,39 +8,26 @@ name: CI
 # contributor loop cannot drift apart. `--require-all` turns any SKIP into a
 # FAIL: a runner missing a tool goes red instead of quietly passing, and
 # PKINATIVE_INTEROP_REQUIRED=1 holds the OpenSSL interoperability suite to the
-# same rule (every GitHub-hosted image carries OpenSSL 3; see the `os` job for
-# where it hides on Windows and macOS).
+# same rule (every GitHub-hosted image carries OpenSSL 3; see the steps that
+# expose it on Windows and macOS).
 #
 # `npm audit` runs outside the gate on purpose: the gate is hermetic (no
-# network) so its verdict is the same on a laptop and on a runner.
+# network) so its verdict is the same on a laptop and on a runner, and the
+# advisory database is not.
 #
 # The `smoke` step drives the BUILT server (dist/cli.js) over stdio the way an
 # MCP host does and fails on any stdout line that is not a JSON-RPC frame —
 # source tests import the handlers directly and cannot catch that.
+#
+# No path filter. Every job here reports a check the ruleset requires, and
+# GitHub leaves the checks of a path-filtered workflow pending forever, which
+# blocks the pull request.
 
 on:
   push:
     branches: [main, master]
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - '.github/ISSUE_TEMPLATE/**'
-      - '.github/*.md'
-      - '.github/FUNDING.yml'
-      - 'LICENSE'
-      - '.editorconfig'
-      - '.gitignore'
   pull_request:
     branches: [main, master]
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - '.github/ISSUE_TEMPLATE/**'
-      - '.github/*.md'
-      - '.github/FUNDING.yml'
-      - 'LICENSE'
-      - '.editorconfig'
-      - '.gitignore'
 
 permissions:
   contents: read
@@ -50,99 +37,60 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The job ids and the matrices are load-bearing: the main ruleset requires the
-  # status checks `ci (22)`, `ci (24)`, `os (windows-latest)` and
-  # `os (macos-latest)` (.github/rulesets/main.json).
-  ci:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-
-    strategy:
-      fail-fast: false
-      matrix:
-        node-version: [22, 24]
-
-    steps:
-      - name: Harden the runner
-        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
-        with:
-          egress-policy: audit
-
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-        with:
-          persist-credentials: false
-
-      - name: Setup Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
-        with:
-          node-version: ${{ matrix.node-version }}
-          cache: npm
-
-      # ubuntu-latest ships OpenSSL 3 on PATH; the version is recorded so a red
-      # interop run is attributable to "our bug" or to "runner image drift".
-      - name: Record the OpenSSL version
-        run: openssl version
-
-      # No lifecycle script of any dependency runs on the runner; the
-      # repository's own .npmrc says the same for every developer machine.
-      - name: Install dependencies
-        run: npm ci --ignore-scripts
-
-      - name: Audit dependencies
-        run: npm audit --audit-level=high
-
-      - name: Run the quality gate (CI profile)
-        env:
-          PKINATIVE_INTEROP_REQUIRED: '1'
-        run: npx tsx scripts/gate.ts --ci --require-all
-
-      - name: Upload the gate logs on failure
-        if: failure()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: gate-logs-node${{ matrix.node-version }}
-          path: test-output/.gate/
-          retention-days: 7
-          if-no-files-found: ignore
-
+  # One job, five runs, as in pkinative-cli. `name:` decides the status-check
+  # name: `ci (22)`, `ci (24)`, `ci (26)`, `windows` and `macos` are contexts
+  # .github/rulesets/main.json requires, and renaming one leaves every pull
+  # request waiting for a context that never reports again.
+  #
+  # One Linux run per supported Node.js line (every line in Active or
+  # Maintenance LTS that `engines.node` names). Node.js 26 entered LTS on
+  # 2026-10-28 and moved here from the advisory node-current workflow, which
+  # is gone until a line is Current again.
+  #
   # The stdio server is spawned by hosts on Windows and macOS too, so the same
-  # gate runs there, on the pinned Node line: the built server over stdio
+  # gate runs there, on the Node line of .nvmrc: the built server over stdio
   # (TerminateProcess-style SIGTERM on win32, POSIX signals on macOS, CRLF and
   # path rules, Windows junction semantics in the sandbox), the coverage run,
   # the sample baseline and the OpenSSL interoperability suite against the
   # OpenSSL build each platform carries — which is how the "same bytes and the
   # same verdicts on every host" promise is proven on three operating systems
-  # rather than asserted on one. Both matrix entries are required status
-  # checks (.github/rulesets/main.json).
+  # rather than asserted on one. The other Node lines are covered on Linux.
   #
-  # harden-runner supports Windows runners in audit mode only, so this job
-  # can never move to `egress-policy: block`; the action does not support
-  # macOS at all, so the step is skipped there (`if: runner.os != 'macOS'`) —
-  # the one documented exemption to "every job starts with harden-runner".
-  os:
+  # `floors`: Git for Windows and Homebrew carry OpenSSL 3.5+, so the Windows
+  # and macOS legs must run every floored check of scripts/lib/pki-corpus.ts
+  # KNOWN_OPENSSL_GAPS (PKINATIVE_INTEROP_FLOORS_REQUIRED=1); the ubuntu legs
+  # (OpenSSL 3.0) skip such a check with the reason.
+  ci:
+    name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
 
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        include:
+          - { name: 'ci (22)', os: ubuntu-latest, node-version: 22, slug: linux-node22, audit: true, floors: '0' }
+          - { name: 'ci (24)', os: ubuntu-latest, node-version: 24, slug: linux-node24, audit: false, floors: '0' }
+          - { name: 'ci (26)', os: ubuntu-latest, node-version: 26, slug: linux-node26, audit: false, floors: '0' }
+          - { name: windows, os: windows-latest, node-version: 22, slug: windows, audit: false, floors: '1' }
+          - { name: macos, os: macos-latest, node-version: 22, slug: macos, audit: false, floors: '1' }
 
     steps:
+      # One step serves all five legs, so the policy is the one the Windows
+      # and macOS legs allow (audit: the vendor matrix at the pinned SHA).
       - name: Harden the runner
-        if: runner.os != 'macOS'
-        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
         with:
-          egress-policy: audit
+          egress-policy: audit # 2026-12-03: audit only on Windows/macOS (vendor matrix), and one step serves every leg
 
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Setup Node.js
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+      - name: Setup Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version-file: .nvmrc
+          node-version: ${{ matrix.node-version }}
           cache: npm
 
       # The Windows image has no `openssl` on PATH, but Git for Windows ships
@@ -167,29 +115,150 @@ jobs:
           test -x "${PREFIX}/bin/openssl"
           echo "${PREFIX}/bin" >> "$GITHUB_PATH"
 
+      # Recorded on every leg, so a red interop run is attributable to "our
+      # bug" or to "runner image drift".
       - name: Record the OpenSSL version
         shell: bash
+        run: openssl version
+
+      # No lifecycle script of any dependency runs on the runner; the
+      # repository's own .npmrc says the same for every developer machine.
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      # Once per commit, not once per platform: the advisory database does not
+      # depend on the runner.
+      - name: Audit dependencies
+        if: matrix.audit
+        run: npm audit --audit-level=high
+
+      # The same gate on every leg; it builds before the suites that need dist/.
+      - name: Run the quality gate (CI profile)
+        env:
+          PKINATIVE_INTEROP_REQUIRED: '1'
+          PKINATIVE_INTEROP_FLOORS_REQUIRED: ${{ matrix.floors }}
+        run: npx tsx scripts/gate.ts --ci --require-all
+
+      - name: Upload the gate logs on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gate-logs-${{ matrix.slug }}
+          path: test-output/.gate/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # The 1.x promise, run rather than stated: the test suite of the previous
+  # release, exactly as it was tagged, against today's src/ and today's build
+  # (scripts/run-compat.ts, ported from pkinative-cli and pkinative). The
+  # frozen catalogue, the schema lock-step and the sample baseline hold what
+  # the surface is; this holds what the release did. Blocking: a test of the
+  # previous release that fails here is a breaking change until
+  # tests/compat/allow-<version>.json names it with its reason.
+  #
+  # Not a gate step, so that the publish path never depends on a tag having
+  # been fetched: a commit reaches main only through this required check.
+  compat-previous:
+    name: compat-previous
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit # 2026-12-03: first runs of the job; block once its endpoints are baselined
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      # The archived interoperability suite is held to the same rule as the
+      # current one: OpenSSL 3 must be there (ubuntu-latest carries it).
+      - name: Record the OpenSSL version
         run: openssl version
 
       - name: Install dependencies
         run: npm ci --ignore-scripts
 
-      # The same gate as the Linux matrix; `npm audit` stays on Linux (network,
-      # once is enough). The gate builds before the suites that need dist/.
-      # Git for Windows and Homebrew carry OpenSSL 3.5+: these legs must run every
-      # floored check of scripts/lib/pki-corpus.ts KNOWN_OPENSSL_GAPS (the ubuntu
-      # legs, OpenSSL 3.0, skip them with the reason).
-      - name: Run the quality gate (CI profile)
+      # The previous tag only, and anonymously — the repository is public —
+      # so the checkout above keeps its credentials off the runner.
+      - name: Fetch the previous release tag
+        run: |
+          set -euo pipefail
+          TAG=$(npx tsx scripts/run-compat.ts --print-tag)
+          git fetch --no-tags --depth=1 origin "+refs/tags/${TAG}:refs/tags/${TAG}"
+
+      # The archived suites that drive the built server run dist/cli.js:
+      # without a build they would fail for want of one.
+      - name: Build the server under test
+        run: npm run build
+
+      - name: Run the previous release's test suite against the current sources
         env:
           PKINATIVE_INTEROP_REQUIRED: '1'
-          PKINATIVE_INTEROP_FLOORS_REQUIRED: '1'
-        run: npx tsx scripts/gate.ts --ci --require-all
+        run: npm run compat:previous
 
-      - name: Upload the gate logs on failure
-        if: failure()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+  # The workflows themselves are code that holds tokens. zizmor reads them for
+  # the GitHub Actions weaknesses (template injection, excessive permissions,
+  # unpinned or impostor actions, cache poisoning); actionlint checks syntax,
+  # expressions and every `run:` script through shellcheck; `reuse lint`
+  # checks that every file carries its licence (REUSE.toml). All three pinned:
+  # zizmor by the action and its version, actionlint by the SHA-256 of its
+  # release archive, reuse and its dependencies by the SHA-256 of every file
+  # (scripts/data/reuse-requirements.txt, the pins of pkinative's).
+  workflow-lint:
+    name: workflow lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
         with:
-          name: gate-logs-${{ matrix.os }}
-          path: test-output/.gate/
-          retention-days: 7
-          if-no-files-found: ignore
+          egress-policy: audit # 2026-12-03: the container registry hosts behind ghcr.io and PyPI are not baselined yet
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: zizmor
+        uses: zizmorcore/zizmor-action@85b2b9fb8e3325e7a23d7d0a9d7ba5ae0f999e3e # v0.7.1
+        with:
+          version: 1.30.1
+          min-severity: medium
+          advanced-security: false
+          annotations: true
+
+      - name: actionlint
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          set -euo pipefail
+          ARCHIVE="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl --fail --silent --show-error --location --proto '=https' \
+            --output "${RUNNER_TEMP}/${ARCHIVE}" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${ARCHIVE}"
+          echo "${ACTIONLINT_SHA256}  ${RUNNER_TEMP}/${ARCHIVE}" | sha256sum --check --strict
+          tar -xzf "${RUNNER_TEMP}/${ARCHIVE}" -C "${RUNNER_TEMP}" actionlint
+          shellcheck --version | head -2
+          "${RUNNER_TEMP}/actionlint" -color
+
+      # reuse is a Python package and so not a dev dependency: installed into
+      # its own environment from a requirements file that pins it and every
+      # dependency by the SHA-256 of every file PyPI publishes; --no-deps
+      # resolves nothing and --only-binary builds nothing.
+      - name: REUSE compliance
+        run: |
+          set -euo pipefail
+          python3 -m venv "${RUNNER_TEMP}/reuse"
+          "${RUNNER_TEMP}/reuse/bin/python" -m pip install --require-hashes --no-deps --only-binary :all: -r scripts/data/reuse-requirements.txt
+          "${RUNNER_TEMP}/reuse/bin/reuse" --version
+          "${RUNNER_TEMP}/reuse/bin/reuse" lint

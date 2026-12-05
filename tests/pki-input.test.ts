@@ -12,6 +12,8 @@ import { ToolError } from '../src/errors.js';
 import { createParseContext, type ParseContext } from '../src/parse-context.js';
 import {
     decodePemBlocks,
+    DIGEST_ALGORITHM_OIDS,
+    findSecretMaterial,
     isPathInput,
     isSecretLabel,
     LABELS,
@@ -26,6 +28,7 @@ import {
     SECRET_LABELS,
 } from '../src/pki-input.js';
 import { PKI_INPUT_EXTENSIONS } from '../src/sandbox.js';
+import { behind, encryptedKeyWithIterations, mislabelledKeyPem, wrappedKey } from './_crafted-keys.js';
 import { assertNoSecret } from './_pki-assert.js';
 import { fixture, fixtureBase64, fixtureBytes, fixtureText } from './_pki-fixtures.js';
 import { cleanupSandbox, makeSandbox } from './_sandbox.js';
@@ -68,7 +71,7 @@ describe('looksLikePem', () => {
 });
 
 describe('schemas', () => {
-    it('pkiInputSchema is a closed object with the three exclusive members (terse: it rides on 70 properties of the catalogue)', () => {
+    it('pkiInputSchema is a closed object with the three exclusive members (terse: it rides on 76 properties of the catalogue)', () => {
         const schema = pkiInputSchema('The certificate', ' Extra.');
         expect(schema).toMatchObject({ type: 'object', additionalProperties: false, description: 'The certificate: exactly one of pem / derBase64 / path. Extra.' });
         const properties = schema['properties'] as Record<string, Record<string, unknown>>;
@@ -152,8 +155,23 @@ describe('loadPkiObjects / loadPkiObject / loadPkiBundle', () => {
         expect(err.code).toBe('PKI_PEM_UNEXPECTED_LABEL');
         expect(err.message).toContain('certificate (pem) holds no CERTIFICATE or X509 CERTIFICATE or TRUSTED CERTIFICATE PEM block');
         expect(err.message).toContain('labels present: PRIVATE KEY');
-        expect(err.data).toEqual({ errorClass: 'input', path: 'certificate', remedy: "convert_pem mode:'decode' (lists the labels present)" });
+        expect(err.data).toEqual({ errorClass: 'input', engineError: 'PkiEncodingError', path: 'certificate', remedy: "inspect_private_key reads the PRIVATE KEY block; convert_pem mode:'decode' (lists the labels present)" });
         assertNoSecret(JSON.stringify({ message: err.message, data: err.data }));
+    });
+
+    it('B-003: the remedy names the reader of each label present (attribute certificate, request, CRL, CMS), then the listing', async () => {
+        const cases: Array<[string, string, string]> = [
+            ['acert.pem', 'ATTRIBUTE CERTIFICATE', 'inspect_attribute_certificate'],
+            ['leaf.csr.pem', 'CERTIFICATE REQUEST', 'inspect_csr'],
+            ['inter.crl.pem', 'X509 CRL', 'inspect_crl'],
+        ];
+        for (const [name, label, tool] of cases) {
+            const err = await rejectionOf(loadPkiObjects({ pem: fixtureText(name) }, 'certificate', LABELS.certificate, fresh()));
+            expect(err.code, name).toBe('PKI_PEM_UNEXPECTED_LABEL');
+            expect(err.data?.['remedy'], name).toBe(`${tool} reads the ${label} block; convert_pem mode:'decode' (lists the labels present)`);
+        }
+        const unknown = await rejectionOf(loadPkiObjects({ pem: '-----BEGIN DATA-----\nAAAA\n-----END DATA-----\n' }, 'certificate', LABELS.certificate, fresh()));
+        expect(unknown.data?.['remedy']).toBe("convert_pem mode:'decode' (lists the labels present)");
     });
 
     it('pem: a malformed PEM text is the engine PKI_PEM_* code through the guard', async () => {
@@ -338,7 +356,8 @@ describe('isPathInput', () => {
 
 describe('labels', () => {
     it('LABELS covers the RFC 7468 kinds; SECRET_LABELS names every private-key label', () => {
-        expect(Object.keys(LABELS)).toEqual(['certificate', 'csr', 'crl', 'cms', 'privateKey', 'encryptedPrivateKey', 'publicKey', 'any']);
+        expect(Object.keys(LABELS)).toEqual(['certificate', 'csr', 'crl', 'attributeCertificate', 'cms', 'privateKey', 'encryptedPrivateKey', 'publicKey', 'any']);
+        expect(LABELS.attributeCertificate).toEqual(['ATTRIBUTE CERTIFICATE']);
         expect(LABELS.certificate).toEqual(['CERTIFICATE', 'X509 CERTIFICATE', 'TRUSTED CERTIFICATE']);
         expect(LABELS.csr).toEqual(['CERTIFICATE REQUEST', 'NEW CERTIFICATE REQUEST']);
         expect(LABELS.crl).toEqual(['X509 CRL']);
@@ -357,5 +376,70 @@ describe('labels', () => {
         expect(isSecretLabel('PUBLIC KEY')).toBe(false);
         expect(isSecretLabel('private key')).toBe(false);
         expect(isSecretLabel(undefined)).toBe(false);
+    });
+});
+
+describe('findSecretMaterial (A-018, V-001, V-002, D-001)', () => {
+    it('D-001: the digest exemption is the 15 digests of the engine OID registry, nothing else', () => {
+        expect(DIGEST_ALGORITHM_OIDS.size).toBe(15);
+        for (const oid of ['2.16.840.1.101.3.4.2.1', '2.16.840.1.101.3.4.2.3', '1.3.14.3.2.26', '1.2.840.113549.2.5', '2.16.840.1.101.3.4.2.12']) expect(DIGEST_ALGORITHM_OIDS.has(oid), oid).toBe(true);
+        for (const oid of ['1.2.840.113549.1.5.13', '1.2.840.113549.1.12.1.3', '2.16.840.1.101.3.4.1.42']) expect(DIGEST_ALGORITHM_OIDS.has(oid), oid).toBe(false);
+    });
+
+    it('A-018: every key and PKCS#12 fixture is found as it is, behind a prefix past 64 KiB and inside a base64 run or a PEM body', () => {
+        const keys = ['leaf.key.der', 'leaf.p12', 'plain-keybag.p12', 'certs-only.p12', 'legacy.p12', 'nomac.p12', 'ed25519.p12', 'rsa.p12'];
+        for (const name of keys) {
+            const bytes = fixtureBytes(name);
+            for (const [label, input] of [
+                ['as is', bytes],
+                ['behind 100 KiB', behind(100 * 1024, bytes)],
+                ['followed by a byte', new Uint8Array(Buffer.concat([Buffer.from(bytes), Buffer.from([0x0a])]))],
+                ['base64 behind a prefix', new TextEncoder().encode(`note: ${Buffer.from(behind(99, bytes)).toString('base64')}\n`)],
+                ['PEM body behind a prefix', new TextEncoder().encode(`-----BEGIN DATA-----\n${(Buffer.from(behind(77, bytes)).toString('base64').match(/.{1,64}/g) ?? []).join('\n')}\n-----END DATA-----\n`)],
+            ] as const) expect(findSecretMaterial(input), `${name} ${label}`).not.toBeNull();
+        }
+        for (const name of ['leaf.key.pem', 'leaf.key.enc.pem', 'rsa.key.pem', 'ed25519.key.pem', 'mldsa44.key.pem', 'mldsa44.key.enc.pem', 'rsa.key.enc.pem']) {
+            expect(findSecretMaterial(fixtureBytes(name)), name).toBe('private-key-pem');
+            expect(findSecretMaterial(behind(70 * 1024, fixtureBytes(name), 0x20)), `${name} behind 70 KiB`).toBe('private-key-pem');
+        }
+        expect(findSecretMaterial(new TextEncoder().encode(mislabelledKeyPem()))).toBe('pkcs8');
+        expect(findSecretMaterial(wrappedKey())).toBe('pkcs8');
+    });
+
+    it('V-002: an encrypted key is a key whatever iteration count it declares', () => {
+        expect(findSecretMaterial(encryptedKeyWithIterations(20_000_000))).toBe('pkcs8');
+        expect(findSecretMaterial(behind(3000, encryptedKeyWithIterations(2 ** 31 - 1)))).toBe('pkcs8');
+    });
+
+    it('A-018: a key under a BER length (indefinite outer, five length octets) is found behind a prefix', () => {
+        const key = Buffer.from(fixtureBytes('leaf.key.der'));
+        const content = key.subarray(3);
+        const longForm = Buffer.concat([Buffer.from([0x30, 0x85, 0, 0, 0, 0, content.length]), content]);
+        const indefinite = Buffer.concat([Buffer.from([0x30, 0x80]), content, Buffer.from([0, 0])]);
+        for (const [label, der] of [['five length octets', longForm], ['indefinite', indefinite]] as const) {
+            expect(findSecretMaterial(new Uint8Array(der)), label).toBe('pkcs8');
+            expect(findSecretMaterial(behind(5000, new Uint8Array(der))), `${label} behind a prefix`).toBe('pkcs8');
+        }
+    });
+
+    it('D-001 / A-018: ordinary PKI files and large non-key buffers hold no key material', () => {
+        for (const name of ['content.tsq', 'content.tsr', 'content.tst', 'attached.p7s', 'detached.p7s', 'leaf.crt.der', 'leaf.crt.pem', 'inter.crl.der', 'leaf.csr.der', 'leaf.ocsp.der', 'leaf.ocsp-req-signed.der', 'acert.der', 'mldsa44.crt.der', 'slhdsa.crt.der', 'leaf.pub.pem']) {
+            expect(findSecretMaterial(fixtureBytes(name)), name).toBeNull();
+        }
+        expect(findSecretMaterial(new Uint8Array(Buffer.alloc(1024 * 1024, 0x30)))).toBeNull();
+        expect(findSecretMaterial(new Uint8Array(Buffer.alloc(9 * 1024 * 1024, 0x41)))).toBeNull();
+        expect(findSecretMaterial(new TextEncoder().encode('-----BEGIN DATA-----\n'.repeat(50_000)))).toBeNull();
+    });
+
+    it('A-018: a buffer crafted to make the scan quadratic is refused, not scanned slowly (the safe side)', () => {
+        const unit = Buffer.from([0x30, 0x82, 0, 0, 0x02, 0x01, 0x00, 0x30, 0x03, 0x06, 0x01, 0x00]);
+        const flood = Buffer.alloc(2 * 1024 * 1024);
+        for (let i = 0; i + unit.length <= flood.length; i += unit.length) {
+            unit.copy(flood, i);
+            const length = Math.min(0xffff, flood.length - i - 4);
+            flood[i + 2] = length >> 8;
+            flood[i + 3] = length & 0xff;
+        }
+        expect(findSecretMaterial(new Uint8Array(flood))).toBe('pkcs8');
     });
 });

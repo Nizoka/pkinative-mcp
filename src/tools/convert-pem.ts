@@ -14,50 +14,17 @@ import { decodeDerBase64 } from '../base64.js';
 import { assertInputWithin } from '../caps.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
 import { SecurityError, ToolError } from '../errors.js';
-import { ARTEFACT_OUTPUT_PROPERTIES, emitArtefact, outputInputProperties, outputShape, type ArtefactEncoding } from '../output.js';
+import { ARTEFACT_ATTACHMENT_SCHEMA, type ArtefactEncoding, deliveryText, emitArtefact, outputInputProperties, outputShape } from '../output.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES, type ParseContext } from '../parse-context.js';
-import { guard } from '../pki-errors.js';
-import { decodePemBlocks, isSecretLabel, isSecretMaterial, LABELS, looksLikePem, pkiInputSchema, PkiInputSchema, refuseSecretDer, type PkiInputFields } from '../pki-input.js';
+import { assertProducibleLabel, MAX_PEM_LABEL_LENGTH, mimeTypeForLabel, PEM_LABEL_PATTERN } from '../pem-labels.js';
+import { engineData, guard } from '../pki-errors.js';
+import { decodePemBlocks, isSecretMaterial, looksLikePem, pkiInputSchema, PkiInputSchema, refuseSecretContent, refuseSecretDer, type PkiInputFields } from '../pki-input.js';
 import { PROJECTION_INPUT_PROPERTIES } from '../projection.js';
 import { PKI_INPUT_EXTENSIONS, readInputFile } from '../sandbox.js';
 import { defineTool, PROJECTION_NOTE, projectableOutputSchema, WRITES, type ArtefactAttachment } from './_definition.js';
 import { diagnosticCount, parseInput, ParseShape, ProjectionShape, sha256Hex, withDiagnostics } from './_shared.js';
 
 export const CONVERT_PEM_NAME = 'convert_pem';
-
-/** The RFC 7468 label grammar this server accepts: upper-case words and digits, single spaces between them. */
-export const PEM_LABEL_PATTERN = '^[A-Z0-9]+( [A-Z0-9]+)*$';
-export const MAX_PEM_LABEL_LENGTH = 64;
-
-/** JSON Schema of an artefact attachment carried by a read result (what server.ts puts under `artefact`). */
-export const ARTEFACT_ATTACHMENT_SCHEMA = {
-    type: 'object',
-    additionalProperties: false,
-    description: 'The artefact delivered alongside the report: its facts here, its bytes once as the embedded resource (or the resource_link in file mode).',
-    properties: {
-        ...ARTEFACT_OUTPUT_PROPERTIES,
-        summary: { type: 'object', additionalProperties: true },
-    },
-} as const;
-
-const MIME_BY_LABEL: Readonly<Record<string, string>> = {
-    ...Object.fromEntries(LABELS.certificate.map((l) => [l, 'application/pkix-cert'])),
-    ...Object.fromEntries(LABELS.csr.map((l) => [l, 'application/pkcs10'])),
-    ...Object.fromEntries(LABELS.crl.map((l) => [l, 'application/pkix-crl'])),
-    ...Object.fromEntries(LABELS.cms.map((l) => [l, 'application/pkcs7-mime'])),
-};
-
-/** The MIME type of the DER form of a PEM block, by label. */
-export function mimeTypeForLabel(label: string): string {
-    return MIME_BY_LABEL[label] ?? 'application/octet-stream';
-}
-
-/** Refuse a label that names key material: this server never produces or serves a private key. */
-export function assertProducibleLabel(label: string, what: string): void {
-    if (isSecretLabel(label)) {
-        throw new SecurityError(`${what} '${label}' names private-key material: this server never produces, extracts or serves a private key.`, { label, remedy: 'inspect_private_key' });
-    }
-}
 
 export const CONVERT_PEM_INPUT_SCHEMA = {
     type: 'object',
@@ -190,7 +157,7 @@ async function decode(input: z.infer<typeof InputSchema>, ctx: ParseContext): Pr
     const listed = all.map((b, index) => ({ block: b, index })).filter(({ block }) => input.label === undefined || block.label === input.label);
     if (input.label !== undefined && listed.length === 0) {
         const present = [...new Set(all.map((b) => b.label))].join(', ') || 'none';
-        throw new ToolError('PKI_PEM_UNEXPECTED_LABEL', `input (${source}) holds no ${input.label} block (labels present: ${present}).`, { errorClass: 'input', path: 'input', label: input.label, present: [...new Set(all.map((b) => b.label))] });
+        throw new ToolError('PKI_PEM_UNEXPECTED_LABEL', `input (${source}) holds no ${input.label} block (labels present: ${present}).`, { ...engineData('PKI_PEM_UNEXPECTED_LABEL'), path: 'input', label: input.label, present: [...new Set(all.map((b) => b.label))] });
     }
     const blocks: PemBlockView[] = [];
     for (const { block, index } of listed) {
@@ -205,6 +172,8 @@ async function decode(input: z.infer<typeof InputSchema>, ctx: ParseContext): Pr
             throw new ToolError('NOT_FOUND', `extractIndex ${input.extractIndex} names no ${input.label !== undefined ? `${input.label} ` : ''}block: the text holds ${all.length} block(s)${available.length > 0 ? ` (indexes available: ${available.join(', ')})` : ''}.`, { extractIndex: input.extractIndex, count: all.length, available });
         }
         assertProducibleLabel(hit.block.label, `the block at index ${hit.index}`);
+        // V-005: the label is the producer's word, not a proof — a block whose bytes hold key material is never extracted.
+        refuseSecretContent(hit.block.bytes, `the block at index ${hit.index} (${hit.block.label})`, 'this server never extracts or serves a private key');
         const encoding: ArtefactEncoding = input.encoding ?? 'der';
         artefact = await emitArtefact(hit.block.bytes, {
             mode: input.outputMode,
@@ -234,7 +203,7 @@ async function encode(input: z.infer<typeof InputSchema>, ctx: ParseContext): Pr
     // A2-042: exactly one DER value is wrapped (a prefix or trailing bytes are a PKI_ASN1_* refusal), and
     // nothing that holds key material anywhere in it.
     guard(`Cannot read input (${source}) as one DER value`, () => decodeAsn1(bytes, ctx.options));
-    refuseSecretDer(bytes, `input (${source})`, ctx, 'a PEM block would carry private-key bytes under any label');
+    refuseSecretDer(bytes, `input (${source})`, 'a PEM block would carry private-key bytes under any label');
     if (isSecretMaterial(bytes)) {
         throw new SecurityError(`input (${source}) holds private-key material: this server never wraps, extracts or serves a private key.`, { remedy: 'inspect_private_key' });
     }
@@ -274,7 +243,7 @@ export const CONVERT_PEM_TOOL = defineTool<ConvertPemResult>({
     rawOutputSchema: CONVERT_PEM_OUTPUT_SCHEMA,
     outputSchema: projectableOutputSchema(CONVERT_PEM_OUTPUT_SCHEMA, CONVERT_PEM_SUMMARY_PROPERTIES, `The blocks of a PEM text (decode) or the PEM artefact facts (encode).${PROJECTION_NOTE}`),
     annotations: WRITES,
-    cacheable: true,
+    cacheable: false, // any PEM is accepted, a private key included (round 4): never hashed into a cache key; decoding is cheaper than a cache read
     examples: [
         { title: 'The blocks of a PEM file in the sandbox', input: { mode: 'decode', input: { path: 'fixtures/inter.crt.pem' }, verbosity: 'summary' } },
         { title: 'Wrap a DER certificate into PEM', input: { mode: 'encode', input: { path: 'fixtures/leaf.crt.der' }, label: 'CERTIFICATE' } },
@@ -282,6 +251,6 @@ export const CONVERT_PEM_TOOL = defineTool<ConvertPemResult>({
     handler: convertPem,
     text: (r) => r.mode === 'decode'
         ? `${CONVERT_PEM_NAME}: ${r.count ?? 0} block(s) [${(r.blocks ?? []).map((b) => `#${b.index} ${b.label} ${b.sizeBytes} B`).join(', ')}]${r.extracted !== undefined ? `; block #${r.extracted.index} (${r.extracted.label}) delivered as ${r.artefact?.encoding ?? 'der'}${r.artefact?.mode === 'file' ? ` at ${r.artefact.filePath ?? ''}` : ''}` : ''}, ${r.diagnostics.length} diagnostic(s).`
-        : `${CONVERT_PEM_NAME}: ${r.sizeBytes ?? 0} DER bytes wrapped as ${r.label ?? ''} (sha256 ${(r.sha256 ?? '').slice(0, 16)}…)${r.artefact?.mode === 'file' ? `, written to ${r.artefact.filePath ?? ''}` : ', delivered as the embedded resource'}, ${r.diagnostics.length} diagnostic(s).`,
+        : `${CONVERT_PEM_NAME}: ${r.sizeBytes ?? 0} DER bytes wrapped as ${r.label ?? ''} (sha256 ${(r.sha256 ?? '').slice(0, 16)}…)${r.artefact !== undefined ? deliveryText(r.artefact) : ''}, ${r.diagnostics.length} diagnostic(s).`,
     summary: convertPemSummary,
 });

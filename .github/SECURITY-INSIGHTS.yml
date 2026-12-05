@@ -5,8 +5,8 @@
 # any of them.
 header:
   schema-version: 2.0.0
-  last-updated: '2026-10-13'
-  last-reviewed: '2026-10-13'
+  last-updated: '2026-12-05'
+  last-reviewed: '2026-12-05'
   url: https://raw.githubusercontent.com/Nizoka/pkinative-mcp/main/.github/SECURITY-INSIGHTS.yml
   comment: >-
     Every statement here can be read in the repository: SECURITY.md,
@@ -35,12 +35,14 @@ project:
     contact:
       name: Nizoka
       primary: true
+      email: security@pkinative.dev
       social: https://github.com/Nizoka
     security-policy: https://github.com/Nizoka/pkinative-mcp/blob/main/SECURITY.md
     comment: >-
       Report privately, never in a public issue, through GitHub private
       vulnerability reporting:
-      https://github.com/Nizoka/pkinative-mcp/security/advisories/new. A
+      https://github.com/Nizoka/pkinative-mcp/security/advisories/new, or by
+      e-mail to security@pkinative.dev. A
       vulnerability in the pkinative engine itself is reported to
       https://github.com/Nizoka/pkinative/security/advisories/new. The
       handling timeline and the credit are in SECURITY.md.
@@ -76,8 +78,9 @@ repository:
       - uri: https://github.com/Nizoka/pkinative-mcp/releases
         comment: >-
           GitHub Releases, published by the maintainer; each one triggers the
-          publish workflow, which attaches the tarball, the CycloneDX SBOM and
-          their Sigstore attestation.
+          publish workflow, which attaches the tarball, three SBOMs (CycloneDX
+          and SPDX of the runtime dependencies, CycloneDX of the toolchain),
+          their Sigstore attestation and a SHA256SUMS of the six files.
     changelog: https://github.com/Nizoka/pkinative-mcp/blob/main/CHANGELOG.md
   security:
     assessments:
@@ -91,8 +94,9 @@ repository:
           hostile-input tests at the tools/call boundary. The server contains
           no network code path, generates no key and never writes a
           key-bearing file; resources/read refuses key material by content,
-          not by name. There is no coverage-guided fuzzing and no third-party
-          audit.
+          not by name. Coverage-guided fuzzing runs through ClusterFuzzLite
+          over eleven read tools (fuzz.yml, non-blocking; the targets of fuzz/
+          also run in the gate). There is no third-party audit.
         evidence: https://github.com/Nizoka/pkinative-mcp/blob/main/SECURITY.md
     tools:
       - name: CodeQL
@@ -150,3 +154,21 @@ repository:
         integration: { adhoc: false, ci: true, release: false }
         results: {}
         comment: OpenSSF Scorecard on every push to main and weekly (scorecard.yml).
+      - name: OSV-Scanner
+        type: SCA
+        rulesets: [default]
+        integration: { adhoc: false, ci: true, release: false }
+        results: {}
+        comment: The lockfile against the OSV database, weekly and on demand beside npm audit (audit.yml); pinned and checksum-verified.
+      - name: ClusterFuzzLite
+        type: fuzzing
+        rulesets: [default]
+        integration: { adhoc: false, ci: true, release: false }
+        results: {}
+        comment: Coverage-guided fuzzing (Jazzer.js) of eleven read tools at the tools/call boundary on pull requests and weekly (fuzz.yml, non-blocking); a thrown error, ENGINE_ERROR or PKI_INTERNAL is a finding.
+      - name: zizmor and actionlint
+        type: SAST
+        rulesets: [default]
+        integration: { adhoc: false, ci: true, release: false }
+        results: {}
+        comment: The workflows themselves, on every push and pull request (the workflow lint job of ci.yml); both pinned.

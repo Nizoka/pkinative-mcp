@@ -6,11 +6,11 @@ actually correct** (not just well-formed DER): OpenSSL 3 must read and verify ev
 them. It complements the [Contributing guide](../../CONTRIBUTING.md) and the testing
 rules of [`.github/instructions/testing.instructions.md`](../../.github/instructions/testing.instructions.md).
 
-Applies to pkinative-mcp v1.0.0 · pkinative 1.0.0.
+Applies to pkinative-mcp v1.1.0 · pkinative 1.1.0.
 
 ## 1. Prerequisites
 
-- **Node.js ≥ 22** (`node -v`; `.nvmrc` pins 22). The package sets `"engines": { "node": ">=22" }`; the engine's own floor is `^22.22.2 || ^24.14.1 || >=25.8.2` (`describe_engine.engine.nodeFloor`).
+- **A Node.js release in the engine's range** (`node -v`; `.nvmrc` pins 22). The package sets `"engines": { "node": "^22.22.2 || ^24.14.1 || ^25.8.2 || >=26.0.0" }`, the engine's own floor (`describe_engine.engine.nodeFloor`): Node.js 25.0 to 25.8.1 and the odd lines below 25 are outside it. ML-DSA signatures are verified where the host's Web Crypto has the algorithm — Node.js 24.7 and later (`describe_engine.capabilities`).
 - A clean install and a first build:
 
   ```bash
@@ -125,13 +125,16 @@ through the matching `inspect_*` tool.
 
 ### 3.2 Examples-as-tests
 
-Every file under [examples/](../../examples) — 89 files — is exercised by
+Every file under [examples/](../../examples) — 95 files — is exercised by
 [tests/examples.test.ts](../../tests/examples.test.ts) (`npm run examples:check`):
 
 - the referenced tool name(s) must exist in the live registry;
 - each `{ description, tool, arguments }` example is executed end-to-end through
-  `callToolDirect()` in a temporary sandbox holding the 42 fixtures under `fixtures/`, with
-  `PKINATIVE_MCP_AT=2027-01-01T00:00:00Z`; `expectError: CODE` asserts the refusal;
+  `callToolDirect()` in a temporary sandbox holding the 52 fixtures under `fixtures/`, with
+  `PKINATIVE_MCP_AT=2027-01-01T00:00:00Z`; `expectError: CODE` asserts the refusal, and
+  `expectValid: true|false` the verdict of the last step (a negative verdict is a report,
+  not an error, so nothing else would notice an example that says "valid" and answers
+  `valid: false`);
 - `{ steps: [...] }` examples are chained in order with `<base64 from step N>` substituted
   into the next, so they run for real too — with an explicit guard that no example is left
   unexecuted;
@@ -164,12 +167,22 @@ Review that diff under [docs/API_STABILITY.md](../API_STABILITY.md) §5 — it m
 frozen `tests/_fixtures/tool-shape.v1.0.0.json` (created at the release commit) is never
 regenerated: nothing published may be removed or narrowed.
 
+The frozen catalogue holds what the surface *is*; `npm run compat:previous`
+(`scripts/run-compat.ts`, the required `compat-previous` check) holds what the previous
+release *did*: its own test suite, archived from its tag, run against the current sources
+and the current build. It needs that tag in the clone (the script names the `git fetch`
+that brings it) and `npm run build` first. A test it no longer runs is named, with its
+reason, in `tests/compat/allow-<version>.json` — `tree` for a test of the repository,
+`behaviour` for an assertion the server changed on purpose, which belongs in the release
+note.
+
 ### 3.3 Inspecting an artefact you produced by hand
 
 The read tools double as a verification toolkit. After producing an artefact, feed its
 bytes back in:
 
 - **`inspect_certificate`** (`checkSelfSignature: true` or `issuer`) / **`inspect_csr`** / **`inspect_crl`** / **`inspect_cms`** / **`inspect_timestamp`** — the facts, one signature check.
+- **`inspect_ocsp_request`** / **`inspect_timestamp_request`** — what a request you built with `create_ocsp_request` / `create_timestamp_request` asks: the CertID (`certIdHex`), the imprint, the nonce.
 - **`verify_certificate_chain`** / **`verify_cms`** / **`verify_timestamp`** — the verdict against the anchors you name at a pinned `at`.
 - **`decode_asn1`** — the node tree, when the structure itself is in doubt (`reencode: true` proves the DER is canonical: `reencode.identical`).
 - **`compute_fingerprint`** — the SHA-256 OpenSSL prints with `-fingerprint -sha256`.
@@ -198,16 +211,16 @@ npm run build && npm run test:generate && npm run verify:samples
 ```
 
 - `npm run test:generate` drives the **built** server (never `src/`) over every hermetic
-  `examples/*.json` and writes 98 samples into the git-ignored `test-output/samples/`:
+  `examples/*.json` and writes 109 samples into the git-ignored `test-output/samples/`:
   `<example>.json` (the result without base64 blobs), `<example>.<ext>` (the artefact
   bytes) and `manifest.json` (the fingerprint mode of every file). It runs under `TZ=UTC`,
   with every operator variable scrubbed, then `PKINATIVE_MCP_AT=2027-01-01T00:00:00Z` and a
   temporary sandbox holding the fixtures, so the set is reproducible on any machine.
 - `npm run verify:samples` fingerprints the set in the mode the manifest recorded and
-  compares it with the committed `tests/_fixtures/samples.sha256.json`: **10 samples byte for
-  byte** (`bytes`: Ed25519 / RSA PKCS#1 artefacts, requests, encodings), **3 through their
+  compares it with the committed `tests/_fixtures/samples.sha256.json`: **12 samples byte for
+  byte** (`bytes`: Ed25519 / RSA PKCS#1 artefacts, requests, encodings), **2 through their
   signed part** (`tbs`: the TBSCertificate / CertificationRequestInfo of an ECDSA or RSA-PSS
-  artefact, whose signature value cannot repeat) and **85 through a semantic projection**
+  artefact, whose signature value cannot repeat) and **91 through a semantic projection**
   (`semantic`: the canonical JSON of `structuredContent` without `evaluatedAt`, `sha256`,
   `sizeBytes`, `filePath`, the Node version and the platform of `describe_engine` and
   `draft_governance_issue` neutralised — every read / verdict result and a randomised CMS). The modes
@@ -253,7 +266,8 @@ tools, never listed by `resources/list`, never served by `resources/read`, never
 
 The built-in read tools are the engine's own reading; the conformance gate asks a **foreign
 implementation** — OpenSSL 3.x, intentionally **not** a project dependency — to read and
-verify what the tools write, and the tools to read what OpenSSL wrote (the 42 fixtures):
+verify what the tools write, and the tools to read what OpenSSL wrote (the 52 fixtures, of
+which all but the three attribute certificates are OpenSSL's — [CONFORMANCE.md](CONFORMANCE.md) §1):
 
 ```bash
 npm run build            # the corpus is written by the BUILT server
@@ -363,7 +377,7 @@ The cleanest way to drive it interactively is the official
 npx @modelcontextprotocol/inspector node dist/cli.js
 ```
 
-From the Inspector you can list the 34 tools, inspect each schema and the `_meta.examples`,
+From the Inspector you can list the 38 tools, inspect each schema and the `_meta.examples`,
 read the seven prompts, browse the sandbox resources and issue `tools/call` requests — a fast
 way to confirm a new or changed tool behaves before writing assertions.
 

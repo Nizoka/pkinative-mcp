@@ -1,0 +1,10 @@
+{
+    "description": "Read an RFC 5755 attribute certificate: who holds it, who issued it, the validity window and the attributes it grants. The report states facts; nothing here says the attribute certificate is valid.",
+    "tool": "inspect_attribute_certificate",
+    "arguments": {
+        "attributeCertificate": {
+            "path": "fixtures/acert.pem"
+        },
+        "verbosity": "summary"
+    }
+}

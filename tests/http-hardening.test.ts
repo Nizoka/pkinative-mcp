@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
-import { Agent, request as httpRequest } from 'node:http';
-import type { Socket } from 'node:net';
+import { Agent, createServer as createPlainServer, request as httpRequest, type Server } from 'node:http';
+import type { AddressInfo, Socket } from 'node:net';
 
 import { ensureEngineReady } from '../src/server.js';
-import { MAX_REQUEST_BODY_BYTES } from '../src/http.js';
+import { closeHttpServers, createBodyBudget, HTTP_TIMEOUTS, MAX_INFLIGHT_BODY_BYTES, MAX_REQUEST_BODY_BYTES } from '../src/http.js';
 import { startHttpFixture, send, modernRequest, JSON_HEADERS, type HttpFixture } from './_http-fixture.js';
 
 /**
@@ -191,5 +191,174 @@ describe('HTTP transport — subscriptions/listen on a stateless server', () => 
         const r = await send(fx.port, { headers, body });
         expect(r.status).toBe(200);
         expect((r.json?.['result'] as Record<string, unknown>)['resultType']).toBe('complete');
+    });
+});
+
+/** Open a POST that declares `declared` bytes, write `sent` of them, and resolve with the first response — the upload never ends. */
+function partialUpload(port: number, headers: Record<string, string>, declared: number, sent: number): Promise<{ status: number; headers: Record<string, unknown>; text: string }> {
+    return new Promise((resolve, reject) => {
+        const req = httpRequest({ host: '127.0.0.1', port, path: '/mcp', method: 'POST', headers: { ...JSON_HEADERS, ...headers, 'content-length': String(declared) } }, (res) => {
+            const chunks: Buffer[] = [];
+            res.on('data', (c: Buffer) => chunks.push(c));
+            res.on('end', () => {
+                resolve({ status: res.statusCode ?? 0, headers: res.headers, text: Buffer.concat(chunks).toString('utf8') });
+                req.destroy();
+            });
+        });
+        req.on('error', (err) => {
+            // The server closes the connection after its answer: a reset after the response is expected.
+            if (!req.destroyed) reject(err);
+        });
+        req.flushHeaders();
+        if (sent > 0) req.write(Buffer.alloc(sent, 0x20));
+    });
+}
+
+describe('A3-001: the guards run on the headers, before any body byte is buffered', () => {
+    const TOKEN = 'a3-001-test-token-0123456789';
+    let fx: HttpFixture;
+
+    beforeAll(async () => {
+        await ensureEngineReady();
+        fx = await startHttpFixture({ httpToken: TOKEN, maxBodyBytes: 1024 * 1024 });
+    });
+    afterAll(async () => {
+        await fx.close();
+    });
+
+    it('A3-001: answers 401 to an unauthenticated upload that has not finished, and closes the connection', async () => {
+        const r = await partialUpload(fx.port, {}, 64 * 1024 * 1024, 64 * 1024);
+        expect(r.status).toBe(401);
+        expect(r.headers['connection']).toBe('close');
+        expect(r.headers['www-authenticate']).toMatch(/^Bearer realm=/);
+    });
+
+    it('A3-001: answers 403 to a foreign Host before the body, even with the right token', async () => {
+        const r = await partialUpload(fx.port, { host: 'evil.example', authorization: `Bearer ${TOKEN}` }, 64 * 1024 * 1024, 64 * 1024);
+        expect(r.status).toBe(403);
+        expect(r.headers['connection']).toBe('close');
+    });
+
+    it('A3-001: refuses a declared Content-Length over the cap with 413 before reading it', async () => {
+        const r = await partialUpload(fx.port, { authorization: `Bearer ${TOKEN}` }, 2 * 1024 * 1024, 0);
+        expect(r.status).toBe(413);
+        expect(r.text).toBe('Payload Too Large');
+        expect(fx.errors).toEqual([]);
+    });
+
+    it('A3-001: an authenticated request is still served', async () => {
+        const { headers, body } = modernRequest('server/discover');
+        const r = await send(fx.port, { headers: { ...headers, authorization: `Bearer ${TOKEN}` }, body });
+        expect(r.status).toBe(200);
+    });
+});
+
+describe('A3-001: the in-flight body budget', () => {
+    let fx: HttpFixture;
+
+    beforeAll(async () => {
+        await ensureEngineReady();
+        fx = await startHttpFixture({ maxInflightBodyBytes: 1000 });
+    });
+    afterAll(async () => {
+        await fx.close();
+    });
+
+    it('A3-001: answers 503 with Retry-After when a body would pass the budget, then serves the next request', async () => {
+        const over = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: { _meta: { note: 'z'.repeat(2000) } } });
+        const r = await send(fx.port, { headers: JSON_HEADERS, body: over });
+        expect(r.status).toBe(503);
+        expect(r.headers['retry-after']).toBe('1');
+        const { headers, body } = modernRequest('server/discover');
+        expect(Buffer.byteLength(body)).toBeLessThan(1000);
+        expect((await send(fx.port, { headers, body })).status).toBe(200);
+        expect(fx.errors).toEqual([]);
+    });
+
+    it('A3-001: a lease gives back every byte it took', () => {
+        const budget = createBodyBudget(10);
+        const a = budget.lease();
+        const b = budget.lease();
+        expect(a.take(6)).toBe(true);
+        expect(b.take(5)).toBe(false);
+        expect(b.take(4)).toBe(true);
+        expect(budget.used).toBe(10);
+        a.release();
+        a.release();
+        expect(budget.used).toBe(4);
+        b.release();
+        expect(budget.used).toBe(0);
+    });
+
+    it('A3-001: the node:http timeouts are explicit', () => {
+        expect(fx.httpServer.headersTimeout).toBe(HTTP_TIMEOUTS.headersTimeout);
+        expect(fx.httpServer.requestTimeout).toBe(HTTP_TIMEOUTS.requestTimeout);
+        expect(fx.httpServer.keepAliveTimeout).toBe(HTTP_TIMEOUTS.keepAliveTimeout);
+        expect(fx.httpServer.maxHeadersCount).toBe(HTTP_TIMEOUTS.maxHeadersCount);
+        expect(MAX_INFLIGHT_BODY_BYTES).toBe(2 * MAX_REQUEST_BODY_BYTES);
+    });
+});
+
+describe('A3-003: a malformed request target', () => {
+    let fx: HttpFixture;
+
+    beforeAll(async () => {
+        await ensureEngineReady();
+        fx = await startHttpFixture();
+    });
+    afterAll(async () => {
+        await fx.close();
+    });
+
+    it('A3-003: answers 400, not 500, and reports no transport error', async () => {
+        const r = await send(fx.port, { path: '//[', headers: JSON_HEADERS, body: '{}' });
+        expect(r.status).toBe(400);
+        expect(fx.errors).toEqual([]);
+    });
+});
+
+describe('A3-004: closeHttpServers lets requests in flight finish', () => {
+    async function slowServer(delayMs: number | null): Promise<{ server: Server; port: number; received: Promise<void> }> {
+        let onReceived: () => void = () => undefined;
+        const received = new Promise<void>((resolve) => {
+            onReceived = resolve;
+        });
+        const server = createPlainServer((_req, res) => {
+            onReceived();
+            if (delayMs !== null) setTimeout(() => res.end('done'), delayMs);
+        });
+        await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+        return { server, port: (server.address() as AddressInfo).port, received };
+    }
+
+    function get(port: number): Promise<string> {
+        return new Promise((resolve, reject) => {
+            const req = httpRequest({ host: '127.0.0.1', port, path: '/', method: 'GET' }, (res) => {
+                const chunks: Buffer[] = [];
+                res.on('data', (c: Buffer) => chunks.push(c));
+                res.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+            });
+            req.on('error', reject);
+            req.end();
+        });
+    }
+
+    it('A3-004: a request in flight gets its whole answer before the server closes', async () => {
+        const { server, port, received } = await slowServer(200);
+        const answer = get(port);
+        await received;
+        await closeHttpServers([server], 5_000);
+        await expect(answer).resolves.toBe('done');
+        expect(server.listening).toBe(false);
+    });
+
+    it('A3-004: a request that never ends is cut once the grace period is over', async () => {
+        const { server, port, received } = await slowServer(null);
+        const answer = get(port);
+        await received;
+        const started = Date.now();
+        await closeHttpServers([server], 100);
+        expect(Date.now() - started).toBeLessThan(3_000);
+        await expect(answer).rejects.toThrow();
     });
 });

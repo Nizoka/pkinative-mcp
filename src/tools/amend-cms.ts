@@ -10,10 +10,11 @@
 import { addTimeStampToken, addUnsignedAttribute, parseSignedData, parseTimeStampResponse, parseTimeStampToken, verifyTimeStampToken } from 'pkinative';
 import { z } from 'zod';
 
+import { CMS_DER_EXTENSIONS, CMS_MIME_TYPE, CMS_OUTPUT_INPUT_PROPERTIES, CMS_PEM_LABEL, loadSignedData, signerAt } from '../cms.js';
 import { HexSchema, hexSchema } from '../content-input.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
 import { ToolError } from '../errors.js';
-import { ARTEFACT_OUTPUT_PROPERTIES, emitArtefact, outputShape, type OutputResult } from '../output.js';
+import { ARTEFACT_OUTPUT_PROPERTIES, deliveryText, emitArtefact, type OutputResult, outputShape } from '../output.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES, type ParseContext } from '../parse-context.js';
 import { guard, guardAsync, mapPkiError } from '../pki-errors.js';
 import { LABELS, loadPkiObject, pkiInputSchema, PkiInputSchema } from '../pki-input.js';
@@ -22,8 +23,6 @@ import { reasonsView } from '../views.js';
 import { fromHex } from '../wire.js';
 import { defineTool, WRITES } from './_definition.js';
 import { AllowSha1Shape, parseInput, ParseShape, withDiagnostics } from './_shared.js';
-import { loadSignedData, signerAt } from './inspect-cms.js';
-import { CMS_DER_EXTENSIONS, CMS_MIME_TYPE, CMS_OUTPUT_INPUT_PROPERTIES, CMS_PEM_LABEL } from './sign-cms.js';
 
 export const AMEND_CMS_NAME = 'amend_cms';
 
@@ -188,5 +187,5 @@ export const AMEND_CMS_TOOL = defineTool<AmendCmsResult>({
         { title: 'The same attribute on a detached signature, returned as PEM (a counter time-stamp goes through add-timestamp with the TSA response — see the amend-cms-add-timestamp-refused example for the imprint check)', input: { signedData: { path: 'fixtures/detached.p7s' }, operation: 'add-unsigned-attribute', attribute: '300d06032a0304310606042a030405', signerIndex: 0, encoding: 'pem' } },
     ],
     handler: amendCmsTool,
-    text: (r) => `${AMEND_CMS_NAME}: ${r.summary.operation} on signer ${r.summary.signerIndex}${r.summary.tokenGenTime !== null ? ` (token asserts ${r.summary.tokenGenTime})` : ''}: ${r.summary.unsignedAttributes} unsigned attribute(s), ${r.summary.timeStampTokens} time-stamp(s) now; ${r.summary.sizeBytesBefore} → ${r.sizeBytes} bytes DER, sha256 ${r.sha256.slice(0, 16)}…${r.mode === 'file' ? `, written to ${r.filePath ?? ''}` : ` (${r.encoding} delivered as the embedded resource below)`}.`,
+    text: (r) => `${AMEND_CMS_NAME}: ${r.summary.operation} on signer ${r.summary.signerIndex}${r.summary.tokenGenTime !== null ? ` (token asserts ${r.summary.tokenGenTime})` : ''}: ${r.summary.unsignedAttributes} unsigned attribute(s), ${r.summary.timeStampTokens} time-stamp(s) now; ${r.summary.sizeBytesBefore} → ${r.sizeBytes} bytes DER, sha256 ${r.sha256.slice(0, 16)}…${deliveryText(r)}.`,
 });

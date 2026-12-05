@@ -91,7 +91,7 @@ describe('createDiagnosticSink', () => {
         expect(DIAGNOSTICS_OUTPUT_PROPERTIES.diagnostics.items.additionalProperties).toBe(false);
         expect(DIAGNOSTICS_OUTPUT_PROPERTIES.diagnostics.items.properties.severity.enum).toEqual(['warning', 'info']);
         expect(DIAGNOSTICS_OUTPUT_PROPERTIES.diagnostics.description).toContain('PKI_DIAG_*');
-        expect(PKI_DIAGNOSTIC_CODES).toHaveLength(97);
+        expect(PKI_DIAGNOSTIC_CODES).toHaveLength(111);
         expect(DIAGNOSTICS_OUTPUT_PROPERTIES.diagnostics.description).toContain(`at most ${MAX_DIAGNOSTICS}`);
         expect(DIAGNOSTICS_OUTPUT_PROPERTIES.diagnosticCounts.additionalProperties).toEqual({ type: 'integer', minimum: 0 });
         expect(DIAGNOSTICS_OUTPUT_PROPERTIES.diagnosticsTruncated.description).toContain(String(MAX_DIAGNOSTICS));

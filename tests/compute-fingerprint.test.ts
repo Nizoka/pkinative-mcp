@@ -168,10 +168,10 @@ describe('compute_fingerprint', () => {
     });
 
     describe('definition', () => {
-        it('is read-only, cacheable, with two validating examples', () => {
+        it('is read-only, never cacheable (it accepts any PEM, a private key included), with two validating examples', () => {
             expect(COMPUTE_FINGERPRINT_TOOL.kind).toBe('read');
             expect(COMPUTE_FINGERPRINT_TOOL.annotations.readOnlyHint).toBe(true);
-            expect(COMPUTE_FINGERPRINT_TOOL.cacheable).toBe(true);
+            expect(COMPUTE_FINGERPRINT_TOOL.cacheable).toBe(false);
             expect(COMPUTE_FINGERPRINT_TOOL.examples?.length).toBe(2);
         });
     });

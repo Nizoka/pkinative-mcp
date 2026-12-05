@@ -21,7 +21,8 @@
  *           Requests are POST /mcp (2026-07-28 clients send `Mcp-Method` / `Mcp-Name`
  *           headers and the `_meta` envelope; 2025-era clients use `initialize`).
  *           GET/DELETE answer 405 (stateless serving; no SSE resumability).
- *           Bound to 127.0.0.1 only; foreign Host/Origin headers are rejected (403).
+ *           Bound to the loopback only (127.0.0.1, and [::1] where the host has it); foreign
+ *           Host/Origin headers are rejected (403) before any body byte is read.
  *
  * @example Claude Desktop config (stdio)
  * ```json
@@ -46,8 +47,13 @@ import { isAbsolute } from 'node:path';
 
 import { getCeilings, MAX_INPUT_BYTES_ENV, MAX_KDF_ITERATIONS_ENV, MAX_PATHS_EXPLORED_ENV, STDIO_MAX_FRAME_BYTES } from './caps.js';
 import { PASSWORD_ENV } from './secrets.js';
-import { createServer, ensureEngineReady } from './server.js';
+import { createServer, ensureEngineReady, inFlightRequests, whenIdle } from './server.js';
 import { AT_ENV, formatInstant, readPinnedInstant } from './time.js';
+
+/** How long the stdio server keeps answering requests in flight after its input ended. */
+const STDIO_DRAIN_MS = 60_000;
+/** The same bound after SIGINT / SIGTERM. */
+const STDIO_SIGNAL_GRACE_MS = 5_000;
 
 function log(line: string): void {
     process.stderr.write(`[pkinative-mcp] ${line}\n`);
@@ -82,9 +88,9 @@ async function main(): Promise<void> {
     if (port !== null) {
         // --- HTTP / Streamable HTTP transport ---
         const { createMcpHandler } = await import('@modelcontextprotocol/server');
-        const { guardLoopback, sendWebResponse, toWebRequest, RequestTooLargeError, MAX_REQUEST_BODY_BYTES } = await import('./http.js');
+        const { closeHttpServers, createMcpRequestListener, hardenHttpServer, MAX_REQUEST_BODY_BYTES, SHUTDOWN_GRACE_MS } = await import('./http.js');
         const { createServer: createHttpServer } = await import('node:http');
-        const { guardBearer, readHttpToken } = await import('./auth.js');
+        const { readHttpToken } = await import('./auth.js');
         // Opt-in bearer token (PKINATIVE_MCP_HTTP_TOKEN); a weak value throws before we listen.
         const httpToken = readHttpToken();
 
@@ -93,39 +99,43 @@ async function main(): Promise<void> {
         // A2-045: the SDK's own body bound (4 MiB by default) is raised to the documented 256 MiB envelope.
         const handler = createMcpHandler(factory, { legacy: 'stateless', onerror, maxRequestBodySize: MAX_REQUEST_BODY_BYTES });
         const origin = `http://127.0.0.1:${port}`;
+        // One listener for both loopback addresses: guards before the body, bounded bodies (src/http.ts).
+        const listener = createMcpRequestListener({ handler, origin, httpToken, onerror });
+        const listenOn = (host: string, ipv6Only: boolean): Promise<ReturnType<typeof createHttpServer>> => {
+            const server = createHttpServer(listener);
+            hardenHttpServer(server);
+            return new Promise((resolve, reject) => {
+                server.once('error', reject);
+                server.listen({ port, host, ipv6Only }, () => {
+                    server.off('error', reject);
+                    server.on('error', (err) => onerror(err));
+                    resolve(server);
+                });
+            });
+        };
 
-        const httpServer = createHttpServer((req, res) => {
-            void (async () => {
-                try {
-                    const path = new URL(req.url ?? '/', origin).pathname;
-                    if (path !== '/mcp') {
-                        res.writeHead(404, { 'Content-Type': 'text/plain' });
-                        res.end('Not Found. MCP endpoint is POST /mcp');
-                        return;
-                    }
-                    const request = await toWebRequest(req, origin, res);
-                    const response = guardLoopback(request) ?? guardBearer(request, httpToken) ?? (await handler.fetch(request));
-                    await sendWebResponse(res, response);
-                } catch (err) {
-                    if (err instanceof RequestTooLargeError) {
-                        if (!res.headersSent) res.writeHead(413, { 'Content-Type': 'text/plain' });
-                        res.end('Payload Too Large');
-                        return;
-                    }
-                    onerror(err instanceof Error ? err : new Error(String(err)));
-                    if (!res.headersSent) {
-                        res.writeHead(500, { 'Content-Type': 'text/plain' });
-                    }
-                    res.end();
-                }
-            })();
-        });
+        const servers = [await listenOn('127.0.0.1', false)];
+        // `localhost` resolves to ::1 first on many hosts: listen there too, best effort (IPv4 stays the contract).
+        try {
+            servers.push(await listenOn('::1', true));
+        } catch (err) {
+            const code = (err as NodeJS.ErrnoException).code ?? 'unknown';
+            log(code === 'EADDRINUSE'
+                ? `[::1]:${port} is held by another process: http://localhost:${port} may reach it — use ${origin}/mcp`
+                : `IPv6 loopback unavailable (${code}): serving ${origin}/mcp only`);
+        }
 
+        let stopping = false;
         const shutdown = async (signal: string): Promise<void> => {
-            log(`received ${signal}, shutting down...`);
+            if (stopping) {
+                log(`received ${signal} again, exiting now`);
+                process.exit(1);
+            }
+            stopping = true;
+            log(`received ${signal}, shutting down (requests in flight get ${SHUTDOWN_GRACE_MS / 1000} s)...`);
             try {
+                await closeHttpServers(servers);
                 await handler.close();
-                httpServer.close();
             } finally {
                 process.exit(0);
             }
@@ -133,13 +143,8 @@ async function main(): Promise<void> {
         process.on('SIGINT', () => void shutdown('SIGINT'));
         process.on('SIGTERM', () => void shutdown('SIGTERM'));
 
-        await new Promise<void>((resolve, reject) => {
-            httpServer.listen(port, '127.0.0.1', () => {
-                log(`ready (HTTP transport, MCP 2026-07-28 + legacy) on ${origin}/mcp${httpToken !== null ? ' — bearer token required' : ' — no authentication (loopback only)'}`);
-                resolve();
-            });
-            httpServer.once('error', reject);
-        });
+        const where = servers.length > 1 ? `${origin}/mcp and http://[::1]:${port}/mcp` : `${origin}/mcp`;
+        log(`ready (HTTP transport, MCP 2026-07-28 + legacy) on ${where}${httpToken !== null ? ' — bearer token required' : ' — no authentication (loopback only)'}`);
     } else {
         // --- stdio transport (default) ---
         const { serveStdio, StdioServerTransport } = await import('@modelcontextprotocol/server/stdio');
@@ -148,15 +153,54 @@ async function main(): Promise<void> {
         // transport (exiting the server) on overflow. Our tools legitimately
         // accept far larger inputs (multi-MiB PEM bundles and CMS messages), so
         // raise the cap to the server's own envelope (see STDIO_MAX_FRAME_BYTES).
-        const transport = new StdioServerTransport(process.stdin, process.stdout, { maxBufferSize: STDIO_MAX_FRAME_BYTES });
+        // The transport reads a pass-through, not stdin itself: when the input ends, the
+        // requests already accepted are answered before the transport sees the end
+        // (`node dist/cli.js < requests.jsonl` gets every answer), within a bound.
+        const { PassThrough } = await import('node:stream');
+        const input = new PassThrough();
+        process.stdin.pipe(input, { end: false });
+        const drain = async (boundMs: number): Promise<void> => {
+            const deadline = Date.now() + boundMs;
+            // A request still in the pipe is dispatched within a turn of the event loop:
+            // let it start before asking whether anything is running.
+            do {
+                await new Promise<void>((resolve) => setImmediate(resolve));
+                await whenIdle(Math.max(0, deadline - Date.now()));
+                await new Promise<void>((resolve) => setImmediate(resolve));
+            } while (inFlightRequests() > 0 && Date.now() < deadline);
+            if (inFlightRequests() > 0) log(`${inFlightRequests()} request(s) still running after ${boundMs / 1000} s: closing without their answers`);
+        };
+        let inputEnding = false;
+        const endInput = (): void => {
+            if (inputEnding) return;
+            inputEnding = true;
+            void drain(STDIO_DRAIN_MS).then(() => input.end());
+        };
+        process.stdin.once('end', endInput);
+        process.stdin.once('close', endInput);
+        // pipe() does not forward a source error: log it and end the input as if it had closed.
+        process.stdin.on('error', (err) => {
+            onerror(err);
+            endInput();
+        });
+        const transport = new StdioServerTransport(input, process.stdout, { maxBufferSize: STDIO_MAX_FRAME_BYTES });
 
         // The opening exchange pins the protocol era for this process
         // (`server/discover` probe → 2026-07-28, `initialize` → legacy).
         const handle = serveStdio(factory, { legacy: 'serve', onerror, transport });
 
+        let stopping = false;
         const shutdown = async (signal: string): Promise<void> => {
+            if (stopping) {
+                log(`received ${signal} again, exiting now`);
+                process.exit(1);
+            }
+            stopping = true;
             log(`received ${signal}, shutting down...`);
             try {
+                // Stop reading; answer what is running (a short bound: a signal asks for a prompt exit).
+                process.stdin.unpipe(input);
+                await drain(STDIO_SIGNAL_GRACE_MS);
                 await handle.close();
             } finally {
                 process.exit(0);

@@ -7,8 +7,9 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 
+import { SIGNATURE_NOT_CHECKED } from '../src/certificates.js';
 import { callToolDirect } from '../src/server.js';
-import { BUILD_CERTIFICATE_PATH_TOOL, buildCertificatePathSummary, buildCertificatePathTool, SIGNATURE_NOT_CHECKED } from '../src/tools/build-certificate-path.js';
+import { BUILD_CERTIFICATE_PATH_TOOL, buildCertificatePathSummary, buildCertificatePathTool } from '../src/tools/build-certificate-path.js';
 import { assertResultClean, codeOf, errorCodeOf } from './_pki-assert.js';
 import { AT, fixture, fixtureBase64, fixtureInput, fixtureText } from './_pki-fixtures.js';
 import { cleanupSandbox, makeSandbox } from './_sandbox.js';

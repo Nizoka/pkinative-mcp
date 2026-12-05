@@ -1,0 +1,313 @@
+{
+  "$comment": "Files and tests of the v1.0.0 test suite that scripts/run-compat.ts does not run against the current sources. Every entry carries a reason and a kind: \"tree\" for a test of the repository (its documents, its workflows, its tooling, a list it holds to the current tree) rather than of the server, \"behaviour\" for an assertion the server changed on purpose — each such change belongs in release-notes/v1.1.0.md. An entry with \"tests\" excludes only those tests of the file, by their full vitest name (describe chain and title, space-joined); the rest of the file runs.",
+  "tag": "v1.0.0",
+  "exclude": [
+    {
+      "pattern": "tests/tools/**",
+      "kind": "tree",
+      "reason": "Repository-tree tests (workflow pins, the guard hook, the gate and release tooling, the agent configuration), not server behaviour: the current suite covers today's tree."
+    },
+    {
+      "pattern": "tests/docs-consistency.test.ts",
+      "kind": "tree",
+      "reason": "Holds every figure, version and inventory the documents quote to the code (34 tools, 57 / 43 / 97 codes, 294 exports, version 1.0.0): a test of the repository's documents, which the current suite holds to today's figures."
+    },
+    {
+      "pattern": "tests/engine.test.ts",
+      "kind": "tree",
+      "tests": [
+        "engine identity PKINATIVE_VERSION is the installed package version and satisfies the declared dependency range"
+      ],
+      "reason": "Reads node_modules/pkinative/package.json under the working directory, which the compat directory does not have (modules resolve from the repository root): the current suite holds the installed engine to the declared range."
+    },
+    {
+      "pattern": "tests/metadata.test.ts",
+      "kind": "tree",
+      "tests": [
+        "registry metadata parity reports the installed pkinative engine version and the dependency range accepts it"
+      ],
+      "reason": "Reads node_modules/pkinative/package.json under the working directory, which the compat directory does not have (modules resolve from the repository root): the current suite holds the installed engine to the declared range."
+    },
+    {
+      "pattern": "tests/engine.test.ts",
+      "kind": "behaviour",
+      "tests": [
+        "engine identity PKINATIVE_NODE_FLOOR names the three lines"
+      ],
+      "reason": "pkinative 1.1.0 names four Node.js lines in engines.node (^22.22.2, ^24.14.1, ^25.8.2, 26 and later) where 1.0.0 named three; PKINATIVE_NODE_FLOOR follows the engine, and every line 1.0.0 accepted is still accepted."
+    },
+    {
+      "pattern": "tests/coverage-matrix.test.ts",
+      "kind": "behaviour",
+      "tests": [
+        "engine surface registry is the frozen pkinative 1.0.0 surface: 294 exports, 117 runtime, 177 type-only",
+        "117 / 117 runtime exports are reached by a tool the registry attributes every runtime export to at least one CLI invocation, and the tool catalogue covers every CLI group"
+      ],
+      "reason": "The engine pin moved from ^1.0.0 to ^1.1.0 on purpose: the vendored export registry is the 1.1.0 surface (more runtime exports, a new acert group), which the v1.0.0 file pins as the frozen 1.0.0 surface. Every 1.0.0 export is still reached by a tool, which the rest of the file checks."
+    },
+    {
+      "pattern": "tests/server.test.ts",
+      "kind": "behaviour",
+      "tests": [
+        "server registers exactly the 34 tools of 1.0.0, in catalogue order",
+        "server SERVER_INSTRUCTIONS advertises the decision tree, security posture and pitfalls for AI clients",
+        "server annotations: readOnlyHint exactly for the read / verdict tools, openWorldHint false everywhere, never destructive, idempotent unless the tool produces",
+        "token-frugal projection (verbosity / fields) over the wire describe_engine verbosity='summary' and fields shapes",
+        "server advertises a human-readable title and description in serverInfo (MCP Implementation)",
+        "server round-trips create_certificate → inspect_certificate → verify_certificate_chain through the wire; the artefact arrives once, as an embedded resource"
+      ],
+      "reason": "1.1.0 adds tools after the 34 of 1.0.0: the v1.0.0 assertions pin the exact catalogue, its count in SERVER_INSTRUCTIONS and describe_engine, and the read-only list. Additive only: tests/catalogue-superset.test.ts, which runs here, holds the live catalogue to the frozen 1.0.0 shape. 1.1.0 adds four tools: the serverInfo description says 38 tools where the v1.0.0 assertion pins the sentence with 34. The current suite holds the description to the live catalogue. The embedded resource block of an inline artefact names its bytes with an RFC 6920 `ni:///sha-256;…` URI instead of a `data:` URI repeating them (one copy of the bytes, release-notes/v1.1.0.md, Migrating item 9): the v1.0.0 assertion pins the `data:` prefix; `blob` / `text`, the members the bytes are read from, are unchanged, and the current suite holds the `ni:` name to the delivered bytes."
+    },
+    {
+      "pattern": "tests/catalogue-parity.test.ts",
+      "kind": "behaviour",
+      "tests": [
+        "tools/list structural parity with tests/_fixtures/tool-shape.json lists exactly the fixture tools, in the same (registration) order",
+        "tools/list structural parity with tests/_fixtures/tool-shape.json describe_engine: title, annotations and schema shapes are unchanged",
+        "tools/list structural parity with tests/_fixtures/tool-shape.json create_timestamp_request: title, annotations and schema shapes are unchanged"
+      ],
+      "reason": "Compares the live tools/list with the archived v1.0.0 tool-shape.json name for name: 1.1.0 adds tools, an addition the v1.0.0 fixture cannot name. The per-tool shape assertions of the file still run, and catalogue-superset.test.ts holds the 1.0.0 shape. describe_engine gains one optional output member, limitGuards (what each of the 22 limits bounds), so its output shape is the v1.0.0 one plus a property; the archived fixture pins the shape exactly. The superset gate of the current suite holds that nothing of 1.0.0 was removed. create_timestamp_request gains one optional input, dataHex (the data to stamp as hex, exclusive with data and digestHex): its input shape is the v1.0.0 one plus a property, which the archived fixture pins exactly; catalogue-superset.test.ts, which runs here, holds that nothing of 1.0.0 was removed or narrowed."
+    },
+    {
+      "pattern": "tests/autonomy.test.ts",
+      "kind": "behaviour",
+      "tests": [
+        "autonomous scenario over http-legacy S0–S18 S1 tools/list: the 34-tool catalogue in registration order (public 24 h cache hint on the modern era)",
+        "autonomous scenario over http-legacy S0–S18 S2 describe_engine: sandbox, cache, the lowered ceiling, no network, the three code vocabularies",
+        "autonomous scenario over http-modern S0–S18 S1 tools/list: the 34-tool catalogue in registration order (public 24 h cache hint on the modern era)",
+        "autonomous scenario over http-modern S0–S18 S2 describe_engine: sandbox, cache, the lowered ceiling, no network, the three code vocabularies",
+        "autonomous scenario over stdio-legacy S0–S18 S1 tools/list: the 34-tool catalogue in registration order (public 24 h cache hint on the modern era)",
+        "autonomous scenario over stdio-legacy S0–S18 S2 describe_engine: sandbox, cache, the lowered ceiling, no network, the three code vocabularies",
+        "autonomous scenario over stdio-modern S0–S18 S1 tools/list: the 34-tool catalogue in registration order (public 24 h cache hint on the modern era)",
+        "autonomous scenario over stdio-modern S0–S18 S2 describe_engine: sandbox, cache, the lowered ceiling, no network, the three code vocabularies"
+      ],
+      "reason": "Scenario steps S1 and S2 pin the 34-tool catalogue and toolCount 34 on each of the four transports; 1.1.0 adds tools. Every other step of the scenario (S0, S3 to S18) still runs on every transport against the current build."
+    },
+    {
+      "pattern": "tests/describe-engine.test.ts",
+      "kind": "behaviour",
+      "tests": [
+        "describe_engine lists the three frozen vocabularies, the wrapper codes, the purposes and the doctrine"
+      ],
+      "reason": "Additive counts of the pkinative 1.1.0 registries (57 to 58 PKI_* codes, 97 to 111 diagnostics): the v1.0.0 assertion pins the lengths of the vocabularies describe_engine lists. Every 1.0.0 code is still listed."
+    },
+    {
+      "pattern": "tests/explain-code.test.ts",
+      "kind": "behaviour",
+      "tests": [
+        "explain_code holds every engine code and every wrapper code exactly once"
+      ],
+      "reason": "Additive counts of the pkinative 1.1.0 registries: explain_code holds 233 codes instead of 218 (one more PKI_* code, fourteen more diagnostics). Every code of 1.0.0 is still explained, which the rest of the file checks code by code."
+    },
+    {
+      "pattern": "tests/pki-errors.test.ts",
+      "kind": "behaviour",
+      "tests": [
+        "the code tables PKI_ERROR_CLASS covers exactly the 57 codes of errors.json, in registry order, each with its engine class",
+        "the code tables PKI_REASON_CODES (43) and PKI_DIAGNOSTIC_CODES (97) match the vendored registries",
+        "pkcs12Failure a legacy cipher is PKI_KEY_ENCRYPTION_UNSUPPORTED (security) with the conversion, even when the integrity is also unverified",
+        "pkcs12Failure a MAC mismatch is PKI_CRYPTO_DECRYPTION_FAILED (password)"
+      ],
+      "reason": "pkinative 1.1.0 adds one PKI_* code (57 to 58) and fourteen diagnostics (97 to 111); the v1.0.0 assertions pin the lengths of the code tables. The 1.0.0 codes keep their classes, which the rest of the file still checks. Issue #19: a PKI_* code the server raises itself now carries data.engineError (the engine class) next to data.errorClass, as the codes the engine raises do; the v1.0.0 assertion compares the whole data object with toEqual. Additive: every member of 1.0.0 is still there with its value."
+    },
+    {
+      "pattern": "tests/error-codes.test.ts",
+      "kind": "behaviour",
+      "tests": [
+        "ToolError code inventory every frozen PKI_* code is either reached by a test or declared unreachable with a reason"
+      ],
+      "reason": "pkinative 1.1.0 adds one PKI_* code (57 to 58); the v1.0.0 inventory pins the count of codes that are reached or declared unreachable. The current suite holds the inventory of the 58."
+    },
+    {
+      "pattern": "tests/diagnostics.test.ts",
+      "kind": "behaviour",
+      "tests": [
+        "createDiagnosticSink the shared output schema names the required row members, the cap and the code count"
+      ],
+      "reason": "pkinative 1.1.0 adds fourteen diagnostics (97 to 111); the v1.0.0 assertion pins the code count of the shared diagnostics schema. The sink, the cap and the row shape are unchanged and the rest of the file runs."
+    },
+    {
+      "pattern": "tests/diagnostics-inventory.test.ts",
+      "kind": "behaviour",
+      "tests": [
+        "diagnostics inventory: the registry is covered fixture-reachable + crafted + NOT_REACHABLE_WITH_FIXTURES = the 97 codes, disjoint, each unreachable one with a reason"
+      ],
+      "reason": "pkinative 1.1.0 adds fourteen diagnostics (97 to 111); the v1.0.0 inventory partitions exactly the 97. Every fixture-reachable and crafted diagnostic of 1.0.0 is still raised, which the rest of the file checks."
+    },
+    {
+      "pattern": "tests/pki-input.test.ts",
+      "kind": "behaviour",
+      "tests": [
+        "labels LABELS covers the RFC 7468 kinds; SECRET_LABELS names every private-key label",
+        "loadPkiObjects / loadPkiObject / loadPkiBundle pem: no matching block is PKI_PEM_UNEXPECTED_LABEL naming the labels present, with the convert_pem remedy and no key byte"
+      ],
+      "reason": "1.1.0 adds a PEM label kind for an object pkinative 1.1.0 reads (the attribute certificate); the v1.0.0 assertion pins the exact list of kinds. Every 1.0.0 kind keeps its labels and the rest of the file runs. Issue #19: a PKI_* code the server raises itself now carries data.engineError (the engine class) next to data.errorClass, as the codes the engine raises do; the v1.0.0 assertion compares the whole data object with toEqual. Additive: every member of 1.0.0 is still there with its value."
+    },
+    {
+      "pattern": "tests/pki-fuzz.test.ts",
+      "kind": "tree",
+      "tests": [
+        "mutated DER fixtures never escape a handler every reader and verdict tool is covered by a mutation target"
+      ],
+      "reason": "Requires a mutation target for every reader of the current catalogue; the 1.1.0 readers have none in the v1.0.0 table, an addition the v1.0.0 file cannot name. The mutation and hostile-value runs themselves still run over every tool."
+    },
+    {
+      "pattern": "tests/schema-conformance.test.ts",
+      "kind": "tree",
+      "tests": [
+        "MCP 2026-07-28 — structuredContent conforms to outputSchema (SDK 2020-12 validator) inspect_attribute_certificate example 1 (Who holds which attributes, and who says so) validates",
+        "MCP 2026-07-28 — structuredContent conforms to outputSchema (SDK 2020-12 validator) inspect_attribute_certificate example 2 (The role an attribute certificate grants) validates",
+        "MCP 2026-07-28 — structuredContent conforms to outputSchema (SDK 2020-12 validator) verify_attribute_certificate_signature example 1 (Did the Ed25519 root sign this attribute certifica) validates",
+        "MCP 2026-07-28 — structuredContent conforms to outputSchema (SDK 2020-12 validator) inspect_ocsp_request example 2 (What a signed request states) validates"
+      ],
+      "reason": "Runs the examples the 1.1.0 tools declare, which read fixtures added in 1.1.0 that the archived v1.0.0 fixture set does not hold. The examples of every 1.0.0 tool still validate against their output schema."
+    },
+    {
+      "pattern": "tests/schema-conformance.test.ts",
+      "kind": "behaviour",
+      "tests": [
+        "MCP 2026-07-28 — structuredContent conforms to outputSchema (SDK 2020-12 validator) create_certificate example 2 (A leaf issued from a CSR by the test intermediate ) validates",
+        "MCP 2026-07-28 — structuredContent conforms to outputSchema (SDK 2020-12 validator) create_csr example 2 (From an encrypted key, public key given, written a) validates",
+        "MCP 2026-07-28 — structuredContent conforms to outputSchema (SDK 2020-12 validator) inspect_private_key example 2 (Prove an encrypted EC key is usable (non-extractab) validates",
+        "MCP 2026-07-28 — structuredContent conforms to outputSchema (SDK 2020-12 validator) open_pkcs12 example 1 (Open a .p12 and export its certificate chain as PE) validates",
+        "MCP 2026-07-28 — structuredContent conforms to outputSchema (SDK 2020-12 validator) open_pkcs12 example 2 (An RSA key signs PKCS#1 v1.5 — summary verdict onl) validates",
+        "MCP 2026-07-28 — structuredContent conforms to outputSchema (SDK 2020-12 validator) sign_cms example 2 (An attached message from a PKCS#12, PAdES-style (n) validates"
+      ],
+      "reason": "The _meta.examples of the password tools no longer carry the fixture password (release-notes/v1.1.0.md, Migrating item 10): they rely on PKINATIVE_MCP_PASSWORD, which the v1.0.0 suite does not set, so these six examples answer SECRET_REQUIRED there. _meta.examples are outside the covered surface (docs/API_STABILITY.md §2); the current suite sets the variable and validates every example, and holds tools/list to the secret needle table."
+    },
+    {
+      "pattern": "tests/output.test.ts",
+      "kind": "behaviour",
+      "tests": [
+        "emitArtefact — file mode pem: requires a .pem name (INVALID_EXTENSION otherwise) and writes the PEM text"
+      ],
+      "reason": "INVALID_EXTENSION gains `data.remedy` when the other encoding writes the extension asked for (`leaf.crt` with encoding 'pem' → `encoding:'der'`): the v1.0.0 assertion pins `data` exactly as `{ extensions }`. Additive: the code, the message prefix and `data.extensions` are unchanged."
+    },
+    {
+      "pattern": "tests/no-network.test.ts",
+      "kind": "tree",
+      "tests": [
+        "A-009: no network code path node:http is imported only by the loopback listener and, dynamically, by the CLI that starts it"
+      ],
+      "reason": "Pins the source text `listen(port, '127.0.0.1'` of src/cli.ts. The HTTP transport now listens through `listenOn('127.0.0.1', false)` and, where the host has it, `listenOn('::1', true)` — loopback only, IPv6-only on ::1; the current no-network test holds exactly those two hosts and no wildcard."
+    },
+    {
+      "pattern": "tests/asn1-spec.test.ts",
+      "kind": "behaviour",
+      "tests": [
+        "encodeSpec — refusals nesting past limits.maxDepth is PKI_LIMIT_EXCEEDED naming maxDepth (the engine default applies otherwise)"
+      ],
+      "reason": "Issue #19: a PKI_* code the server raises itself now carries data.engineError (the engine class) next to data.errorClass, as the codes the engine raises do; the v1.0.0 assertion compares the whole data object with toEqual. Additive: every member of 1.0.0 is still there with its value."
+    },
+    {
+      "pattern": "tests/spki.test.ts",
+      "kind": "behaviour",
+      "tests": [
+        "readSpki / keyTypeOfSpki a two-member SEQUENCE that is not an SPKI is PKI_X509_SPKI_INVALID; non-DER is the engine code"
+      ],
+      "reason": "Issue #19: a PKI_* code the server raises itself now carries data.engineError (the engine class) next to data.errorClass, as the codes the engine raises do; the v1.0.0 assertion compares the whole data object with toEqual. Additive: every member of 1.0.0 is still there with its value."
+    },
+    {
+      "pattern": "tests/limits.test.ts",
+      "kind": "behaviour",
+      "tests": [
+        "limits LIMITS_INPUT_SCHEMA: a closed object whose every key is an integer ≥ 1 described with the engine default"
+      ],
+      "reason": "The per-key descriptions of the shared limits input now carry the default only (\"Default N.\"); what each limit bounds is served once by describe_engine.limitGuards. The v1.0.0 assertion pins the description wording, which docs/API_STABILITY.md leaves outside the structural charter; types, bounds and keys are unchanged."
+    },
+    {
+      "pattern": "tests/examples.test.ts",
+      "kind": "tree",
+      "tests": [
+        "inspect-attribute-certificate runs end to end",
+        "inspect-ocsp-request runs end to end",
+        "verify-attribute-certificate-signature runs end to end",
+        "verify-attribute-certificate-signature-wrong-issuer runs end to end"
+      ],
+      "reason": "These examples are new in 1.1.0 and read fixtures added in 1.1.0 (the attribute certificates, the signed OCSP request), which the archived v1.0.0 fixture set does not hold. The current suite runs them against the current fixtures."
+    },
+    {
+      "pattern": "tests/cache-policy.test.ts",
+      "kind": "behaviour",
+      "tests": [
+        "response cache policy namespaces the key by tool API version, package version and engine version (engine lock-step)"
+      ],
+      "reason": "1.1.0 adds the Node.js version to the key namespace of the opt-in response cache, so a verdict that depends on the host's Web Crypto (ML-DSA, Ed448) is never served to another runtime. The v1.0.0 assertion pins the three-part namespace; the three parts are still there, and tests/cache-policy.test.ts of this release pins the four. Declared in the release note (Changed, Downstream integration notes, Upgrade)."
+    },
+    {
+      "pattern": "tests/samples-regression.test.ts",
+      "kind": "tree",
+      "tests": [
+        "committed baseline A2-005: every tbs row is justified by a randomised signer (ECDSA / RSA-PSS), every bytes row by a deterministic one or a read-only tool, every semantic artefact by the RNG",
+        "committed baseline names an example for every entry, and a sidecar entry for every executable example"
+      ],
+      "reason": "Holds the archived v1.0.0 sample baseline to the examples directory, which is the current one (95 examples, six of them new, one re-pointed at the Ed25519 test root): a test of the repository tree. The current suite holds the current baseline to the same examples."
+    },
+    {
+      "pattern": "tests/build-certificate-path.test.ts",
+      "kind": "tree",
+      "reason": "Audit round 4 (Clean Code, the dependency rule): the 1.0.0 test imports an internal helper or constant from the tool module that held it; it now lives in a shared module (src/certificates.ts, src/asn1-tags.ts, src/ocsp.ts). The package exports \".\" only and dist/index.d.ts is unchanged: no public surface moved, and the current suite covers the same behaviour.",
+      "tests": [
+        "build_certificate_path discovery finds leaf → intermediate → root without checking a signature",
+        "build_certificate_path discovery reports the leaf alone with PKI_REASON_NO_TRUST_ANCHOR when no candidate links to an anchor",
+        "build_certificate_path projection and wire summary keeps the scalars only"
+      ]
+    },
+    {
+      "pattern": "tests/decode-asn1.test.ts",
+      "kind": "tree",
+      "reason": "Audit round 4 (Clean Code, the dependency rule): the 1.0.0 test imports an internal helper or constant from the tool module that held it; it now lives in a shared module (src/certificates.ts, src/asn1-tags.ts, src/ocsp.ts). The package exports \".\" only and dist/index.d.ts is unchanged: no public surface moved, and the current suite covers the same behaviour.",
+      "tests": [
+        "decode_asn1 tree names every tag class and unknown universal tags"
+      ]
+    },
+    {
+      "pattern": "tests/validate-certificate-path.test.ts",
+      "kind": "tree",
+      "reason": "Audit round 4 (Clean Code, the dependency rule): the 1.0.0 test imports an internal helper or constant from the tool module that held it; it now lives in a shared module (src/certificates.ts, src/asn1-tags.ts, src/ocsp.ts). The package exports \".\" only and dist/index.d.ts is unchanged: no public surface moved, and the current suite covers the same behaviour.",
+      "tests": [
+        "validate_certificate_path verdicts checkSignatures:false is a structural verdict that says so"
+      ]
+    },
+    {
+      "pattern": "tests/verify-certificate-chain.test.ts",
+      "kind": "tree",
+      "reason": "Audit round 4 (Clean Code, the dependency rule): the 1.0.0 test imports an internal helper or constant from the tool module that held it; it now lives in a shared module (src/certificates.ts, src/asn1-tags.ts, src/ocsp.ts). The package exports \".\" only and dist/index.d.ts is unchanged: no public surface moved, and the current suite covers the same behaviour.",
+      "tests": [
+        "verify_certificate_chain inputs serverIdentity and nonceBytes helpers"
+      ]
+    },
+    {
+      "pattern": "tests/inspect-private-key.test.ts",
+      "kind": "behaviour",
+      "reason": "Audit round 4, finding 1: inspect_private_key and inspect_pkcs12 are no longer cacheable (their input is key material, encrypted or not); declared in release-notes/v1.1.0.md (Security).",
+      "tests": [
+        "inspect_private_key definition is a read-only, cacheable read tool with two examples"
+      ]
+    },
+    {
+      "pattern": "tests/inspect-pkcs12.test.ts",
+      "kind": "behaviour",
+      "reason": "Audit round 4, finding 1: inspect_private_key and inspect_pkcs12 are no longer cacheable (their input is key material, encrypted or not); declared in release-notes/v1.1.0.md (Security).",
+      "tests": [
+        "inspect_pkcs12 definition is a read-only, cacheable read tool with two examples"
+      ]
+    },
+    {
+      "pattern": "tests/compute-fingerprint.test.ts",
+      "kind": "behaviour",
+      "reason": "Audit round 4, final verifier: compute_fingerprint and convert_pem accept any PEM, a private key included, so they are no longer cacheable (a hash or a PEM decode is cheaper than a cache read); declared in release-notes/v1.1.0.md (Security).",
+      "tests": [
+        "compute_fingerprint definition is read-only, cacheable, with two validating examples"
+      ]
+    },
+    {
+      "pattern": "tests/convert-pem.test.ts",
+      "kind": "behaviour",
+      "reason": "Audit round 4, final verifier: compute_fingerprint and convert_pem accept any PEM, a private key included, so they are no longer cacheable (a hash or a PEM decode is cheaper than a cache read); declared in release-notes/v1.1.0.md (Security).",
+      "tests": [
+        "convert_pem definition is a read tool with an artefact attachment, WRITES annotations, cacheable, two examples"
+      ]
+    }
+  ]
+}

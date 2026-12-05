@@ -28,11 +28,13 @@ import {
 } from 'pkinative';
 import { z } from 'zod';
 
+import { tagName } from '../asn1-tags.js';
 import { MAX_PREVIEW_BYTES, MAX_TREE_NODES } from '../caps.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
 import { ToolError } from '../errors.js';
-import { emitArtefact, outputInputProperties, outputShape } from '../output.js';
+import { ARTEFACT_ATTACHMENT_SCHEMA, deliveryText, emitArtefact, outputInputProperties, outputShape } from '../output.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES } from '../parse-context.js';
+import { assertProducibleLabel, MAX_PEM_LABEL_LENGTH, mimeTypeForLabel, PEM_LABEL_PATTERN } from '../pem-labels.js';
 import { guard } from '../pki-errors.js';
 import { LABELS, loadPkiObject, pkiInputSchema, PkiInputSchema, refuseSecretObject } from '../pki-input.js';
 import { PROJECTION_INPUT_PROPERTIES } from '../projection.js';
@@ -40,7 +42,6 @@ import { TIME_VIEW_SCHEMA, timeView } from '../views.js';
 import { toHex, type Wire } from '../wire.js';
 import { defineTool, PROJECTION_NOTE, projectableOutputSchema, READ_ONLY, type ArtefactAttachment } from './_definition.js';
 import { diagnosticCount, parseInput, ParseShape, ProjectionShape, withDiagnostics } from './_shared.js';
-import { ARTEFACT_ATTACHMENT_SCHEMA, MAX_PEM_LABEL_LENGTH, PEM_LABEL_PATTERN, assertProducibleLabel, mimeTypeForLabel } from './convert-pem.js';
 
 export const DECODE_ASN1_NAME = 'decode_asn1';
 
@@ -49,23 +50,10 @@ export type ReadType = (typeof READ_TYPES)[number];
 const STRING_TYPES = ['utf8', 'numeric', 'printable', 'teletex', 'ia5', 'visible', 'universal', 'bmp'] as const satisfies readonly Asn1StringType[];
 const TIME_TYPES = ['UTCTime', 'GeneralizedTime'] as const satisfies readonly TimeType[];
 const NODE_PATH_PATTERN = '^\\d+(\\.\\d+)*$';
-
-const UNIVERSAL_NAMES: Readonly<Record<number, string>> = {
-    0: 'END OF CONTENTS', 1: 'BOOLEAN', 2: 'INTEGER', 3: 'BIT STRING', 4: 'OCTET STRING', 5: 'NULL', 6: 'OBJECT IDENTIFIER',
-    7: 'ObjectDescriptor', 8: 'EXTERNAL', 9: 'REAL', 10: 'ENUMERATED', 11: 'EMBEDDED PDV', 12: 'UTF8String', 13: 'RELATIVE-OID',
-    14: 'TIME', 16: 'SEQUENCE', 17: 'SET', 18: 'NumericString', 19: 'PrintableString', 20: 'TeletexString', 21: 'VideotexString',
-    22: 'IA5String', 23: 'UTCTime', 24: 'GeneralizedTime', 25: 'GraphicString', 26: 'VisibleString', 27: 'GeneralString',
-    28: 'UniversalString', 29: 'CHARACTER STRING', 30: 'BMPString', 31: 'DATE', 32: 'TIME-OF-DAY', 33: 'DATE-TIME', 34: 'DURATION',
-};
-
-/** `SEQUENCE`, `[0]`, `[APPLICATION 3]`, `[PRIVATE 0]`, `UNIVERSAL 99`. */
-export function tagName(node: Pick<Asn1Node, 'tagClass' | 'tagNumber'>): string {
-    switch (node.tagClass) {
-        case 'universal': return UNIVERSAL_NAMES[node.tagNumber] ?? `UNIVERSAL ${node.tagNumber}`;
-        case 'context': return `[${node.tagNumber}]`;
-        default: return `[${node.tagClass.toUpperCase()} ${node.tagNumber}]`;
-    }
-}
+/** Longest `nodePath` (the JSON Schema and its Zod twin). */
+const MAX_NODE_PATH_LENGTH = 256;
+/** Highest `maxPreviewBytes` a call may ask for (the JSON Schema and its Zod twin). */
+const PREVIEW_BYTES_CEILING = 256;
 
 export const DECODE_ASN1_INPUT_SCHEMA = {
     type: 'object',
@@ -74,14 +62,14 @@ export const DECODE_ASN1_INPUT_SCHEMA = {
     properties: {
         input: pkiInputSchema('The DER / BER object (any PEM label except a private key, or DER)', ' A private key or a PKCS#12 file is refused (SECURITY_VIOLATION).'),
         sequence: { type: 'boolean', default: false, description: 'The input is several top-level values back to back: decode each (exclusive with nodePath / read / reencode).' },
-        nodePath: { type: 'string', pattern: NODE_PATH_PATTERN, maxLength: 256, description: "Child indices from the root, dot-separated ('0.2.1' = children[0].children[2].children[1]): the subtree listed, read or re-encoded. Omitted: the root. NOT_FOUND names the available range." },
+        nodePath: { type: 'string', pattern: NODE_PATH_PATTERN, maxLength: MAX_NODE_PATH_LENGTH, description: "Child indices from the root, dot-separated ('0.2.1' = children[0].children[2].children[1]): the subtree listed, read or re-encoded. Omitted: the root. NOT_FOUND names the available range." },
         read: { type: 'string', enum: [...READ_TYPES], description: 'Apply this typed reader to the selected node (the root without nodePath) and return `value`; a wrong tag is PKI_ASN1_UNEXPECTED_TAG.' },
         stringType: { type: 'string', enum: [...STRING_TYPES], description: "read:'string' on an IMPLICIT-tagged node: the charset to decode with (required then — PKI_API_MISUSE otherwise)." },
         timeType: { type: 'string', enum: [...TIME_TYPES], description: "read:'time' on an IMPLICIT-tagged node: the time type (required then)." },
         reencode: { type: 'boolean', default: false, description: 'Re-encode the selected node through the engine encoder and deliver it as an artefact (`encoding` der by default, hex, or pem under the input label or `label`); `reencode.identical` says whether the bytes are the input bytes.' },
         label: { type: 'string', minLength: 1, maxLength: MAX_PEM_LABEL_LENGTH, pattern: PEM_LABEL_PATTERN, description: "reencode + encoding:'pem': the PEM label of the artefact (required when the input had no label or nodePath selects a sub-node; upper-case words and digits). A private-key label is refused." },
         allowTrailingData: { type: 'boolean', default: false, description: 'Accept bytes after the outermost value instead of PKI_ASN1_TRAILING_DATA (single value only; sequence:true decodes them instead).' },
-        maxPreviewBytes: { type: 'integer', minimum: 0, maximum: 256, default: MAX_PREVIEW_BYTES, description: `Content bytes of a primitive shown in \`preview\` (hex; 0 hides previews; default ${MAX_PREVIEW_BYTES}).` },
+        maxPreviewBytes: { type: 'integer', minimum: 0, maximum: PREVIEW_BYTES_CEILING, default: MAX_PREVIEW_BYTES, description: `Content bytes of a primitive shown in \`preview\` (hex; 0 hides previews; default ${MAX_PREVIEW_BYTES}).` },
         ...PARSE_INPUT_PROPERTIES,
         ...PROJECTION_INPUT_PROPERTIES,
         ...outputInputProperties('der', '.der .bin .asn1 for der; .pem for pem'),
@@ -91,14 +79,14 @@ export const DECODE_ASN1_INPUT_SCHEMA = {
 const InputSchema = z.strictObject({
     input: PkiInputSchema,
     sequence: z.boolean().default(false),
-    nodePath: z.string().max(256).regex(new RegExp(NODE_PATH_PATTERN)).optional(),
+    nodePath: z.string().max(MAX_NODE_PATH_LENGTH).regex(new RegExp(NODE_PATH_PATTERN)).optional(),
     read: z.enum(READ_TYPES).optional(),
     stringType: z.enum(STRING_TYPES).optional(),
     timeType: z.enum(TIME_TYPES).optional(),
     reencode: z.boolean().default(false),
     label: z.string().min(1).max(MAX_PEM_LABEL_LENGTH).regex(new RegExp(PEM_LABEL_PATTERN)).optional(),
     allowTrailingData: z.boolean().default(false),
-    maxPreviewBytes: z.number().int().min(0).max(256).default(MAX_PREVIEW_BYTES),
+    maxPreviewBytes: z.number().int().min(0).max(PREVIEW_BYTES_CEILING).default(MAX_PREVIEW_BYTES),
     ...ParseShape,
     ...ProjectionShape,
     ...outputShape('der'),
@@ -225,7 +213,10 @@ export function selectNode(root: Asn1Node, nodePath: string): Asn1Node {
     return node;
 }
 
-function nodeView(node: Asn1Node, root: number, path: string, depth: number, maxPreviewBytes: number, opts: PkiParseOptions): Asn1NodeView {
+/** Where a node sits: its root index, its dot-path of child indices and its depth. */
+interface NodePosition { readonly root: number; readonly path: string; readonly depth: number }
+
+function nodeView(node: Asn1Node, { root, path, depth }: NodePosition, maxPreviewBytes: number, opts: PkiParseOptions): Asn1NodeView {
     const base = {
         root,
         path,
@@ -264,7 +255,7 @@ function listNodes(roots: ReadonlyArray<{ node: Asn1Node; root: number; path: st
             truncated = true;
             return;
         }
-        nodes.push(nodeView(node, root, path, depth, maxPreviewBytes, opts));
+        nodes.push(nodeView(node, { root, path, depth }, maxPreviewBytes, opts));
         node.children.forEach((child, i) => walk(child, root, path === '' ? String(i) : `${path}.${i}`, depth + 1));
     };
     for (const r of roots) walk(r.node, r.root, r.path, 0);
@@ -304,7 +295,8 @@ export async function decodeAsn1Tool(rawInput: unknown): Promise<DecodeAsn1Resul
     const input = parseInput(InputSchema, rawInput);
     const ctx = createParseContext(input);
     const obj = await loadPkiObject(input.input, 'input', LABELS.any, ctx);
-    refuseSecretObject(obj, ctx, 'a node tree would dump its bytes');
+    // V-004: key material anywhere in the input — a node, a reader value, a re-encoding or a trailing value could hand it back.
+    refuseSecretObject(obj, 'a node tree would dump its bytes');
     const opts = { ...ctx.options, allowTrailingData: input.allowTrailingData };
     const common = { label: obj.label ?? null, sizeBytes: obj.der.byteLength };
 
@@ -385,7 +377,7 @@ export const DECODE_ASN1_TOOL = defineTool<DecodeAsn1Result>({
         const first = r.nodes[0];
         const head = `${DECODE_ASN1_NAME}: ${r.label ?? 'DER'} (${r.sizeBytes} bytes), ${r.nodeCount} node(s)${r.truncated ? ' (truncated)' : ''}, root ${first?.tagName ?? '—'}`;
         if (r.value !== undefined) return `${head}; ${r.value.type} = ${typeof r.value.value === 'object' && r.value.value !== null ? JSON.stringify(r.value.value) : String(r.value.value)}${r.value.name !== undefined && r.value.name !== null ? ` (${r.value.name})` : ''}.`;
-        if (r.reencode !== undefined) return `${head}; re-encoded ${r.artefact?.sizeBytes ?? 0} bytes (${r.reencode.identical ? 'identical' : 'DIFFERENT'})${r.artefact?.mode === 'file' ? `, written to ${r.artefact.filePath ?? ''}` : ' delivered as the embedded resource'}.`;
+        if (r.reencode !== undefined) return `${head}; re-encoded ${r.artefact?.sizeBytes ?? 0} bytes (${r.reencode.identical ? 'identical' : 'DIFFERENT'})${r.artefact !== undefined ? deliveryText(r.artefact, 'structuredContent.artefact.hex') : ''}.`;
         return `${head}, ${r.diagnostics.length} diagnostic(s).`;
     },
     summary: decodeAsn1Summary,

@@ -1,13 +1,16 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { afterEach, describe, it, expect, beforeAll, vi } from 'vitest';
 import os from 'node:os';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
 
 import { PKINATIVE_VERSION } from '../src/engine.js';
-import { callToolDirect, createServer, ensureEngineReady, toolDefinition, toolNames, __serverMetadata, __serverInstructions, __prompts, SERVER_CACHE_HINTS } from '../src/server.js';
+import { callToolDirect, createServer, ensureEngineReady, inFlightRequests, namedInformationUri, toolDefinition, toolNames, whenIdle, __serverMetadata, __serverInstructions, __prompts, SERVER_CACHE_HINTS } from '../src/server.js';
 import { TOOL_API_VERSION, PKINATIVE_MCP_VERSION } from '../src/version.js';
 import { connectLegacy, McpRpcError } from './_mcp-harness.js';
-import { AT, fixtureInput, fixtureText } from './_pki-fixtures.js';
+import { AT, fixtureInput, fixtureText, PASSWORD } from './_pki-fixtures.js';
+import { assertResultClean } from './_pki-assert.js';
+import { ToolError } from '../src/errors.js';
+import { PASSWORD_ENV } from '../src/secrets.js';
 
 /** One-shot JSON-RPC request through the in-memory transport (legacy era). */
 async function rpc<T = Record<string, unknown>>(method: string, params: Record<string, unknown> = {}): Promise<T> {
@@ -21,16 +24,17 @@ async function rpc<T = Record<string, unknown>>(method: string, params: Record<s
 
 const OUTPUT_ENV = 'PKINATIVE_MCP_OUTPUT_DIR';
 
-/** The 34 tools of pkinative-mcp 1.0.0, in registration order (= tools/list order). */
+/** The 38 tools of pkinative-mcp 1.1.0 (the 34 of 1.0.0 plus four readers of the engine 1.1.0), in registration order (= tools/list order). */
 export const ALL_TOOLS = [
     // encodings
     'convert_pem', 'resolve_oid', 'compute_fingerprint', 'decode_asn1', 'encode_asn1',
     // certificates and requests
     'inspect_certificate', 'create_certificate', 'encode_x509_structure', 'decode_extension', 'check_certificate_name', 'check_certificate_purpose', 'inspect_csr', 'create_csr',
+    'inspect_attribute_certificate', 'verify_attribute_certificate_signature',
     // paths, CRLs, OCSP
-    'verify_certificate_chain', 'build_certificate_path', 'validate_certificate_path', 'inspect_crl', 'check_crl_revocation', 'create_ocsp_request', 'inspect_ocsp_response', 'check_ocsp_status',
+    'verify_certificate_chain', 'build_certificate_path', 'validate_certificate_path', 'inspect_crl', 'check_crl_revocation', 'create_ocsp_request', 'inspect_ocsp_request', 'inspect_ocsp_response', 'check_ocsp_status',
     // CMS and time-stamps
-    'sign_cms', 'verify_cms', 'inspect_cms', 'amend_cms', 'create_timestamp_request', 'inspect_timestamp', 'verify_timestamp',
+    'sign_cms', 'verify_cms', 'inspect_cms', 'amend_cms', 'create_timestamp_request', 'inspect_timestamp_request', 'inspect_timestamp', 'verify_timestamp',
     // keys
     'inspect_private_key', 'inspect_pkcs12', 'open_pkcs12',
     // meta
@@ -90,7 +94,7 @@ describe('server', () => {
         expect(__serverMetadata.description).toMatch(/no network ever/);
     });
 
-    it('registers exactly the 34 tools of 1.0.0, in catalogue order', () => {
+    it('registers exactly the 38 tools of 1.1.0, in catalogue order', () => {
         expect(toolNames()).toEqual(ALL_TOOLS);
     });
 
@@ -132,8 +136,17 @@ describe('server', () => {
         }
         const got = (await rpc('prompts/get', { name: 'governance_contract' })) as { messages: Array<{ role: string; content: { type: string; text: string } }> };
         expect(got.messages[0]?.content.text).toMatch(/DRAFTSMAN/);
+        // Issue #23: the server has three runtime dependencies, and its governance prompt says so.
+        const listed = (await rpc('prompts/list', {})) as { prompts: Array<{ name: string; description: string }> };
+        const governance = listed.prompts.find((p) => p.name === 'governance_contract');
+        expect(governance?.description).toContain('three runtime dependencies');
+        expect(governance?.description).not.toContain('zero runtime dependencies');
         const keys = (await rpc('prompts/get', { name: 'open_keys_safely' })) as { messages: Array<{ content: { text: string } }> };
         expect(keys.messages[0]?.content.text).toContain('PKINATIVE_MCP_PASSWORD');
+        // Issue #27: an encrypted key shows its PBES2 parameters only, and the export holds the CRLs too.
+        expect(keys.messages[0]?.content.text).toContain('for an encrypted key only its PBES2 parameters');
+        expect(keys.messages[0]?.content.text).toContain('then the CRLs');
+        expect(keys.messages[0]?.content.text).not.toContain('certificates only');
         const err = await rpc('prompts/get', { name: 'nope' }).catch((e: unknown) => e);
         expect(err).toBeInstanceOf(McpRpcError);
         expect((err as McpRpcError).code).toBe(-32602);
@@ -233,8 +246,11 @@ describe('server', () => {
             expect(created.structuredContent?.['base64']).toBeUndefined();
             const block = created.content.find((c) => c.type === 'resource');
             expect(block?.resource?.mimeType).toBe('application/x-pem-file');
-            expect(block?.resource?.uri).toMatch(/^data:application\/x-pem-file;base64,/);
+            // One copy of the bytes: the uri is their RFC 6920 name, not a data: URI repeating them.
+            expect(block?.resource?.uri).toMatch(/^ni:\/\/\/sha-256;[A-Za-z0-9_-]{43}\?ct=application\/x-pem-file$/);
             const pem = block?.resource?.text ?? '';
+            expect(block?.resource?.uri).toBe(namedInformationUri(new TextEncoder().encode(pem), 'application/x-pem-file'));
+            expect(block?.resource?.uri?.length ?? 0).toBeLessThan(120);
             expect(pem).toMatch(/^-----BEGIN CERTIFICATE-----/);
             const inspected = (await client.callTool('inspect_certificate', { certificate: { pem }, checkSelfSignature: true, verbosity: 'summary' })) as Res;
             expect(inspected.structuredContent).toMatchObject({ serialNumberHex: '2a', selfIssued: true, signatureValid: true });
@@ -308,6 +324,8 @@ describe('server', () => {
         const templates = await rpc<{ resourceTemplates: unknown[] }>('resources/templates/list');
         expect(templates.resourceTemplates).toEqual([]);
         await expect(rpc('resources/read', { uri: 'pkinative://output/nope.crt' })).rejects.toMatchObject({ code: -32602 });
+        // A3-003: a malformed percent-encoding is -32602 too, never an internal error (-32603).
+        await expect(rpc('resources/read', { uri: 'pkinative://output/%E0%A4%A' })).rejects.toMatchObject({ code: -32602 });
     });
 
     it('lists tools in a deterministic order and constructs with valid cache hints', async () => {
@@ -356,5 +374,80 @@ describe('token-frugal projection (verbosity / fields) over the wire', () => {
         expect(res.structuredContent).toEqual({});
         expect(res._meta).toMatchObject({ unmatchedFields: ['serialnumber'] });
         expect((res._meta as { availableFields: string[] }).availableFields).toContain('serialNumber');
+    });
+});
+
+describe('requests in flight (the stdio drain at end of input, src/cli.ts)', () => {
+    it('whenIdle resolves true at once when nothing runs, false when a request outlives the bound, true once it ends', async () => {
+        await ensureEngineReady();
+        expect(inFlightRequests()).toBe(0);
+        await expect(whenIdle(10)).resolves.toBe(true);
+        // The test holds the handler open: the outcome never depends on how fast the host runs the engine
+        // (a fast runner finished the real call before whenIdle(0)'s timer fired: macOS, PR #30).
+        const def = toolDefinition('verify_certificate_chain') as { handler: (args: unknown) => Promise<Record<string, unknown>> };
+        const real = def.handler;
+        let release: () => void = () => undefined;
+        const held = new Promise<void>((resolve) => { release = resolve; });
+        const spy = vi.spyOn(def, 'handler').mockImplementation(async (args) => {
+            await held;
+            return real(args);
+        });
+        try {
+            const call = rpc('tools/call', { name: 'verify_certificate_chain', arguments: { leaf: fixtureInput('leaf.crt.pem'), trustAnchors: [fixtureInput('root.crt.pem')], candidates: [fixtureInput('inter.crt.pem')], at: AT } });
+            for (let i = 0; i < 200 && inFlightRequests() === 0; i++) await new Promise<void>((resolve) => setImmediate(resolve));
+            expect(inFlightRequests()).toBe(1);
+            await expect(whenIdle(0)).resolves.toBe(false);
+            const idle = whenIdle(10_000);
+            release();
+            await call;
+            await expect(idle).resolves.toBe(true);
+            expect(inFlightRequests()).toBe(0);
+        } finally {
+            spy.mockRestore();
+        }
+    });
+});
+
+describe('audit round 4, finding 2: the error boundary scrubs the secrets of the call', () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.unstubAllEnvs();
+    });
+
+    function failWith(tool: string, err: unknown): void {
+        const def = toolDefinition(tool) as { handler: (args: unknown) => Promise<Record<string, unknown>> };
+        vi.spyOn(def, 'handler').mockRejectedValue(err);
+    }
+
+    it('redacts the password input from a ToolError message, text and data, and keeps the code', async () => {
+        failWith('inspect_private_key', new ToolError('VALIDATION_ERROR', `failed with ${PASSWORD}`, { remedy: `not ${PASSWORD}`, issues: [PASSWORD] }));
+        const r = await callToolDirect('inspect_private_key', { key: fixtureInput('leaf.key.enc.pem'), password: PASSWORD });
+        expect(r.isError).toBe(true);
+        expect((r._meta?.['error'] as { code: string }).code).toBe('VALIDATION_ERROR');
+        expect(JSON.stringify(r)).toContain('[REDACTED]');
+        assertResultClean(r);
+    });
+
+    it('redacts the signer password from an escaped error (ENGINE_ERROR)', async () => {
+        failWith('sign_cms', new Error(`boom ${PASSWORD}`));
+        const signed = await callToolDirect('sign_cms', { signer: { password: PASSWORD } });
+        expect((signed._meta?.['error'] as { code: string }).code).toBe('ENGINE_ERROR');
+        assertResultClean(signed);
+    });
+
+    it('never scrubs the operator password: a [REDACTED] mark over known text would reveal it', async () => {
+        vi.stubEnv(PASSWORD_ENV, 'password');
+        failWith('inspect_private_key', new ToolError('PKI_CRYPTO_DECRYPTION_FAILED', 'check the password', { errorClass: 'crypto', remedy: 'check the password' }));
+        const r = await callToolDirect('inspect_private_key', { key: fixtureInput('leaf.key.enc.pem'), tryImport: true, keyType: 'ec-p256' });
+        expect(JSON.stringify(r)).not.toContain('[REDACTED]');
+        expect((r._meta?.['error'] as { data: { remedy: string } }).data.remedy).toBe('check the password');
+    });
+
+    it('finds the call-stack remedy on the raw message, before any redaction', async () => {
+        failWith('inspect_private_key', new RangeError('Maximum call stack size exceeded'));
+        const r = await callToolDirect('inspect_private_key', { key: fixtureInput('leaf.key.pem'), password: 'stack' });
+        const error = r._meta?.['error'] as { message: string; data: { remedy?: string } };
+        expect(error.message).toBe('Maximum call [REDACTED] size exceeded');
+        expect(error.data.remedy).toMatch(/limits\.maxDepth/);
     });
 });

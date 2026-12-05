@@ -46,7 +46,7 @@ import {
 
 import { ToolError } from './errors.js';
 import type { ParseContext } from './parse-context.js';
-import { guard } from './pki-errors.js';
+import { engineData, guard } from './pki-errors.js';
 import { parseInstant } from './time.js';
 import { fromHex } from './wire.js';
 
@@ -115,7 +115,7 @@ export function encodeSpec(root: unknown, ctx: ParseContext): Uint8Array {
     const visit = (spec: unknown, path: string, depth: number): Uint8Array => {
         if (depth > maxDepth) {
             throw new ToolError('PKI_LIMIT_EXCEEDED', `asn1 spec ${path}: nesting exceeds maxDepth (${maxDepth}).`, {
-                errorClass: 'limit', limit: 'maxDepth', configured: maxDepth, observed: depth, remedy: 'limits.maxDepth (trusted input only)',
+                ...engineData('PKI_LIMIT_EXCEEDED'), limit: 'maxDepth', configured: maxDepth, observed: depth, remedy: 'limits.maxDepth (trusted input only)',
             });
         }
         if (!isSpec(spec)) throw specError(path, 'expected an object with a "type"');

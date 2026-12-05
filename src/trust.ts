@@ -92,3 +92,8 @@ export const REASONS_OUTPUT_PROPERTY = {
         },
     },
 } as const;
+
+/** The `staleTolerance` input of the revocation verdicts (check_crl_revocation, check_ocsp_status). */
+export const STALE_TOLERANCE_INPUT_PROPERTY = {
+    staleTolerance: { type: 'integer', minimum: 0, description: 'Milliseconds past nextUpdate the evidence is still accepted (default: the engine policy, none).' },
+} as const;

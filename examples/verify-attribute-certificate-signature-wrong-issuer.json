@@ -1,0 +1,14 @@
+{
+    "description": "The same attribute certificate against a certificate that did not issue it: a negative verdict (valid: false with PKI_REASON_SIGNATURE_INVALID), never an error.",
+    "tool": "verify_attribute_certificate_signature",
+    "arguments": {
+        "attributeCertificate": {
+            "path": "fixtures/acert.der"
+        },
+        "issuer": {
+            "path": "fixtures/root.crt.pem"
+        },
+        "verbosity": "summary"
+    },
+    "expectValid": false
+}

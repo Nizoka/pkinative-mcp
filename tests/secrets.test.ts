@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { MAX_PASSWORD_BYTES } from '../src/caps.js';
 import { ToolError } from '../src/errors.js';
-import { carriesSecret, PASSWORD_ENV, PASSWORD_INPUT_PROPERTY, PasswordSchema, redact, resolvePassword, secretRequired } from '../src/secrets.js';
+import { carriesSecret, PASSWORD_ENV, PASSWORD_INPUT_PROPERTY, PasswordSchema, redact, redactDeep, resolvePassword, secretRequired, secretsIn } from '../src/secrets.js';
 import { PASSWORD } from './_pki-fixtures.js';
 
 function thrown(fn: () => unknown): ToolError {
@@ -86,6 +86,38 @@ describe('redact', () => {
         // Regex metacharacters in a secret are literal.
         expect(redact('x.*y and x.*y', ['x.*y'])).toBe('[REDACTED] and [REDACTED]');
         expect(redact('', ['x'])).toBe('');
+    });
+});
+
+describe('secretsIn / redactDeep (the error boundary of callToolDirect)', () => {
+    it('collects the password input and the signer password, and nothing else', () => {
+        expect(secretsIn({ password: 'a1', signer: { password: 'b2' } })).toEqual(['a1', 'b2']);
+        expect(secretsIn({ password: '' })).toEqual([]);
+        expect(secretsIn({ nested: { password: 'x' }, signer: 'y', password: 1 })).toEqual([]);
+        expect(secretsIn(null)).toEqual([]);
+        expect(secretsIn('password')).toEqual([]);
+    });
+
+    it('never rewrites a code field (code, errorClass, engineError): a closed vocabulary hides no password', () => {
+        expect(redactDeep({ errorClass: 'internal', engineError: 'internal', code: 'internal', remedy: 'internal x' }, ['internal']))
+            .toEqual({ errorClass: 'internal', engineError: 'internal', code: 'internal', remedy: '[REDACTED] x' });
+    });
+
+    it('scrubs every string of plain data, and returns the very value when no secret is in scope', () => {
+        const data = { remedy: `retry without ${PASSWORD}`, issues: [`password: ${PASSWORD}`], count: 2, nested: { deep: [PASSWORD] } };
+        expect(redactDeep(data, [PASSWORD])).toEqual({ remedy: 'retry without [REDACTED]', issues: ['password: [REDACTED]'], count: 2, nested: { deep: ['[REDACTED]'] } });
+        expect(redactDeep(data, [])).toBe(data);
+        expect(redactDeep(`x ${PASSWORD}`, [PASSWORD])).toBe('x [REDACTED]');
+        expect(redactDeep(null, [PASSWORD])).toBeNull();
+        // Class instances (bytes, dates) are not plain data: kept as they are.
+        const bytes = new Uint8Array([1, 2]);
+        expect(redactDeep({ bytes }, [PASSWORD]).bytes).toBe(bytes);
+        // Bounded depth: past the bound an object is replaced whole, never kept unread (nor walked forever).
+        let deep: unknown = PASSWORD;
+        for (let i = 0; i < 10; i++) deep = [deep];
+        const scrubbed = JSON.stringify(redactDeep(deep, [PASSWORD]));
+        expect(scrubbed).not.toContain(PASSWORD);
+        expect(scrubbed).toContain('[REDACTED]');
     });
 });
 

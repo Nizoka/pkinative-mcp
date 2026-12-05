@@ -8,17 +8,19 @@
  * signature is verified against the signer certificate BEFORE it is
  * returned.
  */
-import { createSignedData, verifySignerInfoSignature, parseCertificate, parseCertificateList, parseSignedData, type Certificate } from 'pkinative';
+import { createSignedData, verifySignerInfoSignature, parseCertificateList, parseSignedData, type Certificate } from 'pkinative';
 import { z } from 'zod';
 
 import { MAX_ATTRIBUTES_INLINE } from '../caps.js';
+import { loadCertificate, parseCertificates } from '../certificates.js';
+import { CMS_DER_EXTENSIONS, CMS_MIME_TYPE, CMS_OUTPUT_INPUT_PROPERTIES, CMS_PEM_LABEL } from '../cms.js';
 import { ContentInputSchema, contentInputSchema, HexSchema, hexSchema, loadContent } from '../content-input.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
 import { ToolError } from '../errors.js';
-import { ARTEFACT_OUTPUT_PROPERTIES, emitArtefact, outputInputProperties, outputShape, type OutputResult } from '../output.js';
+import { ARTEFACT_OUTPUT_PROPERTIES, deliveryText, emitArtefact, type OutputResult, outputShape } from '../output.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES } from '../parse-context.js';
 import { guard, guardAsync } from '../pki-errors.js';
-import { LABELS, loadPkiBundle, loadPkiObject, pkiBundleSchema, PkiBundleSchema, pkiInputSchema, PkiInputSchema } from '../pki-input.js';
+import { LABELS, loadPkiBundle, pkiBundleSchema, PkiBundleSchema, pkiInputSchema, PkiInputSchema } from '../pki-input.js';
 import { ALLOW_SHA1_INPUT_PROPERTY, loadSigner, SIGNER_INPUT_SCHEMA, SignerSchema } from '../signer.js';
 import { keyTypeOfSpki } from '../spki.js';
 import { formatInstant, resolveInstant } from '../time.js';
@@ -26,18 +28,11 @@ import { ALGORITHM_VIEW_SCHEMA, algorithmView, dn } from '../views.js';
 import { fromHex } from '../wire.js';
 import { defineTool, PRODUCES } from './_definition.js';
 import { AllowSha1Shape, parseInput, ParseShape, withDiagnostics } from './_shared.js';
-import { parseCertificates } from './verify-certificate-chain.js';
 
 export const SIGN_CMS_NAME = 'sign_cms';
 
 const OID_PATTERN = '^\\d+(\\.\\d+)+$';
 const SID_KINDS = ['issuerAndSerialNumber', 'subjectKeyIdentifier'] as const;
-
-/** The CMS artefact output options shared with amend_cms. */
-export const CMS_OUTPUT_INPUT_PROPERTIES = outputInputProperties('der', '.p7s .p7m .p7b .cms .der for der; .pem for pem');
-export const CMS_PEM_LABEL = 'CMS';
-export const CMS_MIME_TYPE = 'application/pkcs7-signature';
-export const CMS_DER_EXTENSIONS: readonly string[] = ['.p7s', '.p7m', '.p7b', '.cms', '.der'];
 
 function attributeListSchema(what: string): Record<string, unknown> {
     return { type: 'array', maxItems: MAX_ATTRIBUTES_INLINE, items: hexSchema('One DER Attribute (SEQUENCE { type, SET OF values }).'), description: what };
@@ -163,8 +158,7 @@ export async function signCmsTool(rawInput: unknown): Promise<SignCmsResult> {
     const ctx = createParseContext(input);
     let fromInput: Certificate | undefined;
     if (input.certificate !== undefined) {
-        const obj = await loadPkiObject(input.certificate, 'certificate', LABELS.certificate, ctx);
-        fromInput = guard('Cannot read the signer certificate', () => parseCertificate(obj.der, ctx.options));
+        fromInput = await loadCertificate(input.certificate, 'certificate', 'signer certificate', ctx);
     }
     const loaded = await loadSigner(input.signer, input.allowSha1, fromInput === undefined ? undefined : keyTypeOfSpki(fromInput.subjectPublicKeyInfo.der, ctx), ctx);
     const certificate = fromInput ?? loaded.certificate;
@@ -249,8 +243,8 @@ export const SIGN_CMS_TOOL = defineTool<SignCmsResult>({
     instantInputs: ['signingTime'],
     examples: [
         { title: 'A detached .p7s over a file, chain embedded, time pinned', input: { content: { path: 'fixtures/content.txt' }, detached: true, certificate: { path: 'fixtures/leaf.crt.pem' }, chain: [{ path: 'fixtures/inter.crt.pem' }], signingTime: '2027-01-01T00:00:00Z', signer: { key: { path: 'fixtures/leaf.key.pem' } } } },
-        { title: 'An attached message from a PKCS#12, PAdES-style (no signingTime), written to the sandbox', input: { content: { text: 'hello, world' }, signingTime: 'none', signer: { p12: { path: 'fixtures/leaf.p12' }, password: 'test-only-password' }, outputMode: 'file', outputPath: 'signed/hello.p7m' } },
+        { title: 'An attached message from a PKCS#12, PAdES-style (no signingTime), written to the sandbox — password from PKINATIVE_MCP_PASSWORD', input: { content: { text: 'hello, world' }, signingTime: 'none', signer: { p12: { path: 'fixtures/leaf.p12' } }, outputMode: 'file', outputPath: 'signed/hello.p7m' } },
     ],
     handler: signCmsTool,
-    text: (r) => `${SIGN_CMS_NAME}: ${r.summary.detached ? 'detached' : 'attached'} SignedData by ${r.summary.signerSubject} (serial ${r.summary.signerSerial}), ${r.summary.signatureAlgorithm.name ?? r.summary.signatureAlgorithm.oid} / ${r.summary.digestAlgorithm.name ?? r.summary.digestAlgorithm.oid}, signingTime ${r.summary.signingTime ?? 'omitted'}, ${r.summary.certificatesEmbedded} certificate(s) embedded, ${r.sizeBytes} bytes DER, sha256 ${r.sha256.slice(0, 16)}…, signature verified${r.mode === 'file' ? `, written to ${r.filePath ?? ''}` : ` (${r.encoding} delivered as the embedded resource below)`}.`,
+    text: (r) => `${SIGN_CMS_NAME}: ${r.summary.detached ? 'detached' : 'attached'} SignedData by ${r.summary.signerSubject} (serial ${r.summary.signerSerial}), ${r.summary.signatureAlgorithm.name ?? r.summary.signatureAlgorithm.oid} / ${r.summary.digestAlgorithm.name ?? r.summary.digestAlgorithm.oid}, signingTime ${r.summary.signingTime ?? 'omitted'}, ${r.summary.certificatesEmbedded} certificate(s) embedded, ${r.sizeBytes} bytes DER, sha256 ${r.sha256.slice(0, 16)}…, signature verified${deliveryText(r)}.`,
 });

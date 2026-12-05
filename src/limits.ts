@@ -43,7 +43,10 @@ export const LIMIT_KEYS = [
 
 export type LimitKey = (typeof LIMIT_KEYS)[number];
 
-/** What each limit guards (from the engine's docs/data/limits.json), for the schema descriptions. */
+/**
+ * What each limit guards (from the engine's docs/data/limits.json). Served ONCE, by `describe_engine.limitGuards`: the
+ * `limits` fragment rides on every reader and verdict tool, so its per-key descriptions carry the default only.
+ */
 const LIMIT_DOCS: Readonly<Record<LimitKey, { readonly cwe: string; readonly guards: string }>> = {
     maxInputBytes: { cwe: 'CWE-400', guards: 'The size of one DER input, or the length of one PEM text.' },
     maxDepth: { cwe: 'CWE-674', guards: 'The nesting depth of constructed values.' },
@@ -70,16 +73,20 @@ const LIMIT_DOCS: Readonly<Record<LimitKey, { readonly cwe: string; readonly gua
 };
 
 function limitProperty(key: LimitKey): { readonly type: 'integer'; readonly minimum: 1; readonly description: string } {
-    const doc = LIMIT_DOCS[key];
-    return { type: 'integer', minimum: 1, description: `${doc.guards} Default ${DEFAULT_PKI_LIMITS[key]}.` };
+    return { type: 'integer', minimum: 1, description: `Default ${DEFAULT_PKI_LIMITS[key]}.` };
 }
+
+/** What each of the 22 limits bounds, with its CWE — the long form of the `limits` input (describe_engine.limitGuards). */
+export const LIMIT_GUARDS: Readonly<Record<LimitKey, string>> = Object.fromEntries(
+    LIMIT_KEYS.map((key) => [key, `${LIMIT_DOCS[key].guards} (${LIMIT_DOCS[key].cwe})`]),
+) as Record<LimitKey, string>;
 
 /** JSON Schema fragment for the `limits` input (hand-kept in step with {@link LimitsSchema}). */
 export const LIMITS_INPUT_SCHEMA = {
     type: 'object',
     additionalProperties: false,
     description:
-        "Raise pkinative's 22 named security bounds for this call (trusted input only; absent keys keep the engine defaults). A value above an operator ceiling (PKINATIVE_MCP_MAX_INPUT_BYTES, PKINATIVE_MCP_MAX_KDF_ITERATIONS, PKINATIVE_MCP_MAX_PATHS_EXPLORED) is LIMIT_CEILING_EXCEEDED; describe_engine lists the defaults and the ceilings.",
+        "Raise pkinative's 22 named security bounds for this call (trusted input only; absent keys keep the engine defaults). A value above an operator ceiling (PKINATIVE_MCP_MAX_INPUT_BYTES, PKINATIVE_MCP_MAX_KDF_ITERATIONS, PKINATIVE_MCP_MAX_PATHS_EXPLORED) is LIMIT_CEILING_EXCEEDED; describe_engine lists the defaults, the ceilings and what each bound guards (limitGuards).",
     properties: Object.fromEntries(LIMIT_KEYS.map((key) => [key, limitProperty(key)])) as Record<LimitKey, ReturnType<typeof limitProperty>>,
 } as const;
 

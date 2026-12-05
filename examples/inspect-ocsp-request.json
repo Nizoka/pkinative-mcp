@@ -1,0 +1,28 @@
+{
+    "description": "Which certificate an OCSP request asks about (certIdHex is the handle to compare with create_ocsp_request and check_ocsp_status), then what a signed request states: its requestor name and the certificates it carries, the signature itself never verified.",
+    "steps": [
+        {
+            "tool": "inspect_ocsp_request",
+            "arguments": {
+                "request": {
+                    "path": "fixtures/leaf.ocsp-req.der"
+                },
+                "verbosity": "summary"
+            }
+        },
+        {
+            "tool": "inspect_ocsp_request",
+            "arguments": {
+                "request": {
+                    "path": "fixtures/leaf.ocsp-req-signed.der"
+                },
+                "fields": [
+                    "requestorName",
+                    "signed",
+                    "signature",
+                    "requests.certIdHex"
+                ]
+            }
+        }
+    ]
+}

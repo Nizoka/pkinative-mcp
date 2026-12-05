@@ -28,7 +28,7 @@ import { MAX_INPUT_BYTES_ENV, MAX_KDF_ITERATIONS_ENV, MAX_PATHS_EXPLORED_ENV } f
 /** The coarse class of an engine refusal (what an agent branches on second, after the code). */
 export type PkiErrorClass = 'usage' | 'input' | 'parse' | 'security' | 'limit' | 'unsupported' | 'crypto' | 'password' | 'check' | 'internal';
 
-/** The 57 frozen pkinative codes → coarse class (the pkinative-cli table, exit codes dropped). */
+/** The 58 frozen pkinative codes → coarse class (the pkinative-cli table, exit codes dropped). */
 export const PKI_ERROR_CLASS = {
     // base (5)
     PKI_INVALID_INPUT: 'input',
@@ -36,7 +36,7 @@ export const PKI_ERROR_CLASS = {
     PKI_API_MISUSE: 'usage',
     PKI_STRICT_DIAGNOSTIC: 'check',
     PKI_INTERNAL: 'internal',
-    // asn1 + oid (19)
+    // asn1 + oid (20)
     PKI_ASN1_TRUNCATED: 'parse',
     PKI_ASN1_TAG_INVALID: 'parse',
     PKI_ASN1_LENGTH_INVALID: 'parse',
@@ -65,7 +65,7 @@ export const PKI_ERROR_CLASS = {
     PKI_PEM_UNTERMINATED: 'parse',
     PKI_PEM_BASE64_INVALID: 'parse',
     PKI_PEM_HEADERS_FORBIDDEN: 'unsupported',
-    // x509 (10)
+    // x509 (11)
     PKI_X509_STRUCTURE_INVALID: 'parse',
     PKI_X509_VERSION_INVALID: 'parse',
     PKI_X509_NAME_INVALID: 'parse',
@@ -76,6 +76,7 @@ export const PKI_ERROR_CLASS = {
     PKI_X509_EXTENSION_DUPLICATE: 'parse',
     PKI_X509_EXTENSION_MALFORMED: 'parse',
     PKI_X509_GENERAL_NAME_INVALID: 'parse',
+    PKI_X509_ATTRIBUTE_MALFORMED: 'parse',
     // limits (2)
     PKI_LIMIT_EXCEEDED: 'limit',
     PKI_LIMIT_INVALID: 'usage',
@@ -97,11 +98,11 @@ export const PKI_ERROR_CLASS = {
     PKI_KEY_MAC_UNSUPPORTED: 'security',
 } as const satisfies Record<PkiErrorCode, PkiErrorClass>;
 
-/** Every frozen PKI_* error code (57), in table order. */
+/** Every frozen PKI_* error code (58), in table order. */
 export const PKI_ERROR_CODES: readonly PkiErrorCode[] = Object.keys(PKI_ERROR_CLASS) as PkiErrorCode[];
 /** Every PKI_REASON_* code (43). */
 export const PKI_REASON_CODES: readonly string[] = Object.keys(PKI_REASON_TABLE);
-/** Every PKI_DIAG_* code (97). */
+/** Every PKI_DIAG_* code (111). */
 export const PKI_DIAGNOSTIC_CODES: readonly string[] = Object.keys(PKI_DIAGNOSTIC_SEVERITY);
 /** The engine class name raising each code (from the vendored registry). */
 export const PKI_ERROR_ENGINE_CLASS: Readonly<Record<PkiErrorCode, string>> = PKI_ERROR_CLASSES;
@@ -209,6 +210,17 @@ export function mapPkiError(err: unknown, context: string, remedies: Readonly<Re
     return new ToolError('ENGINE_ERROR', `${context}: ${message}`, { errorClass: 'internal', engineError: err instanceof Error ? err.name : typeof err });
 }
 
+/**
+ * The two `data` members every engine-coded error result carries — the coarse class and the name of
+ * the engine class that raises the code — for the few sites where the wrapper raises a PKI_* code
+ * itself (a PEM label found wanting before any engine call, a PKCS#12 report turned into its cause, an
+ * engine strict reason re-raised). Read from the vendored tables, so such a site cannot drift from
+ * what `mapPkiError` gives an error the engine threw.
+ */
+export function engineData(code: PkiErrorCode): { readonly errorClass: PkiErrorClass; readonly engineError: string } {
+    return { errorClass: PKI_ERROR_CLASS[code], engineError: PKI_ERROR_CLASSES[code] };
+}
+
 /** True when `err` is the engine's error carrying `code`. */
 export function isPkiCode(err: unknown, code: string): boolean {
     return err instanceof PkiError && err.code === code;
@@ -233,6 +245,23 @@ export async function guardAsync<T>(context: string, fn: () => Promise<T>, remed
 }
 
 /**
+ * Under `strict: true` an engine composition (verifyCertificateChain, verifyTimeStampToken,
+ * verifySignedData, openPkcs12) reports the warning it refused as a reason — PKI_REASON_INPUT_MALFORMED
+ * carrying `errorCode: 'PKI_STRICT_DIAGNOSTIC'` — instead of throwing (engine ADR 0025). The engine
+ * decides; the tools' `strict` contract is an error result, so that reason is re-raised in the
+ * form a parse-time escalation already has: the same code, class and remedy.
+ */
+export function raiseStrictRefusal(reasons: readonly { readonly errorCode?: string | undefined; readonly message: string; readonly path: string }[], context: string): void {
+    const refused = reasons.find((r) => r.errorCode === 'PKI_STRICT_DIAGNOSTIC');
+    if (refused === undefined) return;
+    throw new ToolError('PKI_STRICT_DIAGNOSTIC', `${context}: ${refused.message}`, {
+        ...engineData('PKI_STRICT_DIAGNOSTIC'),
+        path: refused.path,
+        remedy: PKI_REMEDY.PKI_STRICT_DIAGNOSTIC,
+    });
+}
+
+/**
  * The ToolError for a PKCS#12 file that did not open, shared by `open_pkcs12`
  * and the `signer.p12` path so both say the same thing:
  *   an RSA key without a scheme   RSA_SCHEME_REQUIRED
@@ -249,10 +278,10 @@ export function pkcs12Failure(report: { readonly integrity: string; readonly rea
         return new ToolError('RSA_SCHEME_REQUIRED', "The PKCS#12 key is RSA: pass rsaScheme:'pkcs1'|'pss' to import it (pkinative has no default RSA signature scheme).", { ...options, remedy: "rsaScheme:'pkcs1'|'pss'" });
     }
     if (has('PKI_REASON_PKCS12_ENCRYPTION_UNSUPPORTED')) {
-        return new ToolError('PKI_KEY_ENCRYPTION_UNSUPPORTED', `The PKCS#12 file uses a legacy cipher pkinative refuses by policy (PBES2 and PBMAC1 only): ${codes}.`, { ...options, errorClass: 'security', remedy: LEGACY_PKCS12_REMEDY });
+        return new ToolError('PKI_KEY_ENCRYPTION_UNSUPPORTED', `The PKCS#12 file uses a legacy cipher pkinative refuses by policy (PBES2 and PBMAC1 only): ${codes}.`, { ...options, ...engineData('PKI_KEY_ENCRYPTION_UNSUPPORTED'), remedy: LEGACY_PKCS12_REMEDY });
     }
     if (report.integrity === 'mismatch') {
-        return new ToolError('PKI_CRYPTO_DECRYPTION_FAILED', 'The PKCS#12 MAC does not match: the password is wrong, or the file was altered.', { ...options, errorClass: 'password', remedy: WRONG_PASSWORD_REMEDY });
+        return new ToolError('PKI_CRYPTO_DECRYPTION_FAILED', 'The PKCS#12 MAC does not match: the password is wrong, or the file was altered.', { ...options, ...engineData('PKI_CRYPTO_DECRYPTION_FAILED'), remedy: WRONG_PASSWORD_REMEDY });
     }
     if (has('PKI_REASON_PKCS12_INTEGRITY_UNVERIFIED')) {
         return new ToolError('ENGINE_VERDICT', `The PKCS#12 integrity cannot be verified: ${codes}.`, { ...options, remedy: UNVERIFIED_INTEGRITY_REMEDY });

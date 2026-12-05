@@ -1,12 +1,12 @@
 /**
- * Generated from src/data/pkinative/{errors,reasons,diagnostics}.json (pkinative v1.0.0).
+ * Generated from src/data/pkinative/{errors,reasons,diagnostics}.json (pkinative v1.1.0).
  * The three vocabularies as literal tables typed `satisfies Record<…>`, so an engine
  * release that adds or removes a code fails `tsc` here instead of drifting silently.
  * Regenerate with: node scripts/build-code-tables.mjs (tests/engine-data.test.ts checks drift).
  */
 import type { PkiDiagnosticCode, PkiErrorCode, PkiReasonCode } from 'pkinative';
 
-/** The 57 frozen PKI_* error codes and the engine class that raises each. */
+/** The 58 frozen PKI_* error codes and the engine class that raises each. */
 export const PKI_ERROR_CLASSES = {
     PKI_INVALID_INPUT: 'PkiError',
     PKI_INVALID_OPTION: 'PkiError',
@@ -50,6 +50,7 @@ export const PKI_ERROR_CLASSES = {
     PKI_X509_EXTENSION_DUPLICATE: 'PkiCertificateError',
     PKI_X509_EXTENSION_MALFORMED: 'PkiCertificateError',
     PKI_X509_GENERAL_NAME_INVALID: 'PkiCertificateError',
+    PKI_X509_ATTRIBUTE_MALFORMED: 'PkiCertificateError',
     PKI_LIMIT_EXCEEDED: 'PkiLimitError',
     PKI_LIMIT_INVALID: 'PkiLimitError',
     PKI_CRYPTO_UNAVAILABLE: 'PkiCryptoError',
@@ -114,7 +115,7 @@ export const PKI_REASON_TABLE = {
     PKI_REASON_LIMIT_EXCEEDED: true,
 } as const satisfies Record<PkiReasonCode, true>;
 
-/** The 97 PKI_DIAG_* codes and their severity. */
+/** The 111 PKI_DIAG_* codes and their severity. */
 export const PKI_DIAGNOSTIC_SEVERITY = {
     PKI_DIAG_SERIAL_TOO_LONG: 'warning',
     PKI_DIAG_SERIAL_NOT_POSITIVE: 'warning',
@@ -208,9 +209,23 @@ export const PKI_DIAGNOSTIC_SEVERITY = {
     PKI_DIAG_CMS_SIGNING_TIME_FRACTION: 'warning',
     PKI_DIAG_TSP_CERTREQ_UNMET: 'warning',
     PKI_DIAG_TSP_CERTS_UNREQUESTED: 'warning',
+    PKI_DIAG_OCSP_REQUEST_SIGNED_UNNAMED: 'warning',
+    PKI_DIAG_OCSP_NONCE_LENGTH: 'warning',
+    PKI_DIAG_OCSP_REQUEST_EXTENSION_CRITICAL: 'info',
     PKI_DIAG_OCSP_CERTS_EMPTY: 'info',
     PKI_DIAG_OCSP_VERSION_NOT_V1: 'warning',
     PKI_DIAG_OCSP_RESPONDER_ID_MISMATCH: 'warning',
     PKI_DIAG_OCSP_SINGLE_RESPONSE_UNREQUESTED: 'info',
     PKI_DIAG_OCSP_NOCHECK_CRITICAL: 'info',
+    PKI_DIAG_SPKI_ALGORITHM_UNRECOGNISED: 'info',
+    PKI_DIAG_KEY_USAGE_KEY_ALGORITHM_MISMATCH: 'warning',
+    PKI_DIAG_AC_HOLDER_EMPTY: 'warning',
+    PKI_DIAG_AC_HOLDER_MULTIPLE: 'info',
+    PKI_DIAG_AC_ISSUER_V1_FORM: 'warning',
+    PKI_DIAG_AC_ISSUER_NOT_PROFILED: 'warning',
+    PKI_DIAG_AC_ATTRIBUTES_EMPTY: 'warning',
+    PKI_DIAG_AC_ATTRIBUTE_DUPLICATE: 'warning',
+    PKI_DIAG_AC_ATTRIBUTE_PROFILE: 'warning',
+    PKI_DIAG_AC_EXTENSION_CRITICALITY: 'warning',
+    PKI_DIAG_AC_EXTENSION_PROFILE: 'warning',
 } as const satisfies Record<PkiDiagnosticCode, 'warning' | 'info'>;
