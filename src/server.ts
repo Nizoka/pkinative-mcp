@@ -35,7 +35,7 @@ import { readFields, readVerbosity, selectFields } from './projection.js';
 import { listResources, listResourceTemplates, readResource, resourceLinkForPath } from './resources.js';
 import { carriesSecret, PASSWORD_ENV, redact, redactDeep, secretsIn } from './secrets.js';
 import { isClockDependent, readPinnedInstant } from './time.js';
-import { someNode } from './walk.js';
+import { exceedsWalkDepth, someNode } from './walk.js';
 import { PKINATIVE_MCP_VERSION, TOOL_API_VERSION } from './version.js';
 import type { ToolDefinition } from './tools/_definition.js';
 import { TOOLS } from './tools/_registry.js';
@@ -124,7 +124,8 @@ function readPath(input: unknown, dotted: string): unknown {
  * value, or an instant input left to the wall clock.
  */
 export function isCacheable(tool: ToolDefinition, input: unknown): boolean {
-    if (!tool.cacheable || isFileOutput(input) || isPathInput(input) || carriesSecret(input) || hasVolatileValue(input)) return false;
+    // exceedsWalkDepth: past the bound of the walks below, a path, a secret or a volatile value could hide (fail closed).
+    if (!tool.cacheable || exceedsWalkDepth(input) || isFileOutput(input) || isPathInput(input) || carriesSecret(input) || hasVolatileValue(input)) return false;
     // A tool that can take the operator password (PKINATIVE_MCP_PASSWORD) may have
     // used it without any secret in the input: never cache such a call while it is set.
     if (acceptsPassword(tool) && (process.env[PASSWORD_ENV] ?? '') !== '') return false;

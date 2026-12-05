@@ -32,7 +32,7 @@ import { join, resolve } from 'node:path';
 import { CACHE_MAX_BYTES, CACHE_TTL_SECONDS } from './caps.js';
 import { carriesSecret } from './secrets.js';
 import { isSecretMaterial } from './pki-input.js';
-import { someNode } from './walk.js';
+import { exceedsWalkDepth, someNode } from './walk.js';
 
 const ENV_VAR = 'PKINATIVE_MCP_CACHE_DIR';
 const TTL_SECONDS = CACHE_TTL_SECONDS;
@@ -101,7 +101,8 @@ function canonicalize(input: unknown): string {
  */
 function holdsSecret(value: unknown): boolean {
     // As deep as the gate of src/server.ts looks (isPathInput, hasVolatileValue): one walk, src/walk.ts.
-    return someNode(value, carriesSecret) || someNode(value, (node) => Object.values(node).some(isKeyMaterialText));
+    // Fail closed: an input deeper than the walk is never called clean.
+    return exceedsWalkDepth(value) || someNode(value, carriesSecret) || someNode(value, (node) => Object.values(node).some(isKeyMaterialText));
 }
 
 /** Hex digits of a hex input (`0x`, separators and blanks dropped), or null when the text is not hex. */

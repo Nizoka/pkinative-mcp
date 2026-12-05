@@ -12,7 +12,7 @@ import { callToolDirect } from '../src/server.js';
 import { encodeX509Structure, ENCODE_X509_STRUCTURE_TOOL, X509_STRUCTURES } from '../src/tools/encode-x509-structure.js';
 import { inspectCertificate } from '../src/tools/inspect-certificate.js';
 import { artefactBytes, assertResultClean, assertValidDer, codeOf, errorCodeOf } from './_pki-assert.js';
-import { fixture, fixtureInput, PASSWORD } from './_pki-fixtures.js';
+import { fixture, fixtureBytes, fixtureInput, PASSWORD } from './_pki-fixtures.js';
 import { cleanupSandbox, makeSandbox } from './_sandbox.js';
 
 const hexOf = async (structure: string, spec: unknown): Promise<string> => (await encodeX509Structure({ structure, spec })).hex ?? '';
@@ -228,6 +228,11 @@ describe('encode_x509_structure', () => {
         it('engine refusals carry the PKI_* code; a wrong PEM label is PKI_PEM_UNEXPECTED_LABEL', async () => {
             expect(await codeOf(encodeX509Structure({ structure: 'name-attribute', spec: { type: 'C', value: 'FR', stringType: 'utf8' } }))).toBe('PKI_API_MISUSE');
             expect(await codeOf(encodeX509Structure({ structure: 'extension', spec: { oid: '1.2.3', value: '0500' + '00' } }))).toBe('PKI_API_MISUSE');
+            // Round 4: a hex member never carries key material out (here a PKCS#8 key as an extension value).
+            const keyHex = Buffer.from(fixtureBytes('leaf.key.der')).toString('hex');
+            const keyed = await callToolDirect('encode_x509_structure', { structure: 'extension', spec: { oid: '1.2.3', value: keyHex } });
+            expect(errorCodeOf(keyed)).toBe('SECURITY_VIOLATION');
+            assertResultClean(keyed);
             expect(await codeOf(encodeX509Structure({ structure: 'authority-key-identifier', spec: { issuerCertificate: fixtureInput('leaf.csr.pem') } }))).toBe('PKI_PEM_UNEXPECTED_LABEL');
             const key = await callToolDirect('encode_x509_structure', { structure: 'subject-key-identifier', spec: { publicKey: fixtureInput('leaf.key.pem') } });
             expect(errorCodeOf(key)).toBe('PKI_PEM_UNEXPECTED_LABEL');

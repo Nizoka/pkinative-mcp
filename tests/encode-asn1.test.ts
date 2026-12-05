@@ -208,6 +208,17 @@ describe('encode_asn1', () => {
             }
         });
 
+        it('round 4: a key wrapped anywhere in the value (a SEQUENCE, nested OCTET STRINGs) is refused, not only a value that is one', async () => {
+            const hex = Buffer.from(fixtureBytes('leaf.key.der')).toString('hex');
+            let spec: Record<string, unknown> = { type: 'octet-string', hex };
+            for (let i = 0; i < 6; i++) spec = { type: 'sequence', children: [{ type: 'null' }, spec] };
+            for (const s of [{ type: 'sequence', children: [{ type: 'der', hex }] }, spec]) {
+                const result = await callToolDirect('encode_asn1', { spec: s });
+                expect(errorCodeOf(result)).toBe('SECURITY_VIOLATION');
+                assertResultClean(result);
+            }
+        });
+
         it('V-003: the caller\'s limits never disarm the refusal (maxOidBytes, maxPkcs12Bags, maxPkcs12KdfIterations)', async () => {
             for (const [name, limits] of [['leaf.key.der', { maxOidBytes: 1 }], ['plain-keybag.p12', { maxPkcs12Bags: 1 }], ['leaf.p12', { maxPkcs12KdfIterations: 1 }]] as const) {
                 const result = await callToolDirect('encode_asn1', { spec: { type: 'der', hex: Buffer.from(fixtureBytes(name)).toString('hex') }, limits });

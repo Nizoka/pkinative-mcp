@@ -84,7 +84,7 @@ Adding or changing a tool touches ALL of these (`verify:docs` fails on a missed 
 ## Counts and versions
 
 38 tools, 7 prompts, 21 wrapper codes, 58 `PKI_*` error codes, 43 `PKI_REASON_*` reasons, 111 `PKI_DIAG_*` diagnostics, 22 engine limits, 9 operator variables,
-99 examples, 2794 tests, 109 samples in the baseline, 23 + 5 corpus entries, 52 fixtures (42 made by OpenSSL, 10 copied from pkinative-cli 1.1.0).
+99 examples, 2796 tests, 109 samples in the baseline, 23 + 5 corpus entries, 52 fixtures (42 made by OpenSSL, 10 copied from pkinative-cli 1.1.0).
 `docs/assets/ecosystem.json` is the source of every count and version: a figure moves only with `npm run verify:docs` afterwards, the `pkinative` pin only with a release note.
 Coverage thresholds: `vitest.config.ts` (94 / 90 / 95 / 94), never lowered.
 Engine pkinative 1.1.0 (`^1.1.0`); Node.js `^22.22.2 || ^24.14.1 || ^25.8.2 || >=26.0.0`.

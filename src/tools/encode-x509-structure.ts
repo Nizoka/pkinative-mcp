@@ -36,7 +36,7 @@ import { parseNameAttribute, parseNameSpec, specError } from '../names.js';
 import { ARTEFACT_OUTPUT_PROPERTIES, emitArtefact, outputInputProperties, outputShape, type OutputResult } from '../output.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES, type ParseContext } from '../parse-context.js';
 import { guard } from '../pki-errors.js';
-import { PkiInputSchema, SECRET_LABELS, type PkiInputFields } from '../pki-input.js';
+import { PkiInputSchema, refuseSecretContent, SECRET_LABELS, type PkiInputFields } from '../pki-input.js';
 import { ALLOW_SHA1_INPUT_PROPERTY, loadSigner, SIGNER_INPUT_SCHEMA, SignerSchema } from '../signer.js';
 import { loadPublicKey } from '../spki.js';
 import { parseInstant } from '../time.js';
@@ -296,6 +296,8 @@ export async function encodeX509Structure(rawInput: unknown): Promise<EncodeX509
     } else {
         der = await encodeFromSpec(input.structure, input.spec, ctx);
     }
+    // Round 4: the hex members of a spec (a public key, an extension value) never carry key material out.
+    refuseSecretContent(der, 'the encoded structure', 'this server never produces key material');
     const artefact = await emitArtefact(der, {
         mode: input.outputMode,
         encoding: input.encoding,

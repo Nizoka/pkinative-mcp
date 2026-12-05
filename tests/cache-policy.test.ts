@@ -289,4 +289,16 @@ describe('audit round 4, finding 1: key material never reaches the cache', () =>
         await callToolDirect('inspect_certificate', { certificate: fixtureInput('leaf.crt.pem') });
         expect(cachedFiles()).toHaveLength(1);
     });
+
+    it('fails closed: an input nested deeper than the walk of the gates (WALK_DEPTH) is never cached', async () => {
+        let deep: Record<string, unknown> = { type: 'null' };
+        for (let i = 0; i < 6; i++) deep = { type: 'sequence', children: [deep] };
+        const r = await callToolDirect('encode_asn1', { spec: deep });
+        expect(r.isError).not.toBe(true);
+        expect(cachedFlag(await callToolDirect('encode_asn1', { spec: deep }))).toBeUndefined();
+        expect(cachedFiles()).toHaveLength(0);
+        // The control: a shallow spec is cached.
+        await callToolDirect('encode_asn1', { spec: { type: 'sequence', children: [{ type: 'null' }] } });
+        expect(cachedFiles()).toHaveLength(1);
+    });
 });

@@ -18,3 +18,15 @@ export function someNode(value: unknown, test: (node: object) => boolean, depth 
     const children: readonly unknown[] = Array.isArray(value) ? value : Object.values(value);
     return children.some((child) => someNode(child, test, depth + 1));
 }
+
+/**
+ * True when the value nests objects or arrays deeper than {@link WALK_DEPTH}:
+ * a gate that cannot see the bottom of an input must not call it clean, so the
+ * cache refuses such a call (fail closed). Bounded: it stops one level past the bound.
+ */
+export function exceedsWalkDepth(value: unknown, depth = 0): boolean {
+    if (value === null || typeof value !== 'object') return false;
+    if (depth > WALK_DEPTH) return true;
+    const children: readonly unknown[] = Array.isArray(value) ? value : Object.values(value);
+    return children.some((child) => exceedsWalkDepth(child, depth + 1));
+}
