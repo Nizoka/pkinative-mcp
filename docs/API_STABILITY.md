@@ -59,7 +59,7 @@ A bump of `_meta.apiVersion` happens **only** in the cases listed in §3 — and
 > `$ref` / `$defs` (`tests/schema-lockstep.test.ts`), which is why every shared fragment —
 > the PKI input, the signer, the trust fragment, the parse fragment with its 22 named
 > limits, the projection inputs, the diagnostics report — is repeated inline, and
-> `tools/list` weighs **439,834 bytes**, under a **448 KiB budget** enforced by
+> `tools/list` weighs **439,883 bytes**, under a **448 KiB budget** enforced by
 > `scripts/tool-shape.ts --check` (gate step `verify:tool-shape`, §5).
 
 ---
@@ -163,6 +163,7 @@ All 38 tools are at `_meta.apiVersion = '1.1.0'` and are considered **stable** �
 > | `strict: true` is honoured by the engine inside its compositions: `verify_certificate_chain`, `verify_cms`, `verify_timestamp`, `check_crl_revocation`, `check_ocsp_status`, `open_pkcs12`, a PKCS#12 signer | An observable change of an opt-in input, stated here on purpose | The transport form is the documented one — `isError` `PKI_STRICT_DIAGNOSTIC`, never `valid: false` — and the default (`strict` absent) is untouched. What changes: `verify_timestamp { strict: true }` escalated no warning before and now refuses at the first one (an OpenSSL-made token carries `PKI_DIAG_CMS_SET_NOT_SORTED`); `verify_cms` no longer parses the message a first time to emulate the refusal. A caller that passed `strict: true` asked for exactly this refusal. |
 > | `verify_cms` lists the diagnostics the engine raises inside its composition (the signer's chain, its revocation evidence, an embedded time-stamp), as the other verdict tools did in 1.0.0 | Diagnostics are additions-only | `diagnostics[]`, `diagnosticCounts` and the summary `diagnosticCount` can be larger for the same input; `valid` and `reasons[]` are unchanged, and a diagnostic is an error only under `strict: true`. |
 > | ML-DSA-44 / 65 / 87 signatures are verified where the host Web Crypto has the algorithm (Node.js 24.7 and later; `describe_engine.capabilities.node` reports the running version) | Semantics widened by the engine minor, never weakened | A verdict that carried `PKI_REASON_SIGNATURE_NOT_CHECKED` for an ML-DSA signature can now be `valid: true` or carry `PKI_REASON_SIGNATURE_INVALID` on such a host; elsewhere it is unchanged, and never a false valid. Nothing signs with ML-DSA: such a signer key is the wrapper code `UNSUPPORTED_KEY`. The key kinds reported gain `ml-dsa-44` / `-65` / `-87`, `slh-dsa-*` and `ml-kem-512` / `768` / `1024`, values of a string member that is not an enum. |
+> | A malformed SLH-DSA or ML-KEM public key (a wrong length), reported `kind: 'unknown'` in 1.0.0, is refused `isError` `PKI_X509_SPKI_INVALID` — a tightening of the engine minor, passed through verbatim | An input 1.0.0 accepted is now refused: declared here on purpose (release note, Inherited and Upgrade 3) | Such a key cannot be a key of its algorithm, so no conforming certificate or request is affected; the code and its class are the engine's, already in the vocabulary of 1.0.0. |
 > | Key material is refused wherever it sits — at any offset of a sandbox file, a `content.path` / `data.path` or a `decode_asn1` input, inside a PEM block under any label, under any per-call `limits` — and a time-stamp request, response or token is no longer taken for an encrypted key | Security fix (a refusal that could be bypassed), declared here on purpose; the time-stamp half is looser validation (§3 patch) | Only inputs that hold private-key material are newly refused, with the existing `SECURITY_VIOLATION`; no default response, verdict or artefact byte of an input without a key changes. Files 1.0.0 refused by mistake (time-stamp objects) are now listed, served and accepted. |
 > | `engines.node` moves from `>=22` to the engine's own range, `^22.22.2 \|\| ^24.14.1 \|\| ^25.8.2 \|\| >=26.0.0` | A package constraint, outside the tool API | The engine never supported what the range now leaves out (a 22 below 22.22.2, 23, a 24 below 24.14.1, 25.0 – 25.8.1): the first release installed there and answered `describe_engine.capabilities.nodeFloorSatisfied: false`. The package now declares the range of its engine; the member is unchanged. |
 >
@@ -175,7 +176,7 @@ All 38 tools are at `_meta.apiVersion = '1.1.0'` and are considered **stable** �
 > is named with its reason in `tests/compat/allow-1.0.0.json` — each one a test of the
 > repository tree, or a pinned count or list that an addition moved; none is a changed default.
 >
-> **Catalogue budget (448 KiB).** `tools/list` measures 439,834 bytes and
+> **Catalogue budget (448 KiB).** `tools/list` measures 439,883 bytes and
 > `serverInfo.instructions` 6,122 bytes (431,641 and 5,469 in the first release, for 34 tools);
 > `scripts/tool-shape.ts --check` fails above
 > 448 KiB / 8 KiB and when `declared.toolsListBytes` of `docs/assets/ecosystem.json` drifts

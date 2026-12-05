@@ -16,7 +16,7 @@ the vendored vocabularies move to 58 `PKI_*` error codes, 43 `PKI_REASON_*` reas
 and 111 `PKI_DIAG_*` diagnostics. No breaking change: every 1.0.0 input is still
 accepted, the catalogue frozen at 1.0.0 is a subset of this one, and the
 deterministic artefacts are byte-identical. `tools/list` carries four more tools in
-439,834 bytes (431,641 for 34 tools in 1.0.0), still under the 448 KiB budget.
+439,883 bytes (431,641 for 34 tools in 1.0.0), still under the 448 KiB budget.
 
 ### Added
 
@@ -70,6 +70,9 @@ deterministic artefacts are byte-identical. `tools/list` carries four more tools
 - **fix(remedies): the reader of the structure, everywhere** — a PEM text without the expected label names the reader of each label present (`inspect_attribute_certificate reads the ATTRIBUTE CERTIFICATE block; …`), so an attribute certificate given as `issuer` is answered with its reader in PEM as in DER; a time-stamp request given to `inspect_timestamp` names `inspect_timestamp_request`, an OCSP request given to `inspect_ocsp_response` names `inspect_ocsp_request`, an attribute certificate, a request or a CRL given to `inspect_certificate` names its reader; an ML-DSA signature `inspect_certificate` cannot check on this host (`checkSelfSignature`, `issuer`) carries the `data.remedy` `validate_certificate_path` already had.
 - **fix(text):** `inspect_csr` renders a proof of possession the host did not check (SHA-1 without `allowSha1`, ML-DSA before Node.js 24.7) as `signature NOT CHECKED (PKI_REASON_SIGNATURE_NOT_CHECKED)`, not `INVALID`; the reason row of `verify_attribute_certificate_signature` no longer asserts a cause the engine did not report (it names the candidates and points at `diagnostics[]`, where a `PKI_DIAG_SIGNATURE_ALGORITHM_MISMATCH` says why).
 - **fix(diagnostics):** a DER request given where a certificate, a request or a public key is accepted (`create_certificate subjectPublicKey`, `compute_fingerprint key-id`) no longer reports the diagnostics of the certificate reading tried first (a `PKI_DIAG_SERIAL_NOT_POSITIVE` about a serial the request does not have).
+- **fix(docs): `requireRevocation` scope** — the `verify_certificate_chain` description said `requireRevocation: true` demands evidence "for every certificate below the anchor"; the engine demands it for the end-entity certificate and judges an intermediate from the evidence passed, as the property, README and the contract already said. The description and the revocation prompt now say so.
+- **fix(prompts):** `verify_before_trust` step 1 names what `inspect_certificate` `verbosity: 'summary'` holds (key kind, extension kinds, a diagnostic count) and how to get the SAN and EKU values and the diagnostics themselves.
+- **fix(docs):** `.github/SECURITY-INSIGHTS.yml` states the 1.1.0 supply chain (ClusterFuzzLite fuzzing, three SBOMs and a SHA256SUMS on each release, OSV-Scanner, zizmor and actionlint); the ROADMAP no longer makes sponsorship a priority input (SUPPORT.md); `docs/API_STABILITY.md` lists the malformed SLH-DSA / ML-KEM key refusal; the contract says the `uri` of an embedded artefact block is a `data:` URI repeating its bytes; `examples/verify-certificate-chain-ml-dsa.json` (documentation-only) shows ML-DSA verification on both kinds of host.
 
 ### Security
 

@@ -229,6 +229,7 @@
       "verify-attribute-certificate-signature-wrong-issuer.json",
       "verify-attribute-certificate-signature.json",
       "verify-certificate-chain-expired.json",
+      "verify-certificate-chain-ml-dsa.json",
       "verify-certificate-chain-revoked.json",
       "verify-certificate-chain-server.json",
       "verify-cms-attached-offline-revocation.json",
@@ -1020,7 +1021,7 @@
     "mcpRevision": "2026-07-28",
     "registryName": "io.github.Nizoka/pkinative-mcp",
     "toolApiVersion": "1.1.0",
-    "toolsListBytes": 439834,
+    "toolsListBytes": 439883,
     "instructionsBytes": 6122
   },
   "counts": {
@@ -1032,7 +1033,7 @@
     "wrapperCodes": 21,
     "transports": 2,
     "legacyRevisions": 5,
-    "examples": 95,
+    "examples": 96,
     "readOnlyTools": 27,
     "writingTools": 6,
     "producingTools": 5
@@ -1104,7 +1105,7 @@
     },
     {
       "id": "M13",
-      "summary": "**Catalogue size**: `tools/list` 439,834 bytes, `serverInfo.instructions` 6,122 bytes."
+      "summary": "**Catalogue size**: `tools/list` 439,883 bytes, `serverInfo.instructions` 6,122 bytes."
     },
     {
       "id": "M14",

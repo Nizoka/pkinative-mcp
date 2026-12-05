@@ -5,7 +5,7 @@ Model Context Protocol server bridging [pkinative](https://github.com/Nizoka/pki
 to AI clients (Claude Desktop, Cursor, Continue, Zed, …; ChatGPT only through an HTTPS tunnel the
 operator runs and secures, because the HTTP transport binds 127.0.0.1).
 
-Priorities may shift based on community feedback and sponsorship. Engine-level items
+Priorities may shift with community feedback and with what the engine ships. Engine-level items
 live in [pkinative's ROADMAP](https://github.com/Nizoka/pkinative/blob/main/ROADMAP.md);
 this server is a faithful thin wrapper and never parses DER, implements a signature or
 fetches anything on its own.
@@ -26,7 +26,7 @@ fetches anything on its own.
 - [x] **CI and release integrity** — the gate on Linux for Node 22 / 24 / 26, on Windows and on macOS; a `workflow lint` job (zizmor, actionlint, REUSE); a blocking `dependency-review`; OSV-Scanner beside `npm audit`; a non-blocking ClusterFuzzLite workflow over eleven read tools, its targets also run by the gate; `publish.yml` split into `guard` → `build` → `publish` → `attest`, with an SPDX SBOM beside the CycloneDX ones. `engines.node` follows the engine: `^22.22.2 || ^24.14.1 || ^25.8.2 || >=26.0.0`.
 - [x] **Key material found anywhere (security)** — the content test of the sandbox, the content inputs, `convert_pem` and `decode_asn1` looks at every offset of the bytes in a linear scan (a shape test before any parse, a work budget past which a crafted file is refused), with probe limits no caller can lower; `decode_asn1` and `convert_pem extractIndex` refuse key material anywhere in what they could hand back. Time-stamp requests, responses and tokens are no longer taken for encrypted keys.
 - [x] **Cache keyed by the operator ceilings** — the response-cache namespace carries `PKINATIVE_MCP_MAX_INPUT_BYTES`, `_MAX_KDF_ITERATIONS` and `_MAX_PATHS_EXPLORED`: an answer computed under a looser ceiling is never served under a tighter one.
-- [x] **Round-2 audit remedies and texts** — a refusal names the reader of the structure handed to the wrong tool (PEM label, time-stamp request, OCSP request, attribute certificate), an ML-DSA check `inspect_certificate` cannot make names `verify_certificate_chain`; `inspect_csr` says NOT CHECKED for a signature the host did not check; the attribute-certificate reason row asserts no cause the engine did not give; the certificate probe of a DER request reports no diagnostic.
+- [x] **Round-2 audit remedies and texts** — a refusal names the reader of the structure handed to the wrong tool (PEM label, time-stamp request, OCSP request, attribute certificate), an ML-DSA check `inspect_certificate` cannot make names `verify_certificate_chain`; `inspect_csr` says NOT CHECKED for a signature the host did not check; the attribute-certificate reason row asserts no cause the engine did not give; the certificate probe of a DER request reports no diagnostic. The `verify_certificate_chain` description scopes `requireRevocation` to the end-entity certificate, as the engine does.
 
 _v1.1.0 is the active release._
 
@@ -50,6 +50,15 @@ _v1.1.0 is the active release._
 ---
 
 ## Planned
+
+### v1.2.0 — next minor (from the 1.1.0 release audit)
+
+- [ ] **One copy of an inline artefact** — the embedded `resource` block's `uri` is a `data:` URI that repeats the bytes of its `blob` / `text`; replace it with a short URI (for instance `pkinative://inline/<sha256>`). Deferred from 1.1.0 because it changes a content block of every artefact tool's default response; the contract states the repetition meanwhile.
+- [ ] **Examples for `strict` inside a composition and for `describe_engine.limitGuards`** — `verify_timestamp { strict: true }` refusing an OpenSSL token with `PKI_STRICT_DIAGNOSTIC`, and a full `describe_engine` reading `limitGuards`. Deferred from 1.1.0: both are executable examples, so each adds a sample to the baseline (the ML-DSA example shipped in 1.1.0, documentation-only).
+- [ ] **A counter time-stamp without code execution** — `inspect_cms` gives the signature value as hex, `create_timestamp_request` takes text, base64, a path or a digest: an agent must hash or re-encode by hand. Add a `dataHex` input (or the signature value in base64 and its digest in the report).
+- [ ] **`INVALID_EXTENSION` names the way forward** — `create_csr` in file mode with `outputPath: 'out/x.csr'` and the default PEM encoding says only "must end with .pem"; name the `encoding` that allows the extension asked for.
+- [ ] **One spelling per digest** — `inspect_timestamp_request` reports `hashAlgorithm: 'sha256'` where `create_timestamp_request` takes and reports `'SHA-256'`; add the writer's spelling to the reader's report (additive).
+- [ ] **A sharper secret oracle for the tests** — the needle table of `tests/_secrets.ts` matches a base64 needle only at an aligned offset and holds no needle for the expanded ML-DSA private key; decode base64 blobs before matching (or add the three alignments) and add the expanded-key needle.
 
 ### Blocked upstream
 

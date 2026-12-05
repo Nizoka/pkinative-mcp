@@ -21,7 +21,7 @@ The server has no network code path: it never fetches a CRL, an OCSP answer, a t
 - [AI guide](https://github.com/Nizoka/pkinative-mcp/blob/main/docs/AI_GUIDE.md): the decision table and the pitfalls that cause retries
 - [README](https://github.com/Nizoka/pkinative-mcp/blob/main/README.md): installation, host configuration, operator variables, tool reference
 - [Surface](https://github.com/Nizoka/pkinative-mcp/blob/main/docs/assets/surface.json): the tools, prompts, codes and variables of the release as one JSON file
-- [Examples](https://github.com/Nizoka/pkinative-mcp/tree/main/examples): 95 `tools/call` payloads (87 run by the gate, 8 documentation-only)
+- [Examples](https://github.com/Nizoka/pkinative-mcp/tree/main/examples): 96 `tools/call` payloads (87 run by the gate, 9 documentation-only)
 
 ## Reference
 

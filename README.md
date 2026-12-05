@@ -725,7 +725,7 @@ npm run gate              # the CI profile: + build, dist checks, stdio smoke te
 npx tsx scripts/gate.ts --publish --require-all   # release branches: everything incl. lint:certs (zlint / pkilint); a skipped step fails
 ```
 
-`npm run gate` ([`scripts/gate.ts`](scripts/gate.ts)) is the single definition of green — 2739 tests across 123 files, the coverage thresholds of `vitest.config.ts` (94 / 90 / 95 / 94), and the **built** server driven over stdio, where stdout must carry JSON-RPC frames only and `dist/` must hold no byte of a test key. It prints one line per step and writes the logs to `test-output/.gate/<step>.log`; `--only <step>` runs one step, `--from <step>` resumes, `--json` gives machine output (call the script directly to pass flags: PowerShell swallows a bare `--` after `npm run`). The individual steps are ordinary npm scripts:
+`npm run gate` ([`scripts/gate.ts`](scripts/gate.ts)) is the single definition of green — 2741 tests across 123 files, the coverage thresholds of `vitest.config.ts` (94 / 90 / 95 / 94), and the **built** server driven over stdio, where stdout must carry JSON-RPC frames only and `dist/` must hold no byte of a test key. It prints one line per step and writes the logs to `test-output/.gate/<step>.log`; `--only <step>` runs one step, `--from <step>` resumes, `--json` gives machine output (call the script directly to pass flags: PowerShell swallows a bare `--` after `npm run`). The individual steps are ordinary npm scripts:
 
 | Script | What it does |
 | ------ | ------------ |
@@ -840,7 +840,7 @@ docs/
 ├── guides/                     # AI_GOVERNANCE, LOCAL_TESTING, SECURITY, SIGNING, VERIFICATION, REVOCATION, TIMESTAMPS, KEYS, CONFORMANCE, REPRODUCIBLE
 ├── data/                       # errors, reasons, diagnostics, limits, core-exports (mirrors of src/data/pkinative/), interop.json (the corpus counts)
 └── assets/                     # ecosystem.json (the single source of every count and version quoted in the docs), surface.json (the same surface as lists), the demo
-examples/                       # 95 executable tools/call sequences (npm run examples:check)
+examples/                       # 96 examples: tools/call sequences (npm run examples:check)
 AGENTS.md, CLAUDE.md            # repository rules for coding agents; .github/instructions/ holds the per-area rules
 .claude/                        # shared agent settings, the fail-closed guard hook, generated rules, the release-audit skill
 .github/workflows/              # ci (Linux Node 22 / 24 / 26, Windows, macOS — the gate with --require-all; workflow lint; compat-previous),
