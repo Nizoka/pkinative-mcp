@@ -16,7 +16,7 @@ the vendored vocabularies move to 58 `PKI_*` error codes, 43 `PKI_REASON_*` reas
 and 111 `PKI_DIAG_*` diagnostics. No breaking change: every 1.0.0 input is still
 accepted, the catalogue frozen at 1.0.0 is a subset of this one, and the
 deterministic artefacts are byte-identical. `tools/list` carries four more tools in
-439,883 bytes (431,641 for 34 tools in 1.0.0), still under the 448 KiB budget.
+440,850 bytes (431,641 for 34 tools in 1.0.0), still under the 448 KiB budget.
 
 ### Added
 
@@ -45,8 +45,17 @@ deterministic artefacts are byte-identical. `tools/list` carries four more tools
 - **docs(funding):** GitHub Sponsors, Plika and a Bitcoin address in `.github/FUNDING.yml`, `funding.json`, `package.json`, the README and SUPPORT.md, held by the `funding` rule (bech32 checksum included) ([#22]).
 - **docs(security):** `docs/.well-known/security.txt`; contacts are `security@pkinative.dev` and `hello@pkinative.dev`.
 
+- **feat(create_timestamp_request): `dataHex`** — the data to stamp as hex (≤ 64 KiB), exclusive with `data` and `digestHex`: the signature value `inspect_cms` gives goes in unchanged, so a counter time-stamp needs no hashing or re-encoding by the agent.
+- **feat(inspect_timestamp_request): `imprintAlgorithm`** — the imprint algorithm spelt as `create_timestamp_request` takes it (`'SHA-256'`, beside the engine's `hashAlgorithm: 'sha256'`), in the report and the summary.
+- **feat(stdio): answers before exit** — when its input ends, the stdio server answers the requests it already accepted (within 60 s) before it exits: `node dist/cli.js < requests.jsonl` gets every answer (three of six could be lost). SIGINT / SIGTERM give them 5 s.
+- **feat(http): IPv6 loopback** — the HTTP transport also listens on `[::1]` where the host has it, so `http://localhost:<port>/mcp` works where `localhost` resolves to `::1` first.
+- **examples:** `create-timestamp-request-counter-signature` (`dataHex`), `verify-timestamp-strict` (`strict: true` inside a composition → `PKI_STRICT_DIAGNOSTIC`), `describe-engine-limit-guards` (`fields: ['limitGuards']`).
+
 ### Changed
 
+- **artefacts: one copy of the bytes** — the `uri` of the embedded `resource` block is the RFC 6920 name of the delivered bytes, `ni:///sha-256;<base64url>?ct=<mime>`, instead of a `data:` URI that repeated the whole `blob` / `text`: an inline artefact response is about half the size. `blob` / `text` are unchanged; read the bytes there, as before.
+- **catalogue: no password in `tools/list`** — the `_meta.examples` of `create_certificate`, `create_csr`, `inspect_pkcs12`, `inspect_private_key`, `open_pkcs12` and `sign_cms` no longer carry the fixture password: they rely on `PKINATIVE_MCP_PASSWORD`, the channel an agent should use, and `tools/list` is held to the secret needle table like every other surface (the gate's `dist-probe` now checks the password too).
+- **remedies:** `INVALID_EXTENSION` names the encoding that writes the extension asked for (`create_csr` with `outputPath: 'x.csr'` and the default PEM → `pass encoding:'der'`, `data.remedy`).
 - **deps:** `pkinative` `^1.0.0` → `^1.1.0`; the five vendored registries re-vendored at the 1.1.0 tags ([#21]).
 - **api:** `TOOL_API_VERSION` `1.0.0` → `1.1.0` (four tools, one output member, the engine vocabularies).
 - **engines:** `node` is the engine's range, `^22.22.2 || ^24.14.1 || ^25.8.2 || >=26.0.0` ([#20]).
@@ -59,6 +68,13 @@ deterministic artefacts are byte-identical. `tools/list` carries four more tools
 
 ### Fixed
 
+- **fix(http): the guards run before the body (A3-001)** — `Host` / `Origin` and the bearer token were judged after the whole body (up to 256 MiB) had been buffered, so an unauthenticated or cross-origin caller made the server allocate it; they are now judged on the headers and the connection is closed. A declared `Content-Length` over the cap is 413 before reading; the bodies held at once share a 512 MiB budget (503 + `Retry-After`); the body is copied once instead of twice; the header (15 s), request (120 s) and keep-alive (5 s) timeouts are explicit. The test fixture runs the production listener instead of a copy of it.
+- **fix(projection): no prototype key after a comma (A3-002)** — `fields: ['valid,__proto__']` passed the schema pattern (it judges each entry whole) and was split afterwards; it is `VALIDATION_ERROR`, as every prototype segment is, and the projection follows own keys only.
+- **fix: client errors are client errors (A3-003)** — a `resources/read` URI with a malformed percent-encoding is `-32602` (it was an internal error, `-32603`); a malformed HTTP request target is 400 (it was 500).
+- **fix(http): graceful shutdown (A3-004)** — SIGINT / SIGTERM let the requests in flight finish within 5 s; `process.exit` ran before `httpServer.close()` had completed.
+- **fix(cache): atomic, least recently used (A3-005)** — entries are written to a temporary file and renamed into place; a hit stamps the access time, so the eviction is least recently used as documented (it was first written); the sweep runs when a running total passes the cap, not on every write; the secret check looks as deep as the cache gate.
+- **fix(resources): `resources/list` (A3-006)** — files are sniffed eight at a time and their size comes from the sniffed handle (one sequential read plus a second `stat` per file before).
+- **fix(text): `data:` prefix (A3-007)** — a `data:…;base64,` prefix on a base64 input is stripped, as it always was; the error message, `SERVER_INSTRUCTIONS` and the documents said it was refused.
 - **fix(text): hex-mode artefacts** — the result text of an artefact delivered as `encoding: 'hex'` says where the bytes are (`structuredContent.hex`, or `structuredContent.artefact.hex` for a `decode_asn1` re-encoding) and no longer announces a resource block; the other encodings are named in the same sentence ([#24]).
 - **fix(remedies):** a structure handed to the wrong reader is answered with the tool that reads it — a response or a token given to `inspect_timestamp_request`, a response given to `inspect_ocsp_request`, an attribute certificate given as `issuer`; a link `validate_certificate_path` cannot check on this host names `verify_certificate_chain` and `checkSignatures: false`.
 - **fix(text):** `inspect_private_key` no longer lists the kinds `x25519` and `x448`, which the engine never reports for a private key.

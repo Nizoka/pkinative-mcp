@@ -59,7 +59,7 @@ the sandbox are also exposed as native MCP resources.
 
 ```
 host ──stdio frame / POST /mcp──► src/cli.ts (boot: ceilings, pinned instant, password presence, token; TZ-independent)
-   ► src/http.ts (loopback guard: Host / Origin → 403, body > 256 MiB → 413) ► src/auth.ts (bearer → 401)
+   ► src/http.ts createMcpRequestListener (request target → 400; on the headers, before any body byte: Host / Origin → 403, src/auth.ts bearer → 401, Content-Length > 256 MiB → 413; then the body under the cap and the 512 MiB in-flight budget → 503)
    ► src/server.ts  tools/call → TOOL_INDEX.get(name) ?? ProtocolError -32602 [UNKNOWN_TOOL]
         ► isCacheable(tool, input) ? getCached : miss
         ► tool.handler(input)
@@ -79,9 +79,9 @@ host ──stdio frame / POST /mcp──► src/cli.ts (boot: ceilings, pinned i
 ```
 src/
 ├── cli.ts            # Entry point: stdio (serveStdio) or HTTP (createMcpHandler + node:http bridge); boot-time knobs read once; SIGINT / SIGTERM
-├── http.ts           # node:http <-> web Request / Response bridge, 256 MiB body cap (413), loopback Host / Origin guard (403), keep-alive-safe abort
+├── http.ts           # the one HTTP listener (cli.ts and the test fixture): guards on the headers before the body, 256 MiB cap (413), in-flight budget (503), timeouts, graceful close; keep-alive-safe abort
 ├── auth.ts           # opt-in HTTP bearer token (PKINATIVE_MCP_HTTP_TOKEN, ≥ 16 chars), constant-time compare, 401 + WWW-Authenticate
-├── server.ts         # createServer(): low-level Server + setRequestHandler, SERVER_INSTRUCTIONS (6,122 bytes), PROMPTS (7), cache hints, isCacheable, dispatchOutput, callToolDirect
+├── server.ts         # createServer(): low-level Server + setRequestHandler, SERVER_INSTRUCTIONS (6,161 bytes), PROMPTS (7), cache hints, isCacheable, dispatchOutput, callToolDirect
 ├── version.ts        # the package version constant and TOOL_API_VERSION ('1.1.0')
 ├── engine.ts         # engine identity (version read from pkinative's package.json), the Node floor, probeRuntime (canVerify / canSign / canDecrypt)
 ├── errors.ts         # ToolError (code + data) and SecurityError (SECURITY_VIOLATION)
@@ -93,7 +93,7 @@ src/
 ├── secrets.ts        # the two password channels (input XOR PKINATIVE_MCP_PASSWORD), redact(), carriesSecret()
 ├── time.ts           # ISO 8601 instants parsed from fields (never Date.parse), PKINATIVE_MCP_AT, resolveInstant, isClockDependent
 ├── random.ts         # the wrapper's CSPRNG ('random' serial / nonce from node:crypto), RANDOMNESS manifest
-├── cache.ts          # opt-in SHA-256-keyed response cache (1 h TTL, 256 MiB LRU), transparent miss on any I/O error
+├── cache.ts          # opt-in SHA-256-keyed response cache (1 h TTL, 256 MiB LRU by access time, atomic rename), transparent miss on any I/O error
 ├── resources.ts      # pkinative://output/{+path}: sandbox listing (≤ 1000, depth ≤ 8) and reads (≤ 50 MiB); key-bearing files never listed nor served
 ├── output.ts         # artefact emission: base64 resource / resource_link / hex, encoding pem | der | hex, MIME per artefact, text artefacts
 ├── projection.ts     # verbosity 'summary' + fields dot-path projection (≤ 16), PROJECTION_INPUT_PROPERTIES
@@ -128,7 +128,7 @@ src/
 
 Catalogue parity gate: `scripts/lib/tool-shape.ts` computes a structural fingerprint of the built `tools/list` (description strings stripped; `npx tsx scripts/tool-shape.ts --write` refreshes `tests/_fixtures/tool-shape.json`, `npm run verify:tool-shape` is the gate step that checks it) and `tests/catalogue-parity.test.ts` fails on any structural drift (types, enums, defaults, constraints, `required`, `additionalProperties`, example count). Wording — descriptions, examples, `SERVER_INSTRUCTIONS` — may change freely; a structural change needs a deliberate fixture refresh reviewed under `API_STABILITY.md` §5. The frozen published catalogue `tests/_fixtures/tool-shape.v1.0.0.json` (created at the release commit, never regenerated) is the compatibility floor. `tests/schema-lockstep.test.ts` holds every JSON Schema to its Zod twin (same keys, same enums, same defaults, no `$ref` / `$defs` / `$schema`); `tests/schema-conformance.test.ts` validates every `structuredContent` (full, summary, `fields`, file mode) and every `_meta.examples[].input` with the SDK's Ajv 2020-12 validator.
 
-Catalogue size: `tools/list` is 439,834 bytes and `SERVER_INSTRUCTIONS` 6,122 bytes; `scripts/tool-shape.ts --check` fails above 448 KiB / 8 KiB and when `declared.toolsListBytes` in `docs/assets/ecosystem.json` drifts more than 2 % from the measurement. The size is the price of host compatibility: no `$ref` / `$defs` (some hosts forward `inputSchema` to function-calling APIs that reject references) and no `$schema` keyword, so the `limits` input with its 22 named limits rides on 35 tools, the PKI input on 76 schemas, the projection inputs on 29 tools and the diagnostics report on 35 output schemas. The descriptions of the shared fragments are terse on purpose — since 1.1.0 each of the 22 `limits` keys states its default only, and what the limit bounds (with its CWE) is `describe_engine.limitGuards`; the rest of the long form lives in `describe_engine`, the prompts and the contract.
+Catalogue size: `tools/list` is 440,850 bytes and `SERVER_INSTRUCTIONS` 6,161 bytes; `scripts/tool-shape.ts --check` fails above 448 KiB / 8 KiB and when `declared.toolsListBytes` in `docs/assets/ecosystem.json` drifts more than 2 % from the measurement. The size is the price of host compatibility: no `$ref` / `$defs` (some hosts forward `inputSchema` to function-calling APIs that reject references) and no `$schema` keyword, so the `limits` input with its 22 named limits rides on 35 tools, the PKI input on 76 schemas, the projection inputs on 29 tools and the diagnostics report on 35 output schemas. The descriptions of the shared fragments are terse on purpose — since 1.1.0 each of the 22 `limits` keys states its default only, and what the limit bounds (with its CWE) is `describe_engine.limitGuards`; the rest of the long form lives in `describe_engine`, the prompts and the contract.
 
 ### Shared fragments (import, never redeclare)
 
@@ -195,7 +195,7 @@ The three vocabularies that are **not** errors: `PKI_REASON_*` (43) are rows of 
 
 **Output** ([src/output.ts](../src/output.ts)): `emitArtefact(der, { encoding, pemLabel, mimeType, outputMode, outputPath, summary })` → `OutputResult { mode, encoding, sizeBytes, sha256, base64? | filePath? | hex?, mimeType, summary }`. `encoding: 'pem'` wraps through the engine's `encodePem` under the artefact's label (`CERTIFICATE`, `CERTIFICATE REQUEST`, `CMS`, `OCSP REQUEST`, `TIMESTAMP REQUEST`, …) and is delivered as `text` with `application/x-pem-file`; `'der'` as `blob` with the artefact's MIME; `'hex'` inline only (≤ 64 KiB, `VALIDATION_ERROR` with file mode). `deliveryText(artefact)` writes the tail of the one-line `content[0].text` every artefact tool shares: the file path, `hex in structuredContent.hex, no resource block`, or the announcement of the embedded resource (`tests/delivery-text.test.ts`). `writeSandboxedText` serves governance drafts and PEM bundles. `src/server.ts` turns the result into the content block (`artefactBlocks`) and the structured part (`artefactStructured`) — the bytes are never duplicated.
 
-**The cache** ([src/cache.ts](../src/cache.ts)): opt-in through `PKINATIVE_MCP_CACHE_DIR`; key = SHA-256 of the canonical JSON `{ tool, apiVersion, input }` with `apiVersion` = `TOOL_API_VERSION/<package version>/<engine version>/<Node.js version>`; entries `<key>.json` with a 1 h TTL and a 256 MiB LRU by mtime; every I/O error degrades to a miss. **The gate** `isCacheable(tool, input)` (`src/server.ts`): `tool.cacheable`, no `outputMode: 'file'`, no `path` anywhere in the input (`isPathInput`), no secret (`carriesSecret`: a `password` at the top level or inside `signer`, or a `signer` at all), no `'random'` / `'now'` string anywhere (`hasVolatileValue`), no password-accepting tool while `PKINATIVE_MCP_PASSWORD` is set, and every `instantInputs` path pinned (`isClockDependent`). A hit is re-dispatched through the projection and tagged `_meta.cached: true`; refusals are never stored (`tests/cache-policy.test.ts`, `tests/cache-wire.test.ts`).
+**The cache** ([src/cache.ts](../src/cache.ts)): opt-in through `PKINATIVE_MCP_CACHE_DIR`; key = SHA-256 of the canonical JSON `{ tool, apiVersion, input }` with `apiVersion` = `TOOL_API_VERSION/<package version>/<engine version>/<Node.js version>`; entries `<key>.json`, written to a temporary file and renamed into place, with a 1 h TTL counted from the write (mtime) and a 256 MiB cap evicted least recently used first (a hit stamps the access time); the sweep runs when a running total passes the cap, not on every write; every I/O error degrades to a miss. **The gate** `isCacheable(tool, input)` (`src/server.ts`): `tool.cacheable`, no `outputMode: 'file'`, no `path` anywhere in the input (`isPathInput`), no secret (`carriesSecret`: a `password` at the top level or inside `signer`, or a `signer` at all), no `'random'` / `'now'` string anywhere (`hasVolatileValue`), no password-accepting tool while `PKINATIVE_MCP_PASSWORD` is set, and every `instantInputs` path pinned (`isClockDependent`). A hit is re-dispatched through the projection and tagged `_meta.cached: true`; refusals are never stored (`tests/cache-policy.test.ts`, `tests/cache-wire.test.ts`).
 
 ---
 
@@ -249,7 +249,7 @@ vitest, `pool: 'forks'`, `TZ=UTC`, `sequence.shuffle: false`, 30 s per test; cov
 | `compat-previous` (`npm run compat:previous`, `scripts/run-compat.ts`) | the test suite of the previous tag, exactly as tagged, run against today's `src/` and build; a 1.0.0 test that fails is a breaking change until `tests/compat/allow-1.0.0.json` names it with its reason and kind (`tree` or `behaviour`) |
 | `metadata`, `version`, `describe-engine`, `explain-code` | version lock-step (package, `server.json`, `src/version.ts`), the nine variables, every cap advertised, every registry served |
 
-The sample baseline (`tests/_fixtures/samples.sha256.json`, 105 samples: 12 `bytes`, 2 `tbs`, 91 `semantic`) and the OpenSSL corpus are described in [`API_STABILITY.md`](API_STABILITY.md) §5 and [`guides/CONFORMANCE.md`](guides/CONFORMANCE.md); how to run all of it locally, in [`guides/LOCAL_TESTING.md`](guides/LOCAL_TESTING.md).
+The sample baseline (`tests/_fixtures/samples.sha256.json`, 109 samples: 13 `bytes`, 2 `tbs`, 94 `semantic`) and the OpenSSL corpus are described in [`API_STABILITY.md`](API_STABILITY.md) §5 and [`guides/CONFORMANCE.md`](guides/CONFORMANCE.md); how to run all of it locally, in [`guides/LOCAL_TESTING.md`](guides/LOCAL_TESTING.md).
 
 ---
 

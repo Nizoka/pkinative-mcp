@@ -172,6 +172,7 @@
       "create-csr-round-trip.json",
       "create-ocsp-request-file.json",
       "create-ocsp-request.json",
+      "create-timestamp-request-counter-signature.json",
       "create-timestamp-request-digest-hex.json",
       "create-timestamp-request-random-nonce.json",
       "create-timestamp-request-then-inspect.json",
@@ -182,6 +183,7 @@
       "decode-asn1-tree.json",
       "decode-extension-basic-constraints.json",
       "decode-extension-malformed.json",
+      "describe-engine-limit-guards.json",
       "describe-engine.json",
       "draft-governance-issue.json",
       "encode-asn1-algorithm-identifier.json",
@@ -236,6 +238,7 @@
       "verify-cms-wrong-anchor.json",
       "verify-timestamp-other-data.json",
       "verify-timestamp-response-request.json",
+      "verify-timestamp-strict.json",
       "verify-timestamp-token-digest.json"
     ]
   },
@@ -804,6 +807,7 @@
         "annotation": "produces",
         "inputs": [
           "data",
+          "dataHex",
           "digestHex",
           "hashAlgorithm",
           "nonce",
@@ -1021,8 +1025,8 @@
     "mcpRevision": "2026-07-28",
     "registryName": "io.github.Nizoka/pkinative-mcp",
     "toolApiVersion": "1.1.0",
-    "toolsListBytes": 439883,
-    "instructionsBytes": 6122
+    "toolsListBytes": 440850,
+    "instructionsBytes": 6161
   },
   "counts": {
     "tools": 38,
@@ -1033,7 +1037,7 @@
     "wrapperCodes": 21,
     "transports": 2,
     "legacyRevisions": 5,
-    "examples": 96,
+    "examples": 99,
     "readOnlyTools": 27,
     "writingTools": 6,
     "producingTools": 5
@@ -1045,6 +1049,12 @@
         "inspect_ocsp_request",
         "inspect_timestamp_request",
         "verify_attribute_certificate_signature"
+      ],
+      "removed": []
+    },
+    "inputs:create_timestamp_request": {
+      "added": [
+        "dataHex"
       ],
       "removed": []
     }
@@ -1105,7 +1115,7 @@
     },
     {
       "id": "M13",
-      "summary": "**Catalogue size**: `tools/list` 439,883 bytes, `serverInfo.instructions` 6,122 bytes."
+      "summary": "**Catalogue size**: `tools/list` 440,850 bytes, `serverInfo.instructions` 6,161 bytes."
     },
     {
       "id": "M14",

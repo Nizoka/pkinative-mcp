@@ -118,7 +118,7 @@ artefacts are the same object and not merely the same size.
 - **A 105-sample byte baseline.** `npm run test:generate` drives the **built** server under
   `TZ=UTC`, with every operator variable scrubbed, `PKINATIVE_MCP_AT=2027-01-01T00:00:00Z` and a
   sandbox holding the fixtures, over every hermetic example; `npm run verify:samples` holds the
-  105 samples to [`tests/_fixtures/samples.sha256.json`](../../tests/_fixtures/samples.sha256.json)
+  109 samples to [`tests/_fixtures/samples.sha256.json`](../../tests/_fixtures/samples.sha256.json)
   in three modes recorded per sample (`scripts/lib/sample-fingerprint.ts`):
 
   | Mode | What is hashed | Samples | Why |

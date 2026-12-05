@@ -53,18 +53,20 @@
         "server SERVER_INSTRUCTIONS advertises the decision tree, security posture and pitfalls for AI clients",
         "server annotations: readOnlyHint exactly for the read / verdict tools, openWorldHint false everywhere, never destructive, idempotent unless the tool produces",
         "token-frugal projection (verbosity / fields) over the wire describe_engine verbosity='summary' and fields shapes",
-        "server advertises a human-readable title and description in serverInfo (MCP Implementation)"
+        "server advertises a human-readable title and description in serverInfo (MCP Implementation)",
+        "server round-trips create_certificate → inspect_certificate → verify_certificate_chain through the wire; the artefact arrives once, as an embedded resource"
       ],
-      "reason": "1.1.0 adds tools after the 34 of 1.0.0: the v1.0.0 assertions pin the exact catalogue, its count in SERVER_INSTRUCTIONS and describe_engine, and the read-only list. Additive only: tests/catalogue-superset.test.ts, which runs here, holds the live catalogue to the frozen 1.0.0 shape. 1.1.0 adds four tools: the serverInfo description says 38 tools where the v1.0.0 assertion pins the sentence with 34. The current suite holds the description to the live catalogue."
+      "reason": "1.1.0 adds tools after the 34 of 1.0.0: the v1.0.0 assertions pin the exact catalogue, its count in SERVER_INSTRUCTIONS and describe_engine, and the read-only list. Additive only: tests/catalogue-superset.test.ts, which runs here, holds the live catalogue to the frozen 1.0.0 shape. 1.1.0 adds four tools: the serverInfo description says 38 tools where the v1.0.0 assertion pins the sentence with 34. The current suite holds the description to the live catalogue. The embedded resource block of an inline artefact names its bytes with an RFC 6920 `ni:///sha-256;…` URI instead of a `data:` URI repeating them (one copy of the bytes, release-notes/v1.1.0.md, Migrating item 9): the v1.0.0 assertion pins the `data:` prefix; `blob` / `text`, the members the bytes are read from, are unchanged, and the current suite holds the `ni:` name to the delivered bytes."
     },
     {
       "pattern": "tests/catalogue-parity.test.ts",
       "kind": "behaviour",
       "tests": [
         "tools/list structural parity with tests/_fixtures/tool-shape.json lists exactly the fixture tools, in the same (registration) order",
-        "tools/list structural parity with tests/_fixtures/tool-shape.json describe_engine: title, annotations and schema shapes are unchanged"
+        "tools/list structural parity with tests/_fixtures/tool-shape.json describe_engine: title, annotations and schema shapes are unchanged",
+        "tools/list structural parity with tests/_fixtures/tool-shape.json create_timestamp_request: title, annotations and schema shapes are unchanged"
       ],
-      "reason": "Compares the live tools/list with the archived v1.0.0 tool-shape.json name for name: 1.1.0 adds tools, an addition the v1.0.0 fixture cannot name. The per-tool shape assertions of the file still run, and catalogue-superset.test.ts holds the 1.0.0 shape. describe_engine gains one optional output member, limitGuards (what each of the 22 limits bounds), so its output shape is the v1.0.0 one plus a property; the archived fixture pins the shape exactly. The superset gate of the current suite holds that nothing of 1.0.0 was removed."
+      "reason": "Compares the live tools/list with the archived v1.0.0 tool-shape.json name for name: 1.1.0 adds tools, an addition the v1.0.0 fixture cannot name. The per-tool shape assertions of the file still run, and catalogue-superset.test.ts holds the 1.0.0 shape. describe_engine gains one optional output member, limitGuards (what each of the 22 limits bounds), so its output shape is the v1.0.0 one plus a property; the archived fixture pins the shape exactly. The superset gate of the current suite holds that nothing of 1.0.0 was removed. create_timestamp_request gains one optional input, dataHex (the data to stamp as hex, exclusive with data and digestHex): its input shape is the v1.0.0 one plus a property, which the archived fixture pins exactly; catalogue-superset.test.ts, which runs here, holds that nothing of 1.0.0 was removed or narrowed."
     },
     {
       "pattern": "tests/autonomy.test.ts",
@@ -159,6 +161,35 @@
         "MCP 2026-07-28 — structuredContent conforms to outputSchema (SDK 2020-12 validator) inspect_ocsp_request example 2 (What a signed request states) validates"
       ],
       "reason": "Runs the examples the 1.1.0 tools declare, which read fixtures added in 1.1.0 that the archived v1.0.0 fixture set does not hold. The examples of every 1.0.0 tool still validate against their output schema."
+    },
+    {
+      "pattern": "tests/schema-conformance.test.ts",
+      "kind": "behaviour",
+      "tests": [
+        "MCP 2026-07-28 — structuredContent conforms to outputSchema (SDK 2020-12 validator) create_certificate example 2 (A leaf issued from a CSR by the test intermediate ) validates",
+        "MCP 2026-07-28 — structuredContent conforms to outputSchema (SDK 2020-12 validator) create_csr example 2 (From an encrypted key, public key given, written a) validates",
+        "MCP 2026-07-28 — structuredContent conforms to outputSchema (SDK 2020-12 validator) inspect_private_key example 2 (Prove an encrypted EC key is usable (non-extractab) validates",
+        "MCP 2026-07-28 — structuredContent conforms to outputSchema (SDK 2020-12 validator) open_pkcs12 example 1 (Open a .p12 and export its certificate chain as PE) validates",
+        "MCP 2026-07-28 — structuredContent conforms to outputSchema (SDK 2020-12 validator) open_pkcs12 example 2 (An RSA key signs PKCS#1 v1.5 — summary verdict onl) validates",
+        "MCP 2026-07-28 — structuredContent conforms to outputSchema (SDK 2020-12 validator) sign_cms example 2 (An attached message from a PKCS#12, PAdES-style (n) validates"
+      ],
+      "reason": "The _meta.examples of the password tools no longer carry the fixture password (release-notes/v1.1.0.md, Migrating item 10): they rely on PKINATIVE_MCP_PASSWORD, which the v1.0.0 suite does not set, so these six examples answer SECRET_REQUIRED there. _meta.examples are outside the covered surface (docs/API_STABILITY.md §2); the current suite sets the variable and validates every example, and holds tools/list to the secret needle table."
+    },
+    {
+      "pattern": "tests/output.test.ts",
+      "kind": "behaviour",
+      "tests": [
+        "emitArtefact — file mode pem: requires a .pem name (INVALID_EXTENSION otherwise) and writes the PEM text"
+      ],
+      "reason": "INVALID_EXTENSION gains `data.remedy` when the other encoding writes the extension asked for (`leaf.crt` with encoding 'pem' → `encoding:'der'`): the v1.0.0 assertion pins `data` exactly as `{ extensions }`. Additive: the code, the message prefix and `data.extensions` are unchanged."
+    },
+    {
+      "pattern": "tests/no-network.test.ts",
+      "kind": "tree",
+      "tests": [
+        "A-009: no network code path node:http is imported only by the loopback listener and, dynamically, by the CLI that starts it"
+      ],
+      "reason": "Pins the source text `listen(port, '127.0.0.1'` of src/cli.ts. The HTTP transport now listens through `listenOn('127.0.0.1', false)` and, where the host has it, `listenOn('::1', true)` — loopback only, IPv6-only on ::1; the current no-network test holds exactly those two hosts and no wildcard."
     },
     {
       "pattern": "tests/asn1-spec.test.ts",

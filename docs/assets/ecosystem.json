@@ -24,7 +24,7 @@
     }
   },
   "declared": {
-    "tests": 2741,
+    "tests": 2780,
     "coverageStatements": 94,
     "coverageBranches": 90,
     "coverageFunctions": 95,
@@ -39,8 +39,8 @@
     "typeExports": 208,
     "fixtures": 52,
     "dependencies": 3,
-    "toolsListBytes": 439883,
-    "instructionsBytes": 6122,
+    "toolsListBytes": 440850,
+    "instructionsBytes": 6161,
     "nodeMajor": 22,
     "nodeFloor": "^22.22.2 || ^24.14.1 || ^25.8.2 || >=26.0.0",
     "mcpRevision": "2026-07-28",
@@ -66,9 +66,9 @@
     "wrapperCodes": 21,
     "wrapperRaisedEngineCodes": 6,
     "envVars": 9,
-    "examples": 96,
+    "examples": 99,
     "testFiles": 123,
-    "samples": 105,
+    "samples": 109,
     "corpusEntries": 28,
     "corpusConformant": 23,
     "corpusRefused": 5

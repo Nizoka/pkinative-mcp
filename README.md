@@ -242,8 +242,8 @@ The server is built on the MCP TypeScript SDK v2 (`@modelcontextprotocol/server`
 - **Cache hints** — `tools/list` and `prompts/list` are `public` with a 24 h `ttlMs`, `server/discover` is `public` for 1 h, and `resources/list` / `resources/templates/list` / `resources/read` are `private` with `ttlMs: 0` (sandbox files are per-host user data).
 - **Protocol errors** — `tools/call` with an unknown tool name is a JSON-RPC error (`-32602`, `[UNKNOWN_TOOL] Unknown tool: …`) rather than an `isError` result, and an unknown resource URI is `-32602` (Invalid params), as the specification requires; `isError: true` is reserved for execution failures.
 - **Automatic legacy fallback** — a client that opens with `initialize` is served through the SDK's legacy path on both stdio and HTTP for every revision the SDK negotiates: **2024-10-07, 2024-11-05, 2025-03-26, 2025-06-18 and 2025-11-25** (legacy) next to **2026-07-28** (modern). Nothing changes for existing hosts.
-- **HTTP** — `POST /mcp` only; `GET` / `DELETE /mcp` answer **405** (no SSE resumability; the server is stateless). Bound to `127.0.0.1` with a `Host` / `Origin` guard (foreign values → 403); `PKINATIVE_MCP_HTTP_TOKEN` adds an opt-in bearer-token gate (`401` + `WWW-Authenticate` without it); bodies above 256 MiB → 413.
-- **stdio** — the frame cap is **256 MiB** so a multi-MiB base64 CMS message or PKCS#12 fits in one `tools/call`; as in every SDK release, a request sent before `initialize` is dropped without a reply on the legacy path.
+- **HTTP** — `POST /mcp` only; `GET` / `DELETE /mcp` answer **405** (no SSE resumability; the server is stateless). Bound to the loopback only — `127.0.0.1`, and `[::1]` where the host has IPv6, so `http://localhost:<port>/mcp` works wherever `localhost` resolves — with a `Host` / `Origin` guard (foreign values → 403); `PKINATIVE_MCP_HTTP_TOKEN` adds an opt-in bearer-token gate (`401` + `WWW-Authenticate` without it). Both are judged on the headers **before any body byte is read** (the connection is then closed). Bodies above 256 MiB → 413 (a declared `Content-Length` is refused before reading); request bodies held at once are bounded to 512 MiB in all (→ 503 + `Retry-After: 1`); a malformed request target → 400. Headers must arrive within 15 s and a whole request within 120 s. On SIGINT / SIGTERM the requests in flight get 5 s to finish.
+- **stdio** — the frame cap is **256 MiB** so a multi-MiB base64 CMS message or PKCS#12 fits in one `tools/call`; when the input ends, the requests already accepted are answered before the server exits (within 60 s), so `node dist/cli.js < requests.jsonl` gets every answer; as in every SDK release, a request sent before `initialize` is dropped without a reply on the legacy path.
 - **Output schemas** — every `structuredContent` validates against the tool's `outputSchema` (a 2026-07-28 MUST), including `verbosity: 'summary'` and `fields` projections: the read and verdict tools declare projectable schemas (all properties optional, `additionalProperties: false` kept). Input schemas carry no `$schema` keyword and no `$ref` by policy (some hosts forward `inputSchema` to function-calling APIs that reject unknown keywords). `serverInfo` carries `websiteUrl`; the resource template is `pkinative://output/{+path}`.
 
 The `tools/call` payload (`content`, `structuredContent`, `isError`) is identical between the 2026-07-28 path and the legacy path; `tests/http-modern.test.ts` asserts it, and `tests/schema-conformance.test.ts` validates `structuredContent` with the SDK's JSON Schema 2020-12 validator.
@@ -272,7 +272,7 @@ All nine are declared in [`server.json`](server.json), read **once** at boot; an
 | Variable | Default | Meaning |
 | -------- | ------- | ------- |
 | `PKINATIVE_MCP_OUTPUT_DIR` | *(unset)* | Absolute path of the **one** sandbox directory: every `path` input (PKI objects, content, keys) is read from it and `outputMode: 'file'` outputs are written under it (exclusive create — never overwritten). The **real** path of every file read and of every parent written must stay inside it: a symlink or junction planted in the sandbox is `SECURITY_VIOLATION` on both sides. Key-bearing files (`.key .p8 .p12 .pfx`) are read by the key tools only, never written, never served as resources — and `resources/*` refuse key material by **content** too, whatever the name. Unset ⇒ every tool works on inline PEM / base64 only. |
-| `PKINATIVE_MCP_CACHE_DIR` | *(unset)* | Opt-in content-addressed response cache (SHA-256 keyed, 1 h TTL, 256 MiB LRU, plaintext at rest; key namespaced by tool API, package, engine and Node.js version and the operator ceilings). Never caches a `path` input, file output, a call carrying a `password` or a `signer`, a `'random'` serial or nonce, a `'now'` or unpinned instant, `describe_engine` or `draft_governance_issue` — nor any password-accepting tool while `PKINATIVE_MCP_PASSWORD` is set; a hit carries `_meta.cached: true`. |
+| `PKINATIVE_MCP_CACHE_DIR` | *(unset)* | Opt-in content-addressed response cache (SHA-256 keyed, 1 h TTL from the write, 256 MiB evicted least recently used first, atomic writes, plaintext at rest; key namespaced by tool API, package, engine and Node.js version and the operator ceilings). Never caches a `path` input, file output, a call carrying a `password` or a `signer`, a `'random'` serial or nonce, a `'now'` or unpinned instant, `describe_engine` or `draft_governance_issue` — nor any password-accepting tool while `PKINATIVE_MCP_PASSWORD` is set; a hit carries `_meta.cached: true`. |
 | `PKINATIVE_MCP_PORT` | *(unset → stdio)* | When set to a valid port (1–65535), serves Streamable HTTP on `http://127.0.0.1:<port>/mcp` instead of stdio; any other value refuses to start. Request bodies up to 256 MiB are accepted (**413** above). Loopback only, DNS-rebinding protection (foreign `Host` / `Origin` → **403**), `GET` / `DELETE` → 405. **No authentication unless `PKINATIVE_MCP_HTTP_TOKEN` is set** — other local processes can reach the endpoint. |
 | `PKINATIVE_MCP_HTTP_TOKEN` | *(unset)* | *(secret)* Opt-in bearer token for the HTTP transport (≥ 16 characters, no whitespace — a weaker value aborts startup). When set, every `/mcp` request must carry `Authorization: Bearer <token>`; otherwise **401** + `WWW-Authenticate: Bearer realm="pkinative-mcp"` (with `error="invalid_token"` only when credentials were sent — RFC 6750 §3.1). Compared constant-time, never logged. |
 | `PKINATIVE_MCP_PASSWORD` | *(unset)* | *(secret)* The operator-side password of the encrypted PKCS#8 key or PKCS#12 file the tools open — it keeps the secret out of the model transcript. It counts as the password of **every** password-accepting tool (`inspect_private_key`, `inspect_pkcs12`, `open_pkcs12`, the `signer` of the signing tools): "describe without a password" needs it unset. Exclusive with the per-call `password` input (both at once is `VALIDATION_ERROR`). Never logged; only its presence is reported at startup. |
@@ -725,7 +725,7 @@ npm run gate              # the CI profile: + build, dist checks, stdio smoke te
 npx tsx scripts/gate.ts --publish --require-all   # release branches: everything incl. lint:certs (zlint / pkilint); a skipped step fails
 ```
 
-`npm run gate` ([`scripts/gate.ts`](scripts/gate.ts)) is the single definition of green — 2741 tests across 123 files, the coverage thresholds of `vitest.config.ts` (94 / 90 / 95 / 94), and the **built** server driven over stdio, where stdout must carry JSON-RPC frames only and `dist/` must hold no byte of a test key. It prints one line per step and writes the logs to `test-output/.gate/<step>.log`; `--only <step>` runs one step, `--from <step>` resumes, `--json` gives machine output (call the script directly to pass flags: PowerShell swallows a bare `--` after `npm run`). The individual steps are ordinary npm scripts:
+`npm run gate` ([`scripts/gate.ts`](scripts/gate.ts)) is the single definition of green — 2780 tests across 123 files, the coverage thresholds of `vitest.config.ts` (94 / 90 / 95 / 94), and the **built** server driven over stdio, where stdout must carry JSON-RPC frames only and `dist/` must hold no byte of a test key. It prints one line per step and writes the logs to `test-output/.gate/<step>.log`; `--only <step>` runs one step, `--from <step>` resumes, `--json` gives machine output (call the script directly to pass flags: PowerShell swallows a bare `--` after `npm run`). The individual steps are ordinary npm scripts:
 
 | Script | What it does |
 | ------ | ------------ |
@@ -734,7 +734,7 @@ npx tsx scripts/gate.ts --publish --require-all   # release branches: everything
 | `npm test` / `npm run test:coverage` | vitest (dot reporter) / with v8 coverage — thresholds in `vitest.config.ts` |
 | `npm run build` | `tsc -p tsconfig.build.json` → `dist/` |
 | `npm run examples:check` | runs the 95 `examples/*.json` live through the `tools/call` handler (multi-step examples chained) |
-| `npm run test:generate` / `npm run verify:samples` | the 105-sample baseline: the built server under the hermetic env → `test-output/samples/`, held to `tests/_fixtures/samples.sha256.json` (12 byte-exact, 2 by their TBS structure, 91 semantic) |
+| `npm run test:generate` / `npm run verify:samples` | the 109-sample baseline: the built server under the hermetic env → `test-output/samples/`, held to `tests/_fixtures/samples.sha256.json` (13 byte-exact, 2 by their TBS structure, 94 semantic) |
 | `npm run corpus:pki` / `npm run validate:pki` | the OpenSSL corpus (23 + 5) written to `test-output/pki/` and validated at levels 0 and 1 |
 | `npm run test:interop` / `npm run test:lint-certs` | the vitest form of level 1 (`PKINATIVE_INTEROP_REQUIRED=1` fails instead of skipping) / the zlint + pkilint linters |
 | `npm run verify:tool-shape` | the built `tools/list` structure against `tests/_fixtures/tool-shape.json`, under the 448 KiB catalogue and 8 KiB instructions budgets (`npx tsx scripts/tool-shape.ts --write` after a deliberate schema change only) |
@@ -787,7 +787,7 @@ See `release-notes/TEMPLATE.md` for the canonical structure and publication chec
 ```
 src/
 ├── cli.ts                      # entrypoint: stdio (default, 256 MiB frames) or Streamable HTTP (PKINATIVE_MCP_PORT); reads the operator knobs once
-├── http.ts                     # Node http <-> Web Request/Response bridge, 256 MiB body cap, Host/Origin loopback guard
+├── http.ts                     # the HTTP listener: Host/Origin + bearer judged on the headers, 256 MiB body cap, in-flight budget, timeouts, graceful close
 ├── auth.ts                     # opt-in HTTP bearer token (PKINATIVE_MCP_HTTP_TOKEN)
 ├── server.ts                   # Server factory, dispatch by tool kind, cache hints, the cache gate, SERVER_INSTRUCTIONS, 7 prompts, resources
 ├── caps.ts                     # every byte / count cap + the three operator ceilings
@@ -821,7 +821,7 @@ src/
 scripts/                        # TypeScript run by tsx — the full table is in scripts/README.md
 ├── gate.ts                     # THE quality gate (npm run gate / gate:fast; --publish --require-all on release branches)
 ├── generate-samples.ts         # npm run test:generate — the examples through the built server -> test-output/samples/
-├── verify-samples.ts           # npm run verify:samples — the 105-sample baseline (tests/_fixtures/samples.sha256.json)
+├── verify-samples.ts           # npm run verify:samples — the 109-sample baseline (tests/_fixtures/samples.sha256.json)
 ├── generate-pki-corpus.ts      # npm run corpus:pki — the OpenSSL interoperability corpus (23 + 5)
 ├── validate-pki.ts             # npm run validate:pki — level 0 (engine round trip) + level 1 (OpenSSL 3.x); exit 0 / 1 / 2 / 3
 ├── tool-shape.ts               # structural tools/list fingerprint and size budgets (--write refreshes the fixture)
@@ -840,7 +840,7 @@ docs/
 ├── guides/                     # AI_GOVERNANCE, LOCAL_TESTING, SECURITY, SIGNING, VERIFICATION, REVOCATION, TIMESTAMPS, KEYS, CONFORMANCE, REPRODUCIBLE
 ├── data/                       # errors, reasons, diagnostics, limits, core-exports (mirrors of src/data/pkinative/), interop.json (the corpus counts)
 └── assets/                     # ecosystem.json (the single source of every count and version quoted in the docs), surface.json (the same surface as lists), the demo
-examples/                       # 96 examples: tools/call sequences (npm run examples:check)
+examples/                       # 99 examples: tools/call sequences (npm run examples:check)
 AGENTS.md, CLAUDE.md            # repository rules for coding agents; .github/instructions/ holds the per-area rules
 .claude/                        # shared agent settings, the fail-closed guard hook, generated rules, the release-audit skill
 .github/workflows/              # ci (Linux Node 22 / 24 / 26, Windows, macOS — the gate with --require-all; workflow lint; compat-previous),

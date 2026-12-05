@@ -59,7 +59,7 @@ A bump of `_meta.apiVersion` happens **only** in the cases listed in §3 — and
 > `$ref` / `$defs` (`tests/schema-lockstep.test.ts`), which is why every shared fragment —
 > the PKI input, the signer, the trust fragment, the parse fragment with its 22 named
 > limits, the projection inputs, the diagnostics report — is repeated inline, and
-> `tools/list` weighs **439,883 bytes**, under a **448 KiB budget** enforced by
+> `tools/list` weighs **440,850 bytes**, under a **448 KiB budget** enforced by
 > `scripts/tool-shape.ts --check` (gate step `verify:tool-shape`, §5).
 
 ---
@@ -165,6 +165,10 @@ All 38 tools are at `_meta.apiVersion = '1.1.0'` and are considered **stable** �
 > | ML-DSA-44 / 65 / 87 signatures are verified where the host Web Crypto has the algorithm (Node.js 24.7 and later; `describe_engine.capabilities.node` reports the running version) | Semantics widened by the engine minor, never weakened | A verdict that carried `PKI_REASON_SIGNATURE_NOT_CHECKED` for an ML-DSA signature can now be `valid: true` or carry `PKI_REASON_SIGNATURE_INVALID` on such a host; elsewhere it is unchanged, and never a false valid. Nothing signs with ML-DSA: such a signer key is the wrapper code `UNSUPPORTED_KEY`. The key kinds reported gain `ml-dsa-44` / `-65` / `-87`, `slh-dsa-*` and `ml-kem-512` / `768` / `1024`, values of a string member that is not an enum. |
 > | A malformed SLH-DSA or ML-KEM public key (a wrong length), reported `kind: 'unknown'` in 1.0.0, is refused `isError` `PKI_X509_SPKI_INVALID` — a tightening of the engine minor, passed through verbatim | An input 1.0.0 accepted is now refused: declared here on purpose (release note, Inherited and Upgrade 3) | Such a key cannot be a key of its algorithm, so no conforming certificate or request is affected; the code and its class are the engine's, already in the vocabulary of 1.0.0. |
 > | Key material is refused wherever it sits — at any offset of a sandbox file, a `content.path` / `data.path` or a `decode_asn1` input, inside a PEM block under any label, under any per-call `limits` — and a time-stamp request, response or token is no longer taken for an encrypted key | Security fix (a refusal that could be bypassed), declared here on purpose; the time-stamp half is looser validation (§3 patch) | Only inputs that hold private-key material are newly refused, with the existing `SECURITY_VIOLATION`; no default response, verdict or artefact byte of an input without a key changes. Files 1.0.0 refused by mistake (time-stamp objects) are now listed, served and accepted. |
+> | The `uri` of an inline artefact's embedded `resource` block is `ni:///sha-256;<base64url>?ct=<mime>` (RFC 6920, the name of the delivered bytes) instead of a `data:` URI repeating them | A content-block identifier, not `structuredContent` (§2) | `blob` / `text`, `mimeType`, `structuredContent` and the artefact bytes are unchanged; a client that decoded the bytes out of the `uri` reads `blob` / `text`, the documented member since 1.0.0 |
+> | `create_timestamp_request` takes `dataHex` (exclusive with `data` and `digestHex`); `inspect_timestamp_request` reports `imprintAlgorithm` (report and summary); `INVALID_EXTENSION` carries `data.remedy` when the other encoding writes the extension | Minor: a new optional input; patch: a new optional output member | Every 1.0.0 call is accepted and answered as before; nothing became required |
+> | HTTP: Host / Origin / bearer refusals happen before the body is read (the connection is closed); a malformed request target is 400 (was 500); bodies held at once above 512 MiB are 503 + `Retry-After`; `[::1]` is served beside `127.0.0.1`; a `resources/read` URI with a malformed percent-encoding is `-32602` (was `-32603`) | Transport hardening and error classes corrected | The same requests are refused with the same status (401 / 403 / 413); only an error the server mis-classed moves to the client's class |
+> | `_meta.examples` carry no password (they rely on `PKINATIVE_MCP_PASSWORD`) | Not covered (§2) | The example count and every schema are unchanged |
 > | `engines.node` moves from `>=22` to the engine's own range, `^22.22.2 \|\| ^24.14.1 \|\| ^25.8.2 \|\| >=26.0.0` | A package constraint, outside the tool API | The engine never supported what the range now leaves out (a 22 below 22.22.2, 23, a 24 below 24.14.1, 25.0 – 25.8.1): the first release installed there and answered `describe_engine.capabilities.nodeFloorSatisfied: false`. The package now declares the range of its engine; the member is unchanged. |
 >
 > The frozen catalogue of the first release, `tests/_fixtures/tool-shape.v1.0.0.json`, is still
@@ -176,8 +180,8 @@ All 38 tools are at `_meta.apiVersion = '1.1.0'` and are considered **stable** �
 > is named with its reason in `tests/compat/allow-1.0.0.json` — each one a test of the
 > repository tree, or a pinned count or list that an addition moved; none is a changed default.
 >
-> **Catalogue budget (448 KiB).** `tools/list` measures 439,883 bytes and
-> `serverInfo.instructions` 6,122 bytes (431,641 and 5,469 in the first release, for 34 tools);
+> **Catalogue budget (448 KiB).** `tools/list` measures 440,850 bytes and
+> `serverInfo.instructions` 6,161 bytes (431,641 and 5,469 in the first release, for 34 tools);
 > `scripts/tool-shape.ts --check` fails above
 > 448 KiB / 8 KiB and when `declared.toolsListBytes` of `docs/assets/ecosystem.json` drifts
 > more than 2 % from the measurement. The budget is 448 KiB where
@@ -207,7 +211,7 @@ All 38 tools are at `_meta.apiVersion = '1.1.0'` and are considered **stable** �
 > The evidence is the sample baseline: `npm run test:generate` drives the built server under
 > `TZ=UTC` with every operator variable scrubbed, then `PKINATIVE_MCP_AT=2027-01-01T00:00:00Z`
 > and a temporary sandbox holding the 52 TEST-ONLY fixtures (OpenSSL-made but for the three attribute certificate files, which pkinative-cli's fixture script builds), and `npm run verify:samples` holds
-> the **105 samples** to `tests/_fixtures/samples.sha256.json` in the mode the generator
+> the **109 samples** to `tests/_fixtures/samples.sha256.json` in the mode the generator
 > recorded per sample (`scripts/lib/sample-fingerprint.ts`): **12 in `bytes` mode** (SHA-256 of
 > the file — Ed25519 / RSA PKCS#1 artefacts, requests, encodings, PEM re-encodings), **2 in
 > `tbs` mode** (SHA-256 of the first element of the outer SEQUENCE — the TBSCertificate /

@@ -211,7 +211,7 @@ npm run build && npm run test:generate && npm run verify:samples
 ```
 
 - `npm run test:generate` drives the **built** server (never `src/`) over every hermetic
-  `examples/*.json` and writes 105 samples into the git-ignored `test-output/samples/`:
+  `examples/*.json` and writes 109 samples into the git-ignored `test-output/samples/`:
   `<example>.json` (the result without base64 blobs), `<example>.<ext>` (the artefact
   bytes) and `manifest.json` (the fingerprint mode of every file). It runs under `TZ=UTC`,
   with every operator variable scrubbed, then `PKINATIVE_MCP_AT=2027-01-01T00:00:00Z` and a

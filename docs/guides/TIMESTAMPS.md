@@ -62,8 +62,9 @@ transports, and the response comes back as an input. Worked examples:
 **The signer's SIGNATURE VALUE, not the document.** RFC 3161 and CAdES define the
 signature time-stamp as a token whose message imprint is the hash of the `SignerInfo`
 `signature` octets (without tag or length). `inspect_cms` returns those octets as hex
-(`signerInfos[i].signature`); hash them with the TSA's algorithm and pass the digest as
-`digestHex` — or pass the octets as `data: { base64 }` and let the tool hash them.
+(`signerInfos[i].signature`); pass that hex unchanged as `dataHex` and the tool hashes it
+([`create-timestamp-request-counter-signature.json`](../../examples/create-timestamp-request-counter-signature.json)) —
+or hash it yourself with the TSA's algorithm and pass the digest as `digestHex`.
 `amend_cms` checks the token's imprint against that value **before** writing a byte: a token
 over anything else — the fixture `content.tsr` stamps `content.txt`, not the signature — is
 refused with `VALIDATION_ERROR` and `data.detail` `PKI_REASON_TSP_IMPRINT_MISMATCH`, the
@@ -75,7 +76,7 @@ octet of the message stays unchanged (the token lands in the **unsigned** attrib
 
 | Input | Meaning |
 | --- | --- |
-| `data` or `digestHex` | What is stamped: a content input (`text` / `base64` / `path`) hashed with `hashAlgorithm`, or a digest already computed with it (a wrong length is `VALIDATION_ERROR`). Exactly one. |
+| `data`, `dataHex` or `digestHex` | What is stamped: a content input (`text` / `base64` / `path`) or the same bytes as hex (≤ 64 KiB — the form `inspect_cms` gives a signature value) hashed with `hashAlgorithm`, or a digest already computed with it (a wrong length is `VALIDATION_ERROR`). Exactly one. |
 | `hashAlgorithm` | `SHA-256` (default), `SHA-384`, `SHA-512`. |
 | `nonce` | `'random'` draws 63 bits from `node:crypto` (`summary.randomNonce: true`; never cached) — without a nonce nothing ties the response to **this** request; a decimal or `0x`-hex value pins it (reproducible bytes). |
 | `policy` | The TSA policy OID to request under. |

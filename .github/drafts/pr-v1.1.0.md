@@ -24,7 +24,7 @@ bumps. ROADMAP items delivered: the whole "v1.1.0" entry.
 
 Counts (`docs/assets/ecosystem.json`): 34 → 38 tools, 7 prompts, 21 wrapper codes, 9 operator variables unchanged;
 examples 89 → 95; samples in the baseline 98 → 105; conformance corpus 23 + 5 entries unchanged; fixtures 42 → 52;
-tests 2381 → 2741 across 111 → 123 files.
+tests 2381 → 2780 across 111 → 123 files.
 
 ## What changed
 
@@ -37,7 +37,7 @@ tests 2381 → 2741 across 111 → 123 files.
 - `data.engineError` / `errorClass` on the six `PKI_*` codes the server raises itself (#19); `deliveryText()` for hex-mode artefacts (#24).
 
 ### Server (`src/server.ts`, transports, prompts, resources)
-- Registry of 38 tools, `SERVER_INSTRUCTIONS` (6,122 bytes), the prompts `open_keys_safely` (#27), `verify_before_trust` (#28) and `governance_contract` (#23).
+- Registry of 38 tools, `SERVER_INSTRUCTIONS` (6,161 bytes), the prompts `open_keys_safely` (#27), `verify_before_trust` (#28) and `governance_contract` (#23).
 - `TOOL_API_VERSION` and the package version 1.1.0; `PKINATIVE_NODE_FLOOR` is the `engines.node` range, held by a test.
 
 ### Tooling (`scripts/`)
@@ -68,17 +68,17 @@ What actually ran on the release branch (Windows 11, Node.js 22.23.2, OpenSSL 4.
 | Command | Result |
 |---|---|
 | `npx tsx scripts/gate.ts --ci --require-all` | 16 steps passed, 0 skipped, 0 failed (typecheck:all, lint, code-tables, build, dist-check, dist-probe, smoke, verify:tool-shape, server-json, test:generate, test:coverage, verify:docs, verify:samples, corpus:pki, validate:pki, interop), with `PKINATIVE_INTEROP_REQUIRED=1` |
-| `npm run test:coverage` — tests | 2741 tests across 123 files (16 skipped: the nine documentation-only examples, the CI-only build guards, the two read-buffer boundary cases and the certificate linters of the publish profile) |
+| `npm run test:coverage` — tests | 2780 tests across 123 files (16 skipped: the nine documentation-only examples, the CI-only build guards, the two read-buffer boundary cases and the certificate linters of the publish profile) |
 | `npm run test:coverage` — coverage | 97.85 % statements / 91.44 % branches / 98.52 % functions / 98.44 % lines (thresholds 94 / 90 / 95 / 94) |
-| `npm run build && npm run test:generate && npm run verify:samples` | 105 samples match the baseline (12 byte-exact, 2 tbs, 91 semantic) |
+| `npm run build && npm run test:generate && npm run verify:samples` | 109 samples match the baseline (13 byte-exact, 2 tbs, 94 semantic) |
 | `npm run corpus:pki && npm run validate:pki` | 23 PASS, 5 REFUSED, 0 FAIL, 0 XPASS, 0 SKIP (57 engine checks, 30 OpenSSL checks) — OpenSSL 4.0.0 |
 | `npm run test:interop` | 59 passed — OpenSSL 4.0.0 |
-| `npx tsx scripts/tool-shape.ts --check` | tools/list 439,883 bytes, instructions 6,122 bytes, matches the pinned shape |
+| `npx tsx scripts/tool-shape.ts --check` | tools/list 440,850 bytes, instructions 6,161 bytes, matches the pinned shape |
 | `npm run verify:docs` | 31 rules over 39 documents, 0 errors |
 | `npm run compat:previous` | the 1.0.0 suite against the current sources: 95 files, 1889 passed, 73 excluded; every exclusion named with its reason in `tests/compat/allow-1.0.0.json` |
 | `npm audit --audit-level=high` | found 0 vulnerabilities (after the lockfile bump of `cross-spawn`, development-only through `eslint`) |
 | Built server (`node dist/cli.js`) | stdio and Streamable HTTP, MCP 2026-07-28 and the legacy `initialize`: 38 tools, version 1.1.0, the four new tools, `strict`, a hex artefact, `describe_engine`, 401 without the token, 403 on a foreign origin, stdout carrying JSON-RPC frames only |
-| The repository launcher (`.mcp.json` → `scripts/mcp-dev.mjs`) | `initialize` and `tools/list` answered: 38 tools, 439,883 bytes |
+| The repository launcher (`.mcp.json` → `scripts/mcp-dev.mjs`) | `initialize` and `tools/list` answered: 38 tools, 440,850 bytes |
 
 Not run locally: `lint:certs` (zlint and pkilint are installed by `publish.yml`), zizmor, actionlint, `reuse lint`, the fuzzing image. They run in CI on the pull request.
 
