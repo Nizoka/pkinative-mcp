@@ -135,6 +135,24 @@ export function decodePemBlocks(text: string, what: string, ctx: ParseContext): 
     return guard(`Cannot decode ${what} as PEM`, () => decodePem(text, { ...ctx.options, mode: ctx.pemMode }));
 }
 
+/** The tool that reads each PEM label a caller may hand to the wrong input (B-003). */
+const READER_BY_LABEL: ReadonlyMap<string, string> = new Map([
+    ['CERTIFICATE', 'inspect_certificate'], ['X509 CERTIFICATE', 'inspect_certificate'], ['TRUSTED CERTIFICATE', 'inspect_certificate'],
+    ['CERTIFICATE REQUEST', 'inspect_csr'], ['NEW CERTIFICATE REQUEST', 'inspect_csr'],
+    ['ATTRIBUTE CERTIFICATE', 'inspect_attribute_certificate'], ['X509 CRL', 'inspect_crl'],
+    ['CMS', 'inspect_cms'], ['PKCS7', 'inspect_cms'],
+    ['PRIVATE KEY', 'inspect_private_key'], ['ENCRYPTED PRIVATE KEY', 'inspect_private_key'],
+]);
+
+/** The remedy of a PEM text without the expected label: the reader of each label present, then the listing. */
+function labelRemedy(present: readonly string[]): string {
+    const readers = [...new Set(present)].flatMap((label) => {
+        const tool = READER_BY_LABEL.get(label);
+        return tool === undefined ? [] : [`${tool} reads the ${label} block`];
+    });
+    return [...readers, "convert_pem mode:'decode' (lists the labels present)"].join('; ');
+}
+
 /**
  * The DER objects of an input: the matching PEM blocks, or the DER bytes as
  * one object. `labels` lists the acceptable PEM labels; an empty list accepts
@@ -148,7 +166,7 @@ export async function loadPkiObjects(input: PkiInputFields, what: string, labels
     const matching = labels.length === 0 ? blocks : blocks.filter((b) => (labels as readonly string[]).includes(b.label));
     if (matching.length === 0) {
         const present = [...new Set(blocks.map((b) => b.label))].join(', ');
-        throw new ToolError('PKI_PEM_UNEXPECTED_LABEL', `${what} (${source}) holds no ${labels.join(' or ')} PEM block (labels present: ${present}).`, { ...engineData('PKI_PEM_UNEXPECTED_LABEL'), path: what, remedy: "convert_pem mode:'decode' (lists the labels present)" });
+        throw new ToolError('PKI_PEM_UNEXPECTED_LABEL', `${what} (${source}) holds no ${labels.join(' or ')} PEM block (labels present: ${present}).`, { ...engineData('PKI_PEM_UNEXPECTED_LABEL'), path: what, remedy: labelRemedy(blocks.map((b) => b.label)) });
     }
     return matching.map((b) => ({ der: b.bytes, label: b.label, source }));
 }

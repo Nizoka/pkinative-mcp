@@ -88,8 +88,10 @@ export function publicKeyOf(obj: PkiObject, ctx: ParseContext): PublicKey {
     // a request three; a request is tried when the certificate reader refuses.
     const top = guard('Cannot read the public key', () => decodeAsn1(obj.der, ctx.options));
     if (top.children.length === 2) return from(obj.der, 'spki', ctx);
+    // D-002: the certificate reading is a probe until it succeeds — its diagnostics go to a silent sink (a CSR
+    // read as a certificate reports a serial it does not have); a certificate is then read again for the caller.
     try {
-        return from(parseCertificate(obj.der, ctx.options).subjectPublicKeyInfo.der, 'certificate', ctx);
+        parseCertificate(obj.der, { ...ctx.options, onDiagnostic: (): void => undefined });
     } catch (certError) {
         try {
             return from(parseCertificationRequest(obj.der, ctx.options).subjectPublicKeyInfo.der, 'csr', ctx);
@@ -97,6 +99,7 @@ export function publicKeyOf(obj: PkiObject, ctx: ParseContext): PublicKey {
             throw mapPkiError(certError, `${obj.source} is not a certificate, a request or a public key`);
         }
     }
+    return from(guard('Cannot read the certificate', () => parseCertificate(obj.der, ctx.options)).subjectPublicKeyInfo.der, 'certificate', ctx);
 }
 
 /** Load an input holding a certificate, a CSR or a public key, and return its key. */

@@ -11,6 +11,7 @@ import { encodeNull, encodeSequence } from 'pkinative';
 
 import { ToolError } from '../src/errors.js';
 import { createParseContext } from '../src/parse-context.js';
+import { callToolDirect } from '../src/server.js';
 import { keyTypeOfSpki, loadPublicKey, publicKeyOf, readSpki } from '../src/spki.js';
 import { fixture, fixtureBase64, fixtureBytes, fixtureText } from './_pki-fixtures.js';
 import { cleanupSandbox, makeSandbox } from './_sandbox.js';
@@ -122,6 +123,22 @@ describe('publicKeyOf', () => {
         expect(publicKeyOf({ der: leafSpki, label: undefined, source: 'derBase64' }, ctx)).toMatchObject({ from: 'spki', spki: leafSpki });
         expect(publicKeyOf({ der: fixtureBytes('leaf.crt.der'), label: undefined, source: 'derBase64' }, ctx)).toMatchObject({ from: 'certificate', spki: leafSpki });
         expect(publicKeyOf({ der: fixtureBytes('leaf.csr.der'), label: undefined, source: 'derBase64' }, ctx)).toMatchObject({ from: 'csr', spki: leafSpki });
+    });
+
+    it('D-002: the certificate probe of a DER request reports nothing; a DER certificate still reports its own diagnostics', async () => {
+        const fresh = createParseContext({});
+        publicKeyOf({ der: fixtureBytes('leaf.csr.der'), label: undefined, source: 'derBase64' }, fresh);
+        expect(fresh.sink.report().diagnostics).toEqual([]);
+        const issued = await callToolDirect('create_certificate', { subjectPublicKey: { derBase64: fixtureBase64('leaf.csr.der') }, issuerCertificate: { pem: fixtureText('ed25519.crt.pem') }, signer: { key: { pem: fixtureText('ed25519.key.pem') } }, spec: { subject: { CN: 'svc.example.test' }, serialNumber: '0x1a2b3c', notBefore: '2027-01-01T00:00:00Z', validityDays: 90 } });
+        expect(issued.isError, JSON.stringify(issued.content)).not.toBe(true);
+        expect((issued.structuredContent as { diagnostics: Array<{ code: string }> }).diagnostics.map((d) => d.code)).not.toContain('PKI_DIAG_SERIAL_NOT_POSITIVE');
+        const keyId = await callToolDirect('compute_fingerprint', { input: { derBase64: fixtureBase64('leaf.csr.der') }, mode: 'key-id' });
+        expect((keyId.structuredContent as { diagnostics?: unknown[] }).diagnostics ?? []).toEqual([]);
+        const fromCertificate = createParseContext({});
+        publicKeyOf({ der: fixtureBytes('leaf.crt.der'), label: undefined, source: 'derBase64' }, fromCertificate);
+        const direct = createParseContext({});
+        publicKeyOf({ der: fixtureBytes('leaf.crt.der'), label: 'CERTIFICATE', source: 'pem' }, direct);
+        expect(fromCertificate.sink.report()).toEqual(direct.sink.report());
     });
 
     it('a PEM label the readers refuse, and a DER that is neither, are the engine PKI_* code naming the source', () => {

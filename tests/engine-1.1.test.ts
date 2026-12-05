@@ -60,6 +60,19 @@ describe('engine 1.1.0 surface', () => {
             }
         });
 
+        it('B-002: a one-signature check this host cannot make names the way to a verdict (data.remedy), as validate_certificate_path does', async () => {
+            for (const args of [
+                { certificate: fixtureInput('mldsa44.crt.der'), checkSelfSignature: true },
+                { certificate: fixtureInput('mlkem768.crt.der'), issuer: fixtureInput('mldsa44.crt.der') },
+            ]) {
+                const result = await callToolDirect('inspect_certificate', args);
+                if (result.isError !== true) continue;
+                expect(errorCodeOf(result)).toBe('PKI_CRYPTO_KEY_UNSUPPORTED');
+                expect(errorOf(result)).toMatchObject({ data: { remedy: expect.stringContaining('verify_certificate_chain') } });
+                expect(errorOf(result)).toMatchObject({ data: { remedy: expect.stringContaining('PKI_REASON_SIGNATURE_NOT_CHECKED') } });
+            }
+        });
+
         it('a chain under an ML-DSA anchor is valid, or SIGNATURE_NOT_CHECKED with PKI_CRYPTO_KEY_UNSUPPORTED', async () => {
             const result = await callToolDirect('verify_certificate_chain', { leaf: fixtureInput('mlkem768.crt.der'), trustAnchors: [fixtureInput('mldsa44.crt.der')], at: AT });
             expect(result.isError).toBeUndefined();

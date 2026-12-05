@@ -105,7 +105,8 @@ export async function verifyAttributeCertificateSignatureTool(rawInput: unknown)
         // The engine answers with a boolean here; the row names that answer in the vocabulary every verdict uses.
         reasons: valid ? [] : [{
             code: 'PKI_REASON_SIGNATURE_INVALID',
-            message: `The attribute certificate signature does not verify against the key of issuer (${dn(issuer.subject)}).`,
+            // A-006: the engine says no without saying why; the row asserts no cause, diagnostics[] carries the one it found.
+            message: `The engine did not accept the attribute certificate signature with the key of issuer (${dn(issuer.subject)}): another key signed it, the signature is damaged, or requireAlgorithmMatch refused a signatureAlgorithm that differs from acinfo.signature — diagnostics[] names a cause the engine found.`,
             standard: 'RFC 5755 §4.2.4',
             path: 'attributeCertificate.signatureValue',
         }],

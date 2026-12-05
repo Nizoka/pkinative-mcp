@@ -128,6 +128,14 @@ describe('verify_attribute_certificate_signature', () => {
             expect(result._meta?.['error']).toMatchObject({ data: { remedy: expect.stringContaining('inspect_certificate') } });
         });
 
+        it('B-003: an attribute certificate given as issuer, DER or PEM, is answered with the tool that reads it', async () => {
+            const der = await callToolDirect('verify_attribute_certificate_signature', { attributeCertificate: AC, issuer: fixtureInput('acert.der') });
+            expect(der._meta?.['error']).toMatchObject({ data: { remedy: expect.stringContaining('inspect_certificate') } });
+            const pem = await callToolDirect('verify_attribute_certificate_signature', { attributeCertificate: AC, issuer: fixtureInput('acert.pem') });
+            expect(errorCodeOf(pem)).toBe('PKI_PEM_UNEXPECTED_LABEL');
+            expect(pem._meta?.['error']).toMatchObject({ data: { remedy: expect.stringContaining('inspect_attribute_certificate reads the ATTRIBUTE CERTIFICATE block') } });
+        });
+
         it('an issuer that is not a certificate is refused with the PKI_* cause', async () => {
             expect(await codeOf(verifyAttributeCertificateSignatureTool({ attributeCertificate: AC, issuer: fixtureInput('leaf.csr.pem') }))).toBe('PKI_PEM_UNEXPECTED_LABEL');
             expect(await codeOf(verifyAttributeCertificateSignatureTool({ attributeCertificate: AC, issuer: der(fixtureBytes('acert.der')) }))).toMatch(/^PKI_X509_/);
@@ -144,6 +152,21 @@ describe('verify_attribute_certificate_signature', () => {
             expect(strictMatch.valid).toBe(false);
             const lax = await verifyAttributeCertificateSignatureTool({ attributeCertificate: tampered, issuer: ISSUER, requireAlgorithmMatch: false });
             expect(lax.valid).toBe(false);
+        });
+
+        it('A-006: the reason row asserts no cause the engine did not report — it names the candidates and points at diagnostics[]', async () => {
+            const bytes = Uint8Array.from(fixtureBytes('acert.der'));
+            bytes[Buffer.from(bytes).lastIndexOf(Buffer.from('06032b6570', 'hex')) + 4] = 0x71;
+            const mismatch = await verifyAttributeCertificateSignatureTool({ attributeCertificate: der(bytes), issuer: ISSUER });
+            const wrongKey = await verifyAttributeCertificateSignatureTool({ attributeCertificate: AC, issuer: fixtureInput('root.crt.pem') });
+            for (const [label, r] of [['algorithm mismatch', mismatch], ['wrong key', wrongKey]] as const) {
+                expect(r.valid, label).toBe(false);
+                const message = String(r.reasons[0]?.['message']);
+                expect(message, label).not.toContain('does not verify against');
+                expect(message, label).toContain('did not accept');
+                expect(message, label).toContain('requireAlgorithmMatch');
+                expect(message, label).toContain('diagnostics[]');
+            }
         });
     });
 

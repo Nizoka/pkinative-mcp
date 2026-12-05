@@ -191,7 +191,7 @@ export async function inspectTimestamp(rawInput: unknown): Promise<InspectTimest
         }
         if (parsed === undefined) {
             const cause = first as ToolError;
-            throw new ToolError(cause.code, `The input is not a TimeStampResp, a TimeStampToken or a TSTInfo: ${cause.message}`, { ...(cause.data ?? {}), remedy: "as:'response'|'token'|'tstinfo' to see the exact refusal of one reading; decode_asn1 for the structure" });
+            throw new ToolError(cause.code, `The input is not a TimeStampResp, a TimeStampToken or a TSTInfo: ${cause.message}`, { ...(cause.data ?? {}), remedy: "as:'response'|'token'|'tstinfo' to see the exact refusal of one reading; a time-stamp request (.tsq) is read by inspect_timestamp_request; decode_asn1 for the structure" });
         }
     }
     return withDiagnostics({ ...parsed, sizeBytes: obj.der.length }, ctx.sink.report());

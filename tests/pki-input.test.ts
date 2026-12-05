@@ -155,8 +155,23 @@ describe('loadPkiObjects / loadPkiObject / loadPkiBundle', () => {
         expect(err.code).toBe('PKI_PEM_UNEXPECTED_LABEL');
         expect(err.message).toContain('certificate (pem) holds no CERTIFICATE or X509 CERTIFICATE or TRUSTED CERTIFICATE PEM block');
         expect(err.message).toContain('labels present: PRIVATE KEY');
-        expect(err.data).toEqual({ errorClass: 'input', engineError: 'PkiEncodingError', path: 'certificate', remedy: "convert_pem mode:'decode' (lists the labels present)" });
+        expect(err.data).toEqual({ errorClass: 'input', engineError: 'PkiEncodingError', path: 'certificate', remedy: "inspect_private_key reads the PRIVATE KEY block; convert_pem mode:'decode' (lists the labels present)" });
         assertNoSecret(JSON.stringify({ message: err.message, data: err.data }));
+    });
+
+    it('B-003: the remedy names the reader of each label present (attribute certificate, request, CRL, CMS), then the listing', async () => {
+        const cases: Array<[string, string, string]> = [
+            ['acert.pem', 'ATTRIBUTE CERTIFICATE', 'inspect_attribute_certificate'],
+            ['leaf.csr.pem', 'CERTIFICATE REQUEST', 'inspect_csr'],
+            ['inter.crl.pem', 'X509 CRL', 'inspect_crl'],
+        ];
+        for (const [name, label, tool] of cases) {
+            const err = await rejectionOf(loadPkiObjects({ pem: fixtureText(name) }, 'certificate', LABELS.certificate, fresh()));
+            expect(err.code, name).toBe('PKI_PEM_UNEXPECTED_LABEL');
+            expect(err.data?.['remedy'], name).toBe(`${tool} reads the ${label} block; convert_pem mode:'decode' (lists the labels present)`);
+        }
+        const unknown = await rejectionOf(loadPkiObjects({ pem: '-----BEGIN DATA-----\nAAAA\n-----END DATA-----\n' }, 'certificate', LABELS.certificate, fresh()));
+        expect(unknown.data?.['remedy']).toBe("convert_pem mode:'decode' (lists the labels present)");
     });
 
     it('pem: a malformed PEM text is the engine PKI_PEM_* code through the guard', async () => {

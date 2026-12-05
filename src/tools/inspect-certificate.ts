@@ -113,11 +113,21 @@ export const INSPECT_CERTIFICATE_SUMMARY_PROPERTIES = {
     diagnosticCount: { type: 'integer' },
 } as const;
 
+/** D-003: the input is another structure — name the reader of each one a caller confuses with a certificate. */
+export const NOT_A_CERTIFICATE_REMEDY = 'if the input is an attribute certificate, read it with inspect_attribute_certificate; a PKCS#10 request with inspect_csr; a CRL with inspect_crl; decode_asn1 shows any structure';
+
+/** B-002: a signature this host cannot check at all (ML-DSA before Node.js 24.7, DSA) — the way to a verdict. */
+const UNCHECKABLE_SIGNATURE_REMEDIES = {
+    PKI_CRYPTO_KEY_UNSUPPORTED: 'verify_certificate_chain reports a signature this host cannot check as PKI_REASON_SIGNATURE_NOT_CHECKED instead of refusing; ML-DSA needs Node.js 24.7 or later',
+    PKI_CRYPTO_ALGORITHM_UNSUPPORTED: 'verify_certificate_chain reports a signature this host cannot check as PKI_REASON_SIGNATURE_NOT_CHECKED instead of refusing',
+} as const;
+
 export async function inspectCertificate(rawInput: unknown): Promise<InspectCertificateResult> {
     const input = parseInput(InputSchema, rawInput);
     const ctx = createParseContext(input);
     const obj = await loadPkiObject(input.certificate, 'certificate', LABELS.certificate, ctx);
-    const cert = guard('Cannot read the certificate', () => parseCertificate(obj.der, { ...ctx.options, decodeExtensions: !input.rawExtensions }));
+    const cert = guard('Cannot read the certificate', () => parseCertificate(obj.der, { ...ctx.options, decodeExtensions: !input.rawExtensions }),
+        { PKI_X509_STRUCTURE_INVALID: NOT_A_CERTIFICATE_REMEDY, PKI_X509_VERSION_INVALID: NOT_A_CERTIFICATE_REMEDY });
     const view = certificateView(cert, input.rawExtensions);
     const fingerprints: Record<string, string> = {};
     for (const alg of input.fingerprints) fingerprints[alg] = formatFingerprint(computeFingerprint(cert.der, alg));
@@ -133,10 +143,10 @@ export async function inspectCertificate(rawInput: unknown): Promise<InspectCert
     if (input.issuer !== undefined) {
         const issuerObj = await loadPkiObject(input.issuer, 'issuer', LABELS.certificate, ctx);
         const issuer = guard('Cannot read the issuer certificate', () => parseCertificate(issuerObj.der, ctx.options));
-        const valid = await guardAsync('Cannot verify the signature', () => verifyCertificateSignature(cert, issuer, { requireAlgorithmMatch: input.requireAlgorithmMatch, allowSha1: input.allowSha1 }));
+        const valid = await guardAsync('Cannot verify the signature', () => verifyCertificateSignature(cert, issuer, { requireAlgorithmMatch: input.requireAlgorithmMatch, allowSha1: input.allowSha1 }), UNCHECKABLE_SIGNATURE_REMEDIES);
         signature = { checked: 'issuer', valid, issuerSubject: dn(issuer.subject) };
     } else if (input.checkSelfSignature) {
-        const valid = await guardAsync('Cannot verify the self-signature', () => verifySelfSignature(cert, { requireAlgorithmMatch: input.requireAlgorithmMatch, allowSha1: input.allowSha1 }));
+        const valid = await guardAsync('Cannot verify the self-signature', () => verifySelfSignature(cert, { requireAlgorithmMatch: input.requireAlgorithmMatch, allowSha1: input.allowSha1 }), UNCHECKABLE_SIGNATURE_REMEDIES);
         signature = { checked: 'self', valid };
     }
     return withDiagnostics({

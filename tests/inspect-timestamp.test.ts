@@ -130,6 +130,12 @@ describe('inspect_timestamp', () => {
             expect(await codeOf(inspectTimestamp({ input: fixtureInput('content.tsr'), as: 'token' }))).toMatch(/^PKI_/);
         });
 
+        it('D-003: a time-stamp request handed to inspect_timestamp names inspect_timestamp_request', async () => {
+            const result = await callToolDirect('inspect_timestamp', { input: fixtureInput('content.tsq') });
+            expect(errorCodeOf(result)).toBe('PKI_CMS_STRUCTURE_INVALID');
+            expect(result._meta?.['error']).toMatchObject({ data: { remedy: expect.stringContaining('inspect_timestamp_request') } });
+        });
+
         it('a private key is refused and never echoed', async () => {
             const result = await callToolDirect('inspect_timestamp', { input: fixtureInput('leaf.key.pem') });
             expect(errorCodeOf(result)).toMatch(/^PKI_/);

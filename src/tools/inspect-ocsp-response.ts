@@ -169,7 +169,9 @@ export async function inspectOcspResponse(rawInput: unknown): Promise<InspectOcs
     const input = parseInput(InputSchema, rawInput);
     const ctx = createParseContext(input);
     const obj = await loadPkiObject(input.response, 'response', LABELS.any, ctx);
-    const response = guard('Cannot read the OCSP response', () => parseOcspResponse(obj.der, ctx.options));
+    // D-003: an OCSP request is the structure most often handed here by mistake.
+    const response = guard('Cannot read the OCSP response', () => parseOcspResponse(obj.der, ctx.options),
+        { PKI_X509_STRUCTURE_INVALID: 'if the input is an OCSP request (what create_ocsp_request writes), read it with inspect_ocsp_request; decode_asn1 shows any structure' });
     const basic = response.basicResponse;
     const embedded = basic === undefined ? [] : embeddedCertificates(basic, ctx);
     let signature: InspectOcspResponseResult['signature'];

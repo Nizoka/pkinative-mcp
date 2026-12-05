@@ -151,6 +151,14 @@ describe('inspect_certificate', () => {
             expect(code).toMatch(/^PKI_/);
         });
 
+        it('D-003 / B-003: an attribute certificate handed to inspect_certificate names inspect_attribute_certificate, DER or PEM', async () => {
+            for (const name of ['acert.der', 'acert.pem']) {
+                const result = await callToolDirect('inspect_certificate', { certificate: fixtureInput(name) });
+                expect(errorCodeOf(result), name).toMatch(/^PKI_(X509_STRUCTURE_INVALID|X509_VERSION_INVALID|PEM_UNEXPECTED_LABEL)$/);
+                expect(result._meta?.['error'], name).toMatchObject({ data: { remedy: expect.stringContaining('inspect_attribute_certificate') } });
+            }
+        });
+
         it('a private key is refused as a certificate and never echoed', async () => {
             const result = await callToolDirect('inspect_certificate', { certificate: fixtureInput('leaf.key.pem') });
             expect(errorCodeOf(result)).toBe('PKI_PEM_UNEXPECTED_LABEL');
