@@ -216,7 +216,7 @@ export const INSPECT_PKCS12_TOOL = defineTool<InspectPkcs12Result>({
     cacheable: true,
     examples: [
         { title: 'What is in this .p12 and how is it protected? (no password)', input: { pkcs12: { path: 'fixtures/leaf.p12' } } },
-        { title: 'Verify the MAC and list every bag', input: { pkcs12: { path: 'fixtures/leaf.p12' }, password: 'test-only-password', fields: ['macVerified', 'opened.path', 'opened.bags.kind', 'opened.bags.certificate.subject'] } },
+        { title: 'Verify the MAC and list every bag — password from PKINATIVE_MCP_PASSWORD', input: { pkcs12: { path: 'fixtures/leaf.p12' }, fields: ['macVerified', 'opened.path', 'opened.bags.kind', 'opened.bags.certificate.subject'] } },
     ],
     handler: inspectPkcs12,
     text: (r) => `${INSPECT_PKCS12_NAME}: PKCS#12 v${r.version}, MAC ${r.mac === null ? 'none' : `${r.mac.kind} (${r.mac.iterations} iteration(s))`}${r.macVerified !== undefined ? `, MAC ${r.macVerified === null ? 'absent' : r.macVerified ? 'verified' : 'MISMATCH (wrong password or altered file)'}` : ''}; ${r.contents.length} SafeContents (${r.contents.map((c) => `${c.path}: ${c.encrypted ? `encrypted, ${c.encryption?.scheme ?? 'unknown scheme'}` : `${c.bags.length} bag(s)`}`).join('; ')})${r.opened !== undefined ? `; opened: ${r.bagCount} bag(s) — ${bagKinds(r).join(', ') || 'none'}` : ''}, ${r.sizeBytes} bytes, ${r.diagnostics.length} diagnostic(s).`,

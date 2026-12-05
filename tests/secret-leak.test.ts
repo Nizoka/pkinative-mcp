@@ -24,8 +24,8 @@ import { prepareSandbox, removeSandbox } from '../scripts/helpers/io.js';
 import { PASSWORD_ENV } from '../src/secrets.js';
 import { callToolDirect, ensureEngineReady, listToolsPayload, toolDefinition } from '../src/server.js';
 import { assertNoSecret, assertResultClean, errorCodeOf } from './_pki-assert.js';
-import { AT, fixtureInput, PASSWORD } from './_pki-fixtures.js';
-import { SECRET_NEEDLES } from './_secrets.js';
+import { AT, fixtureBytes, fixtureInput, fixtureText, PASSWORD } from './_pki-fixtures.js';
+import { alignedBase64, findNeedle, SECRET_NEEDLES } from './_secrets.js';
 
 const KEY_FIXTURES = ['leaf.key.pem', 'leaf.key.der', 'leaf.key.enc.pem', 'rsa.key.pem', 'rsa.key.enc.pem', 'ed25519.key.pem'] as const;
 const P12_FIXTURES = ['leaf.p12', 'rsa.p12', 'ed25519.p12', 'certs-only.p12', 'legacy.p12', 'nomac.p12', 'plain-keybag.p12'] as const;
@@ -173,5 +173,33 @@ describe('campaign 3: nothing leaked around the calls', () => {
             assertNoSecret(text, `cache file ${f}`);
             expect(text, `cache file ${f} holds a password`).not.toContain(WRONG);
         }
+    });
+});
+
+describe('the oracle itself (tests/_secrets.ts)', () => {
+    const keyDer = (name: string): Buffer => Buffer.from(fixtureText(name).replace(/-----[^-]+-----/g, '').replace(/\s+/g, ''), 'base64');
+
+    it('finds a key copied into a larger base64 blob at any offset modulo 3', () => {
+        for (const name of ['leaf.key.pem', 'rsa.key.pem', 'ed25519.key.pem', 'mldsa44.key.pem']) {
+            const der = keyDer(name);
+            for (const lead of [0, 1, 2, 4, 5]) {
+                const blob = Buffer.concat([Buffer.alloc(lead, 0x5a), der, Buffer.alloc(7, 0xa5)]).toString('base64');
+                expect(findNeedle(blob), `${name} at offset ${lead}`).not.toBeNull();
+            }
+        }
+    });
+
+    it('finds the expanded ML-DSA private key, and never flags the public certificate', () => {
+        const der = keyDer('mldsa44.key.pem');
+        const at = der.indexOf(Buffer.from([0x04, 0x82, 0x0a, 0x00]));
+        expect(at).toBeGreaterThan(0);
+        const expanded = der.subarray(at + 4, at + 4 + 2560);
+        expect(findNeedle(Buffer.concat([Buffer.alloc(1), expanded]).toString('base64'))).not.toBeNull();
+        expect(findNeedle(expanded.toString('hex'))).not.toBeNull();
+        // rho (the first 32 octets) is public: the certificate carries it and stays clean.
+        expect(findNeedle(fixtureText('mldsa44.crt.pem'))).toBeNull();
+        expect(findNeedle(Buffer.from(fixtureBytes('mldsa44.crt.der')).toString('hex'))).toBeNull();
+        expect(alignedBase64(Buffer.alloc(10))).toEqual([]);
+        expect(SECRET_NEEDLES.length).toBeGreaterThan(40);
     });
 });

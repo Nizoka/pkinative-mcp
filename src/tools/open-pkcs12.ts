@@ -254,8 +254,8 @@ export const OPEN_PKCS12_TOOL = defineTool<OpenPkcs12Result>({
     annotations: WRITES,
     cacheable: false,
     examples: [
-        { title: 'Open a .p12 and export its certificate chain as PEM', input: { pkcs12: { path: 'fixtures/leaf.p12' }, password: 'test-only-password', exportCertificates: true } },
-        { title: 'An RSA key signs PKCS#1 v1.5 — summary verdict only', input: { pkcs12: { path: 'fixtures/rsa.p12' }, password: 'test-only-password', rsaScheme: 'pkcs1', verbosity: 'summary' } },
+        { title: 'Open a .p12 and export its certificate chain as PEM — password from PKINATIVE_MCP_PASSWORD', input: { pkcs12: { path: 'fixtures/leaf.p12' }, exportCertificates: true } },
+        { title: 'An RSA key signs PKCS#1 v1.5 — summary verdict only — password from PKINATIVE_MCP_PASSWORD', input: { pkcs12: { path: 'fixtures/rsa.p12' }, rsaScheme: 'pkcs1', verbosity: 'summary' } },
     ],
     handler: openPkcs12Tool,
     text: openPkcs12Text,

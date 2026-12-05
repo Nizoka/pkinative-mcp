@@ -199,7 +199,7 @@ export const INSPECT_PRIVATE_KEY_TOOL = defineTool<InspectPrivateKeyResult>({
     cacheable: true,
     examples: [
         { title: 'What is this key protected with? (no password)', input: { key: { path: 'fixtures/leaf.key.enc.pem' }, verbosity: 'summary' } },
-        { title: 'Prove an encrypted EC key is usable (non-extractable import)', input: { key: { path: 'fixtures/leaf.key.enc.pem' }, tryImport: true, password: 'test-only-password', keyType: 'ec-p256', fields: ['imported', 'encryption.scheme'] } },
+        { title: 'Prove an encrypted EC key is usable (non-extractable import) — password from PKINATIVE_MCP_PASSWORD', input: { key: { path: 'fixtures/leaf.key.enc.pem' }, tryImport: true, keyType: 'ec-p256', fields: ['imported', 'encryption.scheme'] } },
     ],
     handler: inspectPrivateKey,
     text: (r) => `${INSPECT_PRIVATE_KEY_NAME}: ${describe(r)}, ${r.sizeBytes} bytes${r.imported !== undefined ? `; imported${r.imported.encrypted ? ' (decrypted)' : ''} as ${r.imported.algorithm.name} (${r.imported.key.type}, non-extractable)` : ''}, ${r.diagnostics.length} diagnostic(s).`,

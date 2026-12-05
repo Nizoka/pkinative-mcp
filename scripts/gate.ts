@@ -69,6 +69,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { FIXTURE_PASSWORD, FIXTURES_DIR, REPO_ROOT } from './helpers/io.js';
 import { opensslMissing } from './lib/interop-tools.js';
+import { buildSecretNeedles } from './lib/secret-needles.js';
 import { validate, type Json } from './lib/json-schema-lite.js';
 
 const LOG_DIR = join(REPO_ROOT, 'test-output', '.gate');
@@ -184,47 +185,16 @@ function distCheck(): readonly string[] {
     return failures;
 }
 
-function pemBody(text: string): string {
-    return text.replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
-}
-
 /**
- * The needle table of the secret-leak probe, recomputed from the fixtures
- * the way tests/_secrets.ts does, never written as a literal: the PEM body
- * of each private key (whole and its first 48 characters), its DER as hex
- * (whole and its first 64 characters), the DER key as hex and base64, the
- * body of the encrypted keys, and the password. A needle anywhere under
- * dist/ means a build that would ship test key material.
+ * The needle table of the secret-leak probe: the table of
+ * scripts/lib/secret-needles.ts (what tests/_secrets.ts holds too — every key
+ * encoding at every base64 alignment), never written as a literal, plus the
+ * password. A needle anywhere under dist/ means a build that would ship test
+ * key material.
  */
 export function secretNeedles(fixturesDir: string = FIXTURES_DIR): readonly string[] {
-    const read = (name: string): Buffer | null => {
-        const p = join(fixturesDir, name);
-        return existsSync(p) ? readFileSync(p) : null;
-    };
-    const needles = new Set<string>([FIXTURE_PASSWORD]);
-    for (const name of ['leaf.key.pem', 'rsa.key.pem', 'ed25519.key.pem']) {
-        const pem = read(name)?.toString('utf8');
-        if (pem === undefined) continue;
-        const body = pemBody(pem);
-        needles.add(body);
-        needles.add(body.slice(0, 48));
-        const der = Buffer.from(body, 'base64');
-        needles.add(der.toString('hex'));
-        needles.add(der.toString('hex').slice(0, 64));
-    }
-    const derKey = read('leaf.key.der');
-    if (derKey !== null) {
-        needles.add(derKey.toString('hex'));
-        needles.add(derKey.toString('base64'));
-    }
-    const enc = read('leaf.key.enc.pem')?.toString('utf8');
-    if (enc !== undefined) {
-        needles.add(pemBody(enc));
-        needles.add(pemBody(enc).slice(0, 48));
-    }
-    const rsaEnc = read('rsa.key.enc.pem')?.toString('utf8');
-    if (rsaEnc !== undefined) needles.add(pemBody(rsaEnc).slice(0, 48));
-    return [...needles].filter((n) => n.length >= 8);
+    // The table of scripts/lib/secret-needles.ts (every key encoding, every base64 alignment), plus the password.
+    return [...new Set<string>([FIXTURE_PASSWORD, ...buildSecretNeedles(fixturesDir)])];
 }
 
 /**
@@ -259,10 +229,9 @@ function distProbe(): readonly string[] {
     if (!existsSync(dist)) return ['dist/ is missing (run build first)'];
     const files: Array<{ path: string; text: string }> = [];
     walkFiles(dist, (p) => files.push({ path: relative(REPO_ROOT, p), text: readFileSync(p, 'utf8') }));
-    // The catalogue's `_meta.examples` name the PUBLIC fixture password on purpose
-    // (`signer: { p12: { path: 'fixtures/leaf.p12' }, password: 'test-only-password' }`),
-    // so the password is not a needle for the emitted tree; every key needle is.
-    return probeDist(files, secretNeedles().filter((n) => n !== FIXTURE_PASSWORD));
+    // Every needle, the fixture password included: since 1.1.0 no `_meta.examples` carries a password
+    // (the examples rely on PKINATIVE_MCP_PASSWORD), so the emitted tree holds none.
+    return probeDist(files, secretNeedles());
 }
 
 /** One newline-delimited JSON-RPC request per line, exactly as an MCP host frames stdio. */

@@ -4,10 +4,15 @@
  * `tests/_secrets.ts` derives, at load time, every string a fixture private
  * key can leak as: the raw PEM body, its DER as hex and base64, the private
  * scalars in every encoding (the JWK members, their hex and base64), the
- * body of each encrypted key and the password. This module is the same
- * derivation for the documentation verifier (`no-secret-material` of
- * scripts/verify-docs.ts), which cannot import `tests/`: scripts never
- * import `src/` or the test helpers, and verify:docs runs before any build.
+ * body of each encrypted key and the password. This module is THE
+ * derivation: `tests/_secrets.ts` adds the password to it, the gate's
+ * `dist-probe` too, and the documentation verifier (`no-secret-material` of
+ * scripts/verify-docs.ts) uses it as is — scripts never import `src/` or the
+ * test helpers, and verify:docs runs before any build.
+ *
+ * Bytes embedded inside a larger base64 blob encode differently with their
+ * offset modulo 3: every secret byte string is also a needle at the three
+ * alignments it can take ({@link alignedBase64}).
  *
  * The password is deliberately NOT a needle here: `test-only-password` is
  * public TEST-ONLY material that the documents are allowed — and expected —
@@ -32,6 +37,24 @@ export const ML_DSA_ENCRYPTED_KEY_FIXTURE = 'mldsa44.key.enc.pem';
 /** Shortest needle kept (tests/_secrets.ts keeps `n.length >= 8`). */
 export const MIN_NEEDLE_LENGTH = 8;
 
+/**
+ * The base64 of `bytes` as it reads inside a larger blob, at each of the three
+ * alignments: from the first byte that falls on a 3-byte boundary, every whole
+ * group the secret alone decides (the partial groups at either end depend on
+ * the neighbours). Each rendering, and its first 48 characters (one wrapped line).
+ */
+export function alignedBase64(bytes: Uint8Array): string[] {
+    const out: string[] = [];
+    for (const skip of [0, 1, 2]) {
+        const tail = Buffer.from(bytes).subarray(skip);
+        const whole = Math.floor(tail.length / 3) * 3;
+        if (whole < 12) continue;
+        const rendering = tail.subarray(0, whole).toString('base64');
+        out.push(rendering, rendering.slice(0, 48));
+    }
+    return out;
+}
+
 export function pemBody(text: string): string {
     return text.replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
 }
@@ -44,7 +67,7 @@ export function scalarNeedles(pem: string): string[] {
         const value = jwk[member];
         if (value === undefined || value.length < 16) continue;
         const raw = Buffer.from(value, 'base64url');
-        out.push(value, raw.toString('hex'), raw.toString('base64'));
+        out.push(value, raw.toString('hex'), raw.toString('base64'), ...alignedBase64(raw));
     }
     return out;
 }
@@ -69,11 +92,13 @@ export function buildSecretNeedles(fixturesDir: string): readonly string[] {
         const der = Buffer.from(body, 'base64');
         needles.add(der.toString('hex'));
         needles.add(der.toString('hex').slice(0, 64));
+        for (const n of alignedBase64(der)) needles.add(n);
         for (const n of scalarNeedles(pem)) needles.add(n);
     }
     const derKey = readFileSync(join(fixturesDir, DER_KEY_FIXTURE));
     needles.add(derKey.toString('hex'));
     needles.add(derKey.toString('base64'));
+    for (const n of alignedBase64(derKey)) needles.add(n);
     const [leafEnc, rsaEnc] = ENCRYPTED_KEY_FIXTURES as [string, string];
     const enc = pemBody(readFileSync(join(fixturesDir, leafEnc), 'utf8'));
     needles.add(enc);
@@ -87,12 +112,24 @@ export function buildSecretNeedles(fixturesDir: string): readonly string[] {
         needles.add(mlDsaBody.slice(0, 48));
         needles.add(mlDsaDer.toString('hex'));
         needles.add(mlDsaDer.toString('hex').slice(0, 64));
+        for (const n of alignedBase64(mlDsaDer)) needles.add(n);
         const seedAt = mlDsaDer.indexOf(Buffer.from([0x04, 0x20]));
         if (seedAt !== -1) {
             const seed = mlDsaDer.subarray(seedAt + 2, seedAt + 34);
             needles.add(seed.toString('hex'));
             needles.add(seed.toString('base64'));
             needles.add(seed.toString('base64url'));
+            for (const n of alignedBase64(seed)) needles.add(n);
+        }
+        // The expanded ML-DSA-44 private key (FIPS 204, 2560 octets: OCTET STRING 04 82 0a 00), held beside
+        // the seed. Its first 32 octets (rho) are PUBLIC — they open the public key in every certificate —
+        // so its needles start at K, the first secret member.
+        const expandedAt = mlDsaDer.indexOf(Buffer.from([0x04, 0x82, 0x0a, 0x00]));
+        if (expandedAt !== -1) {
+            const secretPart = mlDsaDer.subarray(expandedAt + 4 + 32, expandedAt + 4 + 2560);
+            needles.add(secretPart.toString('hex'));
+            needles.add(secretPart.toString('hex').slice(0, 64));
+            for (const n of alignedBase64(secretPart)) needles.add(n);
         }
         needles.add(pemBody(readFileSync(join(fixturesDir, ML_DSA_ENCRYPTED_KEY_FIXTURE), 'utf8')).slice(0, 48));
     }

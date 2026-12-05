@@ -183,7 +183,7 @@ export const CREATE_CSR_TOOL = defineTool<CreateCsrResult>({
     cacheable: false,
     examples: [
         { title: 'A TLS server request from a plain EC key', input: { spec: { subject: { C: 'FR', O: 'Acme', CN: 'svc.example.test' }, extensions: { subjectAltName: { dns: ['svc.example.test', 'www.svc.example.test'] }, keyUsage: ['digitalSignature'], extendedKeyUsage: ['serverAuth'] } }, signer: { key: { path: 'fixtures/leaf.key.pem' } } } },
-        { title: 'From an encrypted key, public key given, written as DER', input: { spec: { subject: { CN: 'svc.example.test' } }, subjectPublicKey: { path: 'fixtures/leaf.pub.pem' }, signer: { key: { path: 'fixtures/leaf.key.enc.pem' }, password: 'test-only-password' }, encoding: 'der', outputMode: 'file', outputPath: 'requests/svc.csr' } },
+        { title: 'From an encrypted key, public key given, written as DER — password from PKINATIVE_MCP_PASSWORD', input: { spec: { subject: { CN: 'svc.example.test' } }, subjectPublicKey: { path: 'fixtures/leaf.pub.pem' }, signer: { key: { path: 'fixtures/leaf.key.enc.pem' } }, encoding: 'der', outputMode: 'file', outputPath: 'requests/svc.csr' } },
     ],
     handler: createCsr,
     text: (r) => `${CREATE_CSR_NAME}: request for ${r.summary.subject} (${r.summary.signatureAlgorithm.name ?? r.summary.signatureAlgorithm.oid}, ${r.summary.extensions.length} extension(s) requested, key from ${r.summary.publicKeyFrom}), ${r.sizeBytes} bytes DER, sha256 ${r.sha256.slice(0, 16)}…, proof of possession verified${deliveryText(r)}.`,

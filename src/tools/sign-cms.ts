@@ -249,7 +249,7 @@ export const SIGN_CMS_TOOL = defineTool<SignCmsResult>({
     instantInputs: ['signingTime'],
     examples: [
         { title: 'A detached .p7s over a file, chain embedded, time pinned', input: { content: { path: 'fixtures/content.txt' }, detached: true, certificate: { path: 'fixtures/leaf.crt.pem' }, chain: [{ path: 'fixtures/inter.crt.pem' }], signingTime: '2027-01-01T00:00:00Z', signer: { key: { path: 'fixtures/leaf.key.pem' } } } },
-        { title: 'An attached message from a PKCS#12, PAdES-style (no signingTime), written to the sandbox', input: { content: { text: 'hello, world' }, signingTime: 'none', signer: { p12: { path: 'fixtures/leaf.p12' }, password: 'test-only-password' }, outputMode: 'file', outputPath: 'signed/hello.p7m' } },
+        { title: 'An attached message from a PKCS#12, PAdES-style (no signingTime), written to the sandbox — password from PKINATIVE_MCP_PASSWORD', input: { content: { text: 'hello, world' }, signingTime: 'none', signer: { p12: { path: 'fixtures/leaf.p12' } }, outputMode: 'file', outputPath: 'signed/hello.p7m' } },
     ],
     handler: signCmsTool,
     text: (r) => `${SIGN_CMS_NAME}: ${r.summary.detached ? 'detached' : 'attached'} SignedData by ${r.summary.signerSubject} (serial ${r.summary.signerSerial}), ${r.summary.signatureAlgorithm.name ?? r.summary.signatureAlgorithm.oid} / ${r.summary.digestAlgorithm.name ?? r.summary.digestAlgorithm.oid}, signingTime ${r.summary.signingTime ?? 'omitted'}, ${r.summary.certificatesEmbedded} certificate(s) embedded, ${r.sizeBytes} bytes DER, sha256 ${r.sha256.slice(0, 16)}…, signature verified${deliveryText(r)}.`,
