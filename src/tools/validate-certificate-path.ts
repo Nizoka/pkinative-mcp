@@ -9,6 +9,7 @@
 import { validateCertificatePath, verifyCertificateSignature, type Certificate, type SignatureResult } from 'pkinative';
 import { z } from 'zod';
 
+import { CHAIN_SUMMARY_PROPERTIES, parseCertificates, SIGNATURE_NOT_CHECKED } from '../certificates.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES } from '../parse-context.js';
 import { guard, guardAsync } from '../pki-errors.js';
@@ -21,8 +22,6 @@ import { CERTIFICATE_REF_SCHEMA, certificateRef, dn, reasonsView } from '../view
 import { toHex } from '../wire.js';
 import { defineTool, PROJECTION_NOTE, projectableOutputSchema, READ_ONLY } from './_definition.js';
 import { AllowSha1Shape, diagnosticCount, parseInput, ParseShape, ProjectionShape, withDiagnostics } from './_shared.js';
-import { SIGNATURE_NOT_CHECKED } from './build-certificate-path.js';
-import { CHAIN_SUMMARY_PROPERTIES, parseCertificates } from './verify-certificate-chain.js';
 
 export const VALIDATE_CERTIFICATE_PATH_NAME = 'validate_certificate_path';
 

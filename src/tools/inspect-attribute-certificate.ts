@@ -6,11 +6,11 @@
  * is verify_attribute_certificate_signature's question, and RFC 5755 §5
  * validation is not implemented upstream.
  *
- * Exports the views the signature verdict reuses: `attributeCertificateRef`.
+ * The loader and the views the signature verdict reuses
+ * (`loadAttributeCertificate`, `attributeCertificateRef`) live in
+ * src/attribute-certificates.ts.
  */
 import {
-    parseAttributeCertificate,
-    type AttributeCertificate,
     type AttributeCertificateAttribute,
     type AttributeCertificateHolder,
     type AttributeCertificateIssuer,
@@ -23,22 +23,17 @@ import {
 } from 'pkinative';
 import { z } from 'zod';
 
+import { holderLine, issuerLine, loadAttributeCertificate } from '../attribute-certificates.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
-import { createParseContext, PARSE_INPUT_PROPERTIES, type ParseContext } from '../parse-context.js';
-import { guard } from '../pki-errors.js';
-import { LABELS, loadPkiObject, pkiInputSchema, PkiInputSchema, type PkiInputFields } from '../pki-input.js';
+import { createParseContext, PARSE_INPUT_PROPERTIES } from '../parse-context.js';
+import { pkiInputSchema, PkiInputSchema } from '../pki-input.js';
 import { PROJECTION_INPUT_PROPERTIES } from '../projection.js';
-import { formatInstant } from '../time.js';
-import { ALGORITHM_VIEW_SCHEMA, algorithmView, dn, EXTENSION_VIEW_SCHEMA, extensionView, TIME_VIEW_SCHEMA, timeView } from '../views.js';
+import { ALGORITHM_VIEW_SCHEMA, algorithmView, dn, EXTENSION_VIEW_SCHEMA, extensionView, GENERAL_NAME_VIEW_SCHEMA, generalNameView, oidView, TIME_VIEW_SCHEMA, timeView } from '../views.js';
 import { toHex, type Wire } from '../wire.js';
 import { defineTool, PROJECTION_NOTE, projectableOutputSchema, READ_ONLY } from './_definition.js';
 import { diagnosticCount, parseInput, ParseShape, ProjectionShape, withDiagnostics } from './_shared.js';
-import { GENERAL_NAME_VIEW_SCHEMA, generalNameView, oidView } from './inspect-cms.js';
 
 export const INSPECT_ATTRIBUTE_CERTIFICATE_NAME = 'inspect_attribute_certificate';
-
-/** A public-key certificate or a request given here fails on its version: the remedy names the tools that read them. */
-export const NOT_AN_ATTRIBUTE_CERTIFICATE_REMEDY = 'if the input is a public-key certificate, read it with inspect_certificate; a PKCS#10 request with inspect_csr';
 
 export const INSPECT_ATTRIBUTE_CERTIFICATE_INPUT_SCHEMA = {
     type: 'object',
@@ -121,54 +116,6 @@ function attributeView(a: AttributeCertificateAttribute): Record<string, Wire> {
         default:
             return base;
     }
-}
-
-/** One line naming the holder: the certificate it is bound to, a name, or a digest. */
-export function holderLine(ac: AttributeCertificate): string {
-    const h = ac.holder;
-    const line = (list: readonly GeneralName[]): string => list.map((gn) => {
-        const v = generalNameView(gn);
-        return String(v['name'] ?? v['value'] ?? v['address'] ?? v['oid'] ?? v['typeId'] ?? v['kind']);
-    }).join(', ');
-    if (h.baseCertificateId !== undefined) return `certificate ${h.baseCertificateId.serial.hex} of ${line(h.baseCertificateId.issuer)}`;
-    if (h.entityName !== undefined) return line(h.entityName);
-    return h.objectDigestInfo === undefined ? '(empty)' : `object digest (${h.objectDigestInfo.digestedObjectType})`;
-}
-
-/** One line naming the AC issuer. */
-export function issuerLine(ac: AttributeCertificate): string {
-    const i = ac.issuer;
-    if (i.name !== undefined) return dn(i.name);
-    if (i.issuerName === undefined) return `(${i.form})`;
-    return i.issuerName.map((gn) => {
-        const v = generalNameView(gn);
-        return String(v['name'] ?? v['value'] ?? v['kind']);
-    }).join(', ');
-}
-
-/** The compact identity of an attribute certificate (for the signature verdict and summaries). */
-export function attributeCertificateRef(ac: AttributeCertificate): { readonly serialNumber: string; readonly holder: string; readonly issuer: string; readonly notBefore: string; readonly notAfter: string } {
-    return {
-        serialNumber: ac.serialNumber.hex,
-        holder: holderLine(ac),
-        issuer: issuerLine(ac),
-        notBefore: formatInstant(ac.validity.notBefore.epochMilliseconds),
-        notAfter: formatInstant(ac.validity.notAfter.epochMilliseconds),
-    };
-}
-
-export const ATTRIBUTE_CERTIFICATE_REF_SCHEMA = {
-    type: 'object',
-    additionalProperties: false,
-    required: ['serialNumber', 'holder', 'issuer', 'notBefore', 'notAfter'],
-    properties: { serialNumber: { type: 'string' }, holder: { type: 'string' }, issuer: { type: 'string' }, notBefore: { type: 'string' }, notAfter: { type: 'string' } },
-} as const;
-
-/** Load and parse the `attributeCertificate` input (shared with the signature verdict). */
-export async function loadAttributeCertificate(input: PkiInputFields, ctx: ParseContext, decodeExtensions = true): Promise<AttributeCertificate> {
-    const obj = await loadPkiObject(input, 'attributeCertificate', LABELS.attributeCertificate, ctx);
-    return guard('Cannot read the attribute certificate', () => parseAttributeCertificate(obj.der, { ...ctx.options, decodeExtensions }),
-        { PKI_X509_VERSION_INVALID: NOT_AN_ATTRIBUTE_CERTIFICATE_REMEDY });
 }
 
 export interface InspectAttributeCertificateResult extends DiagnosticsReport {

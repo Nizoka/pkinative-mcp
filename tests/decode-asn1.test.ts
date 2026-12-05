@@ -9,7 +9,8 @@ import path from 'node:path';
 
 import { callToolDirect } from '../src/server.js';
 import { MAX_PREVIEW_BYTES } from '../src/caps.js';
-import { decodeAsn1Summary, decodeAsn1Tool, DECODE_ASN1_TOOL, selectNode, tagName } from '../src/tools/decode-asn1.js';
+import { tagName } from '../src/asn1-tags.js';
+import { decodeAsn1Summary, decodeAsn1Tool, DECODE_ASN1_TOOL, selectNode } from '../src/tools/decode-asn1.js';
 import { encryptedKeyWithIterations, mislabelledKeyPem, pemFixtureDer, wrappedKey } from './_crafted-keys.js';
 import { artefactBytes, assertResultClean, assertValidDer, codeOf, errorCodeOf } from './_pki-assert.js';
 import { fixture, fixtureBase64, fixtureBytes, fixtureInput, fixtureText } from './_pki-fixtures.js';

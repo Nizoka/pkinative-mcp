@@ -8,7 +8,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 
 import { callToolDirect } from '../src/server.js';
-import { SIGNATURE_NOT_CHECKED } from '../src/tools/build-certificate-path.js';
+import { SIGNATURE_NOT_CHECKED } from '../src/certificates.js';
 import { VALIDATE_CERTIFICATE_PATH_TOOL, validateCertificatePathSummary, validateCertificatePathTool } from '../src/tools/validate-certificate-path.js';
 import { assertResultClean, codeOf, errorCodeOf } from './_pki-assert.js';
 import { AT, fixture, fixtureBase64, fixtureInput, fixtureText } from './_pki-fixtures.js';

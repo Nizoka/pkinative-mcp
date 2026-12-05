@@ -9,22 +9,21 @@ import { computeFingerprint, createTimeStampRequest, type TimeStampHashAlgorithm
 import { z } from 'zod';
 
 import { MAX_HEX_INLINE_BYTES } from '../caps.js';
+import { TIMESTAMP_HASHES } from '../cms.js';
 import { ContentInputSchema, contentInputSchema, HexSchema, hexSchema, loadContent } from '../content-input.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
 import { ToolError } from '../errors.js';
 import { ARTEFACT_OUTPUT_PROPERTIES, deliveryText, emitArtefact, outputInputProperties, type OutputResult, outputShape } from '../output.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES } from '../parse-context.js';
+import { assertProducibleLabel, MAX_PEM_LABEL_LENGTH, PEM_LABEL_PATTERN } from '../pem-labels.js';
 import { guard } from '../pki-errors.js';
 import { randomNonceInteger } from '../random.js';
 import { fromHex, toHex } from '../wire.js';
 import { defineTool, PRODUCES } from './_definition.js';
-import { MAX_PEM_LABEL_LENGTH, PEM_LABEL_PATTERN, assertProducibleLabel } from './convert-pem.js';
 import { parseInput, ParseShape, withDiagnostics } from './_shared.js';
 
 export const CREATE_TIMESTAMP_REQUEST_NAME = 'create_timestamp_request';
 
-/** The message imprint algorithms, spelt as `hashAlgorithm` takes them (inspect_timestamp_request reports the same spelling). */
-export const TIMESTAMP_HASHES = ['SHA-256', 'SHA-384', 'SHA-512'] as const satisfies readonly TimeStampHashAlgorithm[];
 const HASHES = TIMESTAMP_HASHES;
 /** `dataHex` holds at most MAX_HEX_INLINE_BYTES bytes: two digits each, a separator between, an optional 0x. */
 const DATA_HEX_MAX_LENGTH = 3 * MAX_HEX_INLINE_BYTES + 2;

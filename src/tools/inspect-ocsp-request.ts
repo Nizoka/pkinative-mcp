@@ -10,16 +10,15 @@ import { parseCertificate, parseOcspRequest, type OcspRequest } from 'pkinative'
 import { z } from 'zod';
 
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
+import { OCSP_CERT_ID_SCHEMA } from '../ocsp.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES, type ParseContext } from '../parse-context.js';
 import { guard } from '../pki-errors.js';
 import { LABELS, loadPkiObject, pkiInputSchema, PkiInputSchema } from '../pki-input.js';
 import { PROJECTION_INPUT_PROPERTIES } from '../projection.js';
-import { ALGORITHM_VIEW_SCHEMA, algorithmView, CERTIFICATE_REF_SCHEMA, certificateRef, EXTENSION_VIEW_SCHEMA, extensionView } from '../views.js';
+import { ALGORITHM_VIEW_SCHEMA, algorithmView, CERTIFICATE_REF_SCHEMA, certificateRef, EXTENSION_VIEW_SCHEMA, extensionView, GENERAL_NAME_VIEW_SCHEMA, generalNameView } from '../views.js';
 import { toHex, type Wire } from '../wire.js';
 import { defineTool, PROJECTION_NOTE, projectableOutputSchema, READ_ONLY } from './_definition.js';
 import { diagnosticCount, parseInput, ParseShape, ProjectionShape, withDiagnostics } from './_shared.js';
-import { GENERAL_NAME_VIEW_SCHEMA, generalNameView } from './inspect-cms.js';
-import { OCSP_CERT_ID_SCHEMA } from './inspect-ocsp-response.js';
 
 export const INSPECT_OCSP_REQUEST_NAME = 'inspect_ocsp_request';
 

@@ -6,27 +6,26 @@
  * returns the bare CertID instead. The server never sends the request:
  * POST it to the responder named by the certificate's authorityInfoAccess.
  */
-import { createOcspRequest, encodeOcspCertId, parseCertificate, type OcspHashAlgorithm } from 'pkinative';
+import { createOcspRequest, encodeOcspCertId, type OcspHashAlgorithm } from 'pkinative';
 import { z } from 'zod';
 
+import { loadCertificate } from '../certificates.js';
 import { HexSchema, hexSchema } from '../content-input.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
 import { ToolError } from '../errors.js';
+import { nonceBytes, OCSP_HASH_ALGORITHMS } from '../ocsp.js';
 import { ARTEFACT_OUTPUT_PROPERTIES, deliveryText, emitArtefact, outputInputProperties, type OutputResult, outputShape } from '../output.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES } from '../parse-context.js';
+import { assertProducibleLabel, MAX_PEM_LABEL_LENGTH, PEM_LABEL_PATTERN } from '../pem-labels.js';
 import { guard } from '../pki-errors.js';
-import { LABELS, loadPkiObject, pkiInputSchema, PkiInputSchema } from '../pki-input.js';
+import { pkiInputSchema, PkiInputSchema } from '../pki-input.js';
 import { randomNonceBytes } from '../random.js';
 import { dn } from '../views.js';
 import { toHex } from '../wire.js';
 import { defineTool, PRODUCES } from './_definition.js';
-import { MAX_PEM_LABEL_LENGTH, PEM_LABEL_PATTERN, assertProducibleLabel } from './convert-pem.js';
 import { parseInput, ParseShape, withDiagnostics } from './_shared.js';
-import { nonceBytes } from './verify-certificate-chain.js';
 
 export const CREATE_OCSP_REQUEST_NAME = 'create_ocsp_request';
-
-export const OCSP_HASH_ALGORITHMS = ['SHA-1', 'SHA-256'] as const satisfies readonly OcspHashAlgorithm[];
 
 export const CREATE_OCSP_REQUEST_INPUT_SCHEMA = {
     type: 'object',
@@ -107,10 +106,8 @@ export async function createOcspRequestTool(rawInput: unknown): Promise<CreateOc
     if (input.certIdOnly && input.encoding === 'pem') {
         throw new ToolError('VALIDATION_ERROR', "certIdOnly: a bare CertID has no PEM label — use encoding:'der' or 'hex'.", { path: 'encoding', remedy: "encoding:'der'" });
     }
-    const certObj = await loadPkiObject(input.certificate, 'certificate', LABELS.certificate, ctx);
-    const certificate = guard('Cannot read the certificate', () => parseCertificate(certObj.der, ctx.options));
-    const issuerObj = await loadPkiObject(input.issuer, 'issuer', LABELS.certificate, ctx);
-    const issuer = guard('Cannot read the issuer certificate', () => parseCertificate(issuerObj.der, ctx.options));
+    const certificate = await loadCertificate(input.certificate, 'certificate', 'certificate', ctx);
+    const issuer = await loadCertificate(input.issuer, 'issuer', 'issuer certificate', ctx);
     const random = input.nonce === 'random';
     const nonce = random ? randomNonceBytes(16) : nonceBytes(input.nonce, 'nonce');
     const certId = guard('Cannot encode the CertID', () => encodeOcspCertId(certificate, issuer, input.hashAlgorithm));

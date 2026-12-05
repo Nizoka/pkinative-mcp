@@ -14,50 +14,17 @@ import { decodeDerBase64 } from '../base64.js';
 import { assertInputWithin } from '../caps.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
 import { SecurityError, ToolError } from '../errors.js';
-import { ARTEFACT_OUTPUT_PROPERTIES, deliveryText, emitArtefact, outputInputProperties, outputShape, type ArtefactEncoding } from '../output.js';
+import { ARTEFACT_ATTACHMENT_SCHEMA, type ArtefactEncoding, deliveryText, emitArtefact, outputInputProperties, outputShape } from '../output.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES, type ParseContext } from '../parse-context.js';
+import { assertProducibleLabel, MAX_PEM_LABEL_LENGTH, mimeTypeForLabel, PEM_LABEL_PATTERN } from '../pem-labels.js';
 import { engineData, guard } from '../pki-errors.js';
-import { decodePemBlocks, isSecretLabel, isSecretMaterial, LABELS, looksLikePem, pkiInputSchema, PkiInputSchema, refuseSecretContent, refuseSecretDer, type PkiInputFields } from '../pki-input.js';
+import { decodePemBlocks, isSecretMaterial, looksLikePem, pkiInputSchema, PkiInputSchema, refuseSecretContent, refuseSecretDer, type PkiInputFields } from '../pki-input.js';
 import { PROJECTION_INPUT_PROPERTIES } from '../projection.js';
 import { PKI_INPUT_EXTENSIONS, readInputFile } from '../sandbox.js';
 import { defineTool, PROJECTION_NOTE, projectableOutputSchema, WRITES, type ArtefactAttachment } from './_definition.js';
 import { diagnosticCount, parseInput, ParseShape, ProjectionShape, sha256Hex, withDiagnostics } from './_shared.js';
 
 export const CONVERT_PEM_NAME = 'convert_pem';
-
-/** The RFC 7468 label grammar this server accepts: upper-case words and digits, single spaces between them. */
-export const PEM_LABEL_PATTERN = '^[A-Z0-9]+( [A-Z0-9]+)*$';
-export const MAX_PEM_LABEL_LENGTH = 64;
-
-/** JSON Schema of an artefact attachment carried by a read result (what server.ts puts under `artefact`). */
-export const ARTEFACT_ATTACHMENT_SCHEMA = {
-    type: 'object',
-    additionalProperties: false,
-    description: 'The artefact delivered alongside the report: its facts here, its bytes once as the embedded resource (or the resource_link in file mode).',
-    properties: {
-        ...ARTEFACT_OUTPUT_PROPERTIES,
-        summary: { type: 'object', additionalProperties: true },
-    },
-} as const;
-
-const MIME_BY_LABEL: Readonly<Record<string, string>> = {
-    ...Object.fromEntries(LABELS.certificate.map((l) => [l, 'application/pkix-cert'])),
-    ...Object.fromEntries(LABELS.csr.map((l) => [l, 'application/pkcs10'])),
-    ...Object.fromEntries(LABELS.crl.map((l) => [l, 'application/pkix-crl'])),
-    ...Object.fromEntries(LABELS.cms.map((l) => [l, 'application/pkcs7-mime'])),
-};
-
-/** The MIME type of the DER form of a PEM block, by label. */
-export function mimeTypeForLabel(label: string): string {
-    return MIME_BY_LABEL[label] ?? 'application/octet-stream';
-}
-
-/** Refuse a label that names key material: this server never produces or serves a private key. */
-export function assertProducibleLabel(label: string, what: string): void {
-    if (isSecretLabel(label)) {
-        throw new SecurityError(`${what} '${label}' names private-key material: this server never produces, extracts or serves a private key.`, { label, remedy: 'inspect_private_key' });
-    }
-}
 
 export const CONVERT_PEM_INPUT_SCHEMA = {
     type: 'object',

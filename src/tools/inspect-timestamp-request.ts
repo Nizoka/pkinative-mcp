@@ -9,17 +9,16 @@
 import { parseTimeStampRequest, type TimeStampRequest } from 'pkinative';
 import { z } from 'zod';
 
+import { TIMESTAMP_HASHES } from '../cms.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES } from '../parse-context.js';
 import { guard } from '../pki-errors.js';
 import { LABELS, loadPkiObject, pkiInputSchema, PkiInputSchema } from '../pki-input.js';
 import { PROJECTION_INPUT_PROPERTIES } from '../projection.js';
-import { ALGORITHM_VIEW_SCHEMA, algorithmView, EXTENSION_VIEW_SCHEMA, extensionView } from '../views.js';
+import { ALGORITHM_VIEW_SCHEMA, algorithmView, EXTENSION_VIEW_SCHEMA, extensionView, oidView } from '../views.js';
 import { toHex, type Wire } from '../wire.js';
 import { defineTool, PROJECTION_NOTE, projectableOutputSchema, READ_ONLY } from './_definition.js';
 import { diagnosticCount, parseInput, ParseShape, ProjectionShape, withDiagnostics } from './_shared.js';
-import { TIMESTAMP_HASHES } from './create-timestamp-request.js';
-import { oidView } from './inspect-cms.js';
 
 /** The `hashAlgorithm` value create_timestamp_request takes for this imprint (the engine names it 'sha256'), or null. */
 function imprintAlgorithmOf(name: string | null): (typeof TIMESTAMP_HASHES)[number] | null {

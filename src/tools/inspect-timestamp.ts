@@ -15,11 +15,10 @@ import { createParseContext, PARSE_INPUT_PROPERTIES, type ParseContext } from '.
 import { guard, mapPkiError } from '../pki-errors.js';
 import { LABELS, loadPkiObject, pkiInputSchema, PkiInputSchema } from '../pki-input.js';
 import { PROJECTION_INPUT_PROPERTIES } from '../projection.js';
-import { ALGORITHM_VIEW_SCHEMA, algorithmView, CERTIFICATE_REF_SCHEMA, certificateRef, EXTENSION_VIEW_SCHEMA, extensionView, TIME_VIEW_SCHEMA, timeView } from '../views.js';
+import { ALGORITHM_VIEW_SCHEMA, algorithmView, CERTIFICATE_REF_SCHEMA, certificateRef, EXTENSION_VIEW_SCHEMA, extensionView, GENERAL_NAME_VIEW_SCHEMA, generalNameView, TIME_VIEW_SCHEMA, timeView } from '../views.js';
 import { toHex, type Wire } from '../wire.js';
 import { defineTool, PROJECTION_NOTE, projectableOutputSchema, READ_ONLY } from './_definition.js';
 import { diagnosticCount, parseInput, ParseShape, ProjectionShape, withDiagnostics } from './_shared.js';
-import { GENERAL_NAME_VIEW_SCHEMA, generalNameView } from './inspect-cms.js';
 
 export const INSPECT_TIMESTAMP_NAME = 'inspect_timestamp';
 

@@ -6,24 +6,22 @@
  * offline revocation evidence is judged. A negative verdict is `valid:false`
  * + `reasons[]`, never isError.
  */
-import { verifyTimeStampToken, type VerifyTimeStampTokenReport } from 'pkinative';
+import { verifyTimeStampToken } from 'pkinative';
 import { z } from 'zod';
 
+import { parseCertificates } from '../certificates.js';
+import { digestBytes, TIMESTAMP_VERDICT_PROPERTIES, type TimeStampVerdictView, timeStampVerdictView } from '../cms.js';
 import { ContentInputSchema, contentInputSchema, HexSchema, hexSchema, loadContent } from '../content-input.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
-import { ToolError } from '../errors.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES } from '../parse-context.js';
 import { guardAsync, raiseStrictRefusal } from '../pki-errors.js';
 import { LABELS, loadPkiBundle, loadPkiObject, pkiInputSchema, PkiInputSchema } from '../pki-input.js';
 import { PROJECTION_INPUT_PROPERTIES } from '../projection.js';
 import { ALLOW_SHA1_INPUT_PROPERTY } from '../signer.js';
-import { formatInstant, resolveInstant } from '../time.js';
-import { REASONS_OUTPUT_PROPERTY, TRUST_INPUT_PROPERTIES, TrustShape } from '../trust.js';
-import { CERTIFICATE_REF_SCHEMA, certificateRef, reasonsView } from '../views.js';
-import { fromHex } from '../wire.js';
+import { resolveInstant } from '../time.js';
+import { TRUST_INPUT_PROPERTIES, TrustShape } from '../trust.js';
 import { defineTool, PROJECTION_NOTE, projectableOutputSchema, READ_ONLY } from './_definition.js';
 import { AllowSha1Shape, diagnosticCount, parseInput, ParseShape, ProjectionShape, withDiagnostics } from './_shared.js';
-import { parseCertificates } from './verify-certificate-chain.js';
 
 export const VERIFY_TIMESTAMP_NAME = 'verify_timestamp';
 
@@ -83,56 +81,6 @@ const InputSchema = z.strictObject({
     }
 });
 
-export interface ChainVerdictView {
-    readonly valid: boolean;
-    readonly path: ReadonlyArray<ReturnType<typeof certificateRef>>;
-    readonly reasons: ReadonlyArray<Record<string, string>>;
-}
-
-export interface TimeStampVerdictView {
-    readonly valid: boolean;
-    readonly reasons: ReadonlyArray<Record<string, string>>;
-    readonly genTime: string | null;
-    readonly earliest: string | null;
-    readonly latest: string | null;
-    readonly tsa: ReturnType<typeof certificateRef> | null;
-    readonly chain: ChainVerdictView | null;
-    readonly signatureVerifications: number;
-}
-
-/** The wire view of an engine time-stamp verdict (shared with verify_cms's per-signer time-stamps). */
-export function timeStampVerdictView(r: VerifyTimeStampTokenReport): TimeStampVerdictView {
-    return {
-        valid: r.valid,
-        reasons: reasonsView(r.reasons),
-        genTime: r.genTime === undefined ? null : formatInstant(r.genTime.epochMilliseconds),
-        earliest: r.earliest === undefined ? null : formatInstant(r.earliest),
-        latest: r.latest === undefined ? null : formatInstant(r.latest),
-        tsa: r.tsaCertificate === undefined ? null : certificateRef(r.tsaCertificate),
-        chain: r.chain === undefined ? null : { valid: r.chain.valid, path: r.chain.path.map(certificateRef), reasons: reasonsView(r.chain.reasons) },
-        signatureVerifications: r.signatureVerifications,
-    };
-}
-
-export const CHAIN_VERDICT_VIEW_SCHEMA = {
-    type: ['object', 'null'],
-    additionalProperties: false,
-    required: ['valid', 'path', 'reasons'],
-    description: 'The chain judged by verify_certificate_chain, or null when there was no certificate to judge.',
-    properties: { valid: { type: 'boolean' }, path: { type: 'array', items: CERTIFICATE_REF_SCHEMA }, ...REASONS_OUTPUT_PROPERTY },
-} as const;
-
-export const TIMESTAMP_VERDICT_PROPERTIES = {
-    valid: { type: 'boolean', description: 'Whether the token is evidence that the expected hash existed at genTime. false is a negative verdict (reasons[]), never an error.' },
-    ...REASONS_OUTPUT_PROPERTY,
-    genTime: { type: ['string', 'null'], description: 'The time the TSA asserts (ISO 8601) — established only when valid.' },
-    earliest: { type: ['string', 'null'], description: 'genTime minus the declared accuracy.' },
-    latest: { type: ['string', 'null'], description: 'genTime plus the declared accuracy — the instant an LTV check compares against.' },
-    tsa: { ...CERTIFICATE_REF_SCHEMA, type: ['object', 'null'], description: 'The TSA certificate whose key verified the token, or null.' },
-    chain: CHAIN_VERDICT_VIEW_SCHEMA,
-    signatureVerifications: { type: 'integer' },
-} as const;
-
 export interface TimeStampVerdict extends TimeStampVerdictView, DiagnosticsReport {
     readonly evaluatedAt: string;
     readonly evaluatedAtSource: 'input' | 'pinned' | 'clock';
@@ -154,13 +102,6 @@ export const VERIFY_TIMESTAMP_SUMMARY_PROPERTIES = {
     reasonCodes: { type: 'array', items: { type: 'string' } },
     diagnosticCount: { type: 'integer' },
 } as const;
-
-export function digestBytes(hex: string | undefined, path: string): Uint8Array | undefined {
-    if (hex === undefined) return undefined;
-    const bytes = fromHex(hex);
-    if (bytes === undefined || bytes.length === 0) throw new ToolError('VALIDATION_ERROR', `${path}: expected hexadecimal bytes.`, { path });
-    return bytes;
-}
 
 export async function verifyTimestampTool(rawInput: unknown): Promise<TimeStampVerdict> {
     const input = parseInput(InputSchema, rawInput);

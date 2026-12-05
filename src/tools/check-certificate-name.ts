@@ -5,19 +5,19 @@
  * wildcard rules included)? A negative answer is `valid:false` + reasons[],
  * never isError. Name only: trust is verify_certificate_chain's verdict.
  */
-import { checkServerName, matchDnsName, parseCertificate, type ServerIdentity } from 'pkinative';
+import { checkServerName, matchDnsName, type ServerIdentity } from 'pkinative';
 import { z } from 'zod';
 
+import { loadCertificate, parseCertificates, serverIdentity } from '../certificates.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES } from '../parse-context.js';
 import { guard } from '../pki-errors.js';
-import { LABELS, loadPkiBundle, loadPkiObject, pkiBundleSchema, pkiInputSchema, PkiBundleSchema, PkiInputSchema } from '../pki-input.js';
+import { LABELS, loadPkiBundle, pkiBundleSchema, pkiInputSchema, PkiBundleSchema, PkiInputSchema } from '../pki-input.js';
 import { PROJECTION_INPUT_PROPERTIES } from '../projection.js';
 import { REASONS_OUTPUT_PROPERTY } from '../trust.js';
 import { dn, reasonsView } from '../views.js';
 import { defineTool, PROJECTION_NOTE, projectableOutputSchema, READ_ONLY } from './_definition.js';
 import { diagnosticCount, parseInput, ParseShape, ProjectionShape, withDiagnostics } from './_shared.js';
-import { parseCertificates, serverIdentity } from './verify-certificate-chain.js';
 
 export const CHECK_CERTIFICATE_NAME_NAME = 'check_certificate_name';
 
@@ -101,8 +101,7 @@ export async function checkCertificateName(rawInput: unknown): Promise<CheckCert
         const match = guard('Cannot match the names', () => matchDnsName(presented, reference, { allowWildcards: input.allowWildcards }));
         return withDiagnostics({ form: 'match', valid: match, reasons: [], reference: { kind: 'dns', value: reference }, presented, match }, ctx.sink.report());
     }
-    const obj = await loadPkiObject(input.certificate as z.infer<typeof PkiInputSchema>, 'certificate', LABELS.certificate, ctx);
-    const certificate = guard('Cannot read the certificate', () => parseCertificate(obj.der, ctx.options));
+    const certificate = await loadCertificate(input.certificate as z.infer<typeof PkiInputSchema>, 'certificate', 'certificate', ctx);
     const chain = parseCertificates(await loadPkiBundle(input.chain, 'chain', LABELS.certificate, ctx), 'chain certificate', ctx);
     const identity = serverIdentity({ host: input.host, ip: input.ip }, '$') as ServerIdentity;
     const reasons = guard('Cannot check the name', () => checkServerName(certificate, identity, {

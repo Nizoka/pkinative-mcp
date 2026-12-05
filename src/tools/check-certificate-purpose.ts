@@ -5,19 +5,19 @@
  * extKeyUsage applied as every Web PKI validator does (`restrictIssuers`)?
  * A negative answer is `valid:false` + reasons[], never isError.
  */
-import { checkExtendedKeyUsage, getOidName, parseCertificate } from 'pkinative';
+import { checkExtendedKeyUsage, getOidName } from 'pkinative';
 import { z } from 'zod';
 
+import { loadCertificate, parseCertificates } from '../certificates.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES } from '../parse-context.js';
 import { guard } from '../pki-errors.js';
-import { LABELS, loadPkiBundle, loadPkiObject, pkiBundleSchema, pkiInputSchema, PkiBundleSchema, PkiInputSchema } from '../pki-input.js';
+import { LABELS, loadPkiBundle, pkiBundleSchema, pkiInputSchema, PkiBundleSchema, PkiInputSchema } from '../pki-input.js';
 import { PROJECTION_INPUT_PROPERTIES } from '../projection.js';
 import { PURPOSE_NAMES, purposeOid, REASONS_OUTPUT_PROPERTY } from '../trust.js';
 import { dn, reasonsView } from '../views.js';
 import { defineTool, PROJECTION_NOTE, projectableOutputSchema, READ_ONLY } from './_definition.js';
 import { diagnosticCount, parseInput, ParseShape, ProjectionShape, withDiagnostics } from './_shared.js';
-import { parseCertificates } from './verify-certificate-chain.js';
 
 export const CHECK_CERTIFICATE_PURPOSE_NAME = 'check_certificate_purpose';
 
@@ -81,8 +81,7 @@ export async function checkCertificatePurpose(rawInput: unknown): Promise<CheckC
     const input = parseInput(InputSchema, rawInput);
     const ctx = createParseContext(input);
     const oid = purposeOid(input.purpose, 'purpose');
-    const obj = await loadPkiObject(input.certificate, 'certificate', LABELS.certificate, ctx);
-    const certificate = guard('Cannot read the certificate', () => parseCertificate(obj.der, ctx.options));
+    const certificate = await loadCertificate(input.certificate, 'certificate', 'certificate', ctx);
     const chain = parseCertificates(await loadPkiBundle(input.chain, 'chain', LABELS.certificate, ctx), 'chain certificate', ctx);
     const path = [certificate, ...chain];
     const reasons = guard('Cannot check the purpose', () => checkExtendedKeyUsage(path, oid, {

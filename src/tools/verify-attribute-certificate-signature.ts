@@ -8,6 +8,7 @@
 import { parseCertificate, verifyAttributeCertificateSignature } from 'pkinative';
 import { z } from 'zod';
 
+import { ATTRIBUTE_CERTIFICATE_REF_SCHEMA, attributeCertificateRef, loadAttributeCertificate } from '../attribute-certificates.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES } from '../parse-context.js';
 import { guard, guardAsync } from '../pki-errors.js';
@@ -18,7 +19,6 @@ import { REASONS_OUTPUT_PROPERTY } from '../trust.js';
 import { dn } from '../views.js';
 import { defineTool, PROJECTION_NOTE, projectableOutputSchema, READ_ONLY } from './_definition.js';
 import { AllowSha1Shape, diagnosticCount, parseInput, ParseShape, ProjectionShape, withDiagnostics } from './_shared.js';
-import { ATTRIBUTE_CERTIFICATE_REF_SCHEMA, attributeCertificateRef, loadAttributeCertificate } from './inspect-attribute-certificate.js';
 
 export const VERIFY_ATTRIBUTE_CERTIFICATE_SIGNATURE_NAME = 'verify_attribute_certificate_signature';
 

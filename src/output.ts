@@ -191,3 +191,14 @@ export const ARTEFACT_OUTPUT_PROPERTIES = {
     filePath: { type: 'string', description: "Sandboxed absolute path (when outputMode='file')." },
     hex: { type: 'string', description: "The artefact as lowercase hex (when encoding='hex')." },
 } as const;
+
+/** JSON Schema of an artefact attachment carried by a read result (what server.ts puts under `artefact`). */
+export const ARTEFACT_ATTACHMENT_SCHEMA = {
+    type: 'object',
+    additionalProperties: false,
+    description: 'The artefact delivered alongside the report: its facts here, its bytes once as the embedded resource (or the resource_link in file mode).',
+    properties: {
+        ...ARTEFACT_OUTPUT_PROPERTIES,
+        summary: { type: 'object', additionalProperties: true },
+    },
+} as const;

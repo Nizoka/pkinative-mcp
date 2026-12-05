@@ -28,11 +28,13 @@ import {
 } from 'pkinative';
 import { z } from 'zod';
 
+import { tagName } from '../asn1-tags.js';
 import { MAX_PREVIEW_BYTES, MAX_TREE_NODES } from '../caps.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
 import { ToolError } from '../errors.js';
-import { deliveryText, emitArtefact, outputInputProperties, outputShape } from '../output.js';
+import { ARTEFACT_ATTACHMENT_SCHEMA, deliveryText, emitArtefact, outputInputProperties, outputShape } from '../output.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES } from '../parse-context.js';
+import { assertProducibleLabel, MAX_PEM_LABEL_LENGTH, mimeTypeForLabel, PEM_LABEL_PATTERN } from '../pem-labels.js';
 import { guard } from '../pki-errors.js';
 import { LABELS, loadPkiObject, pkiInputSchema, PkiInputSchema, refuseSecretObject } from '../pki-input.js';
 import { PROJECTION_INPUT_PROPERTIES } from '../projection.js';
@@ -40,7 +42,6 @@ import { TIME_VIEW_SCHEMA, timeView } from '../views.js';
 import { toHex, type Wire } from '../wire.js';
 import { defineTool, PROJECTION_NOTE, projectableOutputSchema, READ_ONLY, type ArtefactAttachment } from './_definition.js';
 import { diagnosticCount, parseInput, ParseShape, ProjectionShape, withDiagnostics } from './_shared.js';
-import { ARTEFACT_ATTACHMENT_SCHEMA, MAX_PEM_LABEL_LENGTH, PEM_LABEL_PATTERN, assertProducibleLabel, mimeTypeForLabel } from './convert-pem.js';
 
 export const DECODE_ASN1_NAME = 'decode_asn1';
 
@@ -53,23 +54,6 @@ const NODE_PATH_PATTERN = '^\\d+(\\.\\d+)*$';
 const MAX_NODE_PATH_LENGTH = 256;
 /** Highest `maxPreviewBytes` a call may ask for (the JSON Schema and its Zod twin). */
 const PREVIEW_BYTES_CEILING = 256;
-
-const UNIVERSAL_NAMES: Readonly<Record<number, string>> = {
-    0: 'END OF CONTENTS', 1: 'BOOLEAN', 2: 'INTEGER', 3: 'BIT STRING', 4: 'OCTET STRING', 5: 'NULL', 6: 'OBJECT IDENTIFIER',
-    7: 'ObjectDescriptor', 8: 'EXTERNAL', 9: 'REAL', 10: 'ENUMERATED', 11: 'EMBEDDED PDV', 12: 'UTF8String', 13: 'RELATIVE-OID',
-    14: 'TIME', 16: 'SEQUENCE', 17: 'SET', 18: 'NumericString', 19: 'PrintableString', 20: 'TeletexString', 21: 'VideotexString',
-    22: 'IA5String', 23: 'UTCTime', 24: 'GeneralizedTime', 25: 'GraphicString', 26: 'VisibleString', 27: 'GeneralString',
-    28: 'UniversalString', 29: 'CHARACTER STRING', 30: 'BMPString', 31: 'DATE', 32: 'TIME-OF-DAY', 33: 'DATE-TIME', 34: 'DURATION',
-};
-
-/** `SEQUENCE`, `[0]`, `[APPLICATION 3]`, `[PRIVATE 0]`, `UNIVERSAL 99`. */
-export function tagName(node: Pick<Asn1Node, 'tagClass' | 'tagNumber'>): string {
-    switch (node.tagClass) {
-        case 'universal': return UNIVERSAL_NAMES[node.tagNumber] ?? `UNIVERSAL ${node.tagNumber}`;
-        case 'context': return `[${node.tagNumber}]`;
-        default: return `[${node.tagClass.toUpperCase()} ${node.tagNumber}]`;
-    }
-}
 
 export const DECODE_ASN1_INPUT_SCHEMA = {
     type: 'object',

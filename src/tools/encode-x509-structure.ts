@@ -26,17 +26,17 @@ import {
     encodeSubjectPublicKeyInfo,
     encodeValidity,
     getExtension,
-    parseCertificate,
 } from 'pkinative';
 import { z } from 'zod';
 
+import { loadCertificate } from '../certificates.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
 import { ToolError } from '../errors.js';
 import { parseNameAttribute, parseNameSpec, specError } from '../names.js';
 import { ARTEFACT_OUTPUT_PROPERTIES, emitArtefact, outputInputProperties, outputShape, type OutputResult } from '../output.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES, type ParseContext } from '../parse-context.js';
 import { guard } from '../pki-errors.js';
-import { LABELS, loadPkiObject, PkiInputSchema, SECRET_LABELS, type PkiInputFields } from '../pki-input.js';
+import { PkiInputSchema, SECRET_LABELS, type PkiInputFields } from '../pki-input.js';
 import { ALLOW_SHA1_INPUT_PROPERTY, loadSigner, SIGNER_INPUT_SCHEMA, SignerSchema } from '../signer.js';
 import { loadPublicKey } from '../spki.js';
 import { parseInstant } from '../time.js';
@@ -273,8 +273,7 @@ async function encodeFromSpec(structure: Exclude<X509Structure, 'signature-algor
             if (s['keyId'] !== undefined) {
                 keyId = hexValue(s['keyId'], 'keyId');
             } else {
-                const obj = await loadPkiObject(pkiInputMember(s['issuerCertificate'], 'issuerCertificate'), 'spec issuerCertificate', LABELS.certificate, ctx);
-                const issuer = guard('Cannot read the issuer certificate', () => parseCertificate(obj.der, ctx.options));
+                const issuer = await loadCertificate(pkiInputMember(s['issuerCertificate'], 'issuerCertificate'), 'spec issuerCertificate', 'issuer certificate', ctx);
                 const ski = guard('Cannot read the issuer key identifier', () => getExtension(issuer, 'subjectKeyIdentifier'));
                 keyId = ski !== undefined ? ski.keyIdentifier : computeKeyIdentifier(issuer.subjectPublicKeyInfo.publicKey.bytes);
             }

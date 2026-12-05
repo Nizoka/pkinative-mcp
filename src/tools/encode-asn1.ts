@@ -9,15 +9,15 @@ import { decodeAsn1 } from 'pkinative';
 import { z } from 'zod';
 
 import { ASN1_NODE_SPEC_SCHEMA, encodeSpec } from '../asn1-spec.js';
+import { tagName } from '../asn1-tags.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
 import { ARTEFACT_OUTPUT_PROPERTIES, emitArtefact, outputInputProperties, outputShape, type OutputResult } from '../output.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES } from '../parse-context.js';
+import { assertProducibleLabel, MAX_PEM_LABEL_LENGTH, PEM_LABEL_PATTERN } from '../pem-labels.js';
 import { guard } from '../pki-errors.js';
 import { refuseSecretDer } from '../pki-input.js';
 import { defineTool, WRITES } from './_definition.js';
 import { parseInput, ParseShape, withDiagnostics } from './_shared.js';
-import { assertProducibleLabel, MAX_PEM_LABEL_LENGTH, PEM_LABEL_PATTERN } from './convert-pem.js';
-import { tagName } from './decode-asn1.js';
 
 export const ENCODE_ASN1_NAME = 'encode_asn1';
 

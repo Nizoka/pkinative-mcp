@@ -24,7 +24,7 @@
     }
   },
   "declared": {
-    "tests": 2787,
+    "tests": 2789,
     "coverageStatements": 94,
     "coverageBranches": 90,
     "coverageFunctions": 95,
@@ -67,7 +67,7 @@
     "wrapperRaisedEngineCodes": 6,
     "envVars": 9,
     "examples": 99,
-    "testFiles": 123,
+    "testFiles": 124,
     "samples": 109,
     "corpusEntries": 28,
     "corpusConformant": 23,

@@ -17,6 +17,7 @@ import {
 } from 'pkinative';
 import { z } from 'zod';
 
+import { loadCertificate } from '../certificates.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
 import { ToolError } from '../errors.js';
 import { createParseContext, PARSE_INPUT_PROPERTIES } from '../parse-context.js';
@@ -141,8 +142,7 @@ export async function inspectCertificate(rawInput: unknown): Promise<InspectCert
     }
     let signature: InspectCertificateResult['signature'];
     if (input.issuer !== undefined) {
-        const issuerObj = await loadPkiObject(input.issuer, 'issuer', LABELS.certificate, ctx);
-        const issuer = guard('Cannot read the issuer certificate', () => parseCertificate(issuerObj.der, ctx.options));
+        const issuer = await loadCertificate(input.issuer, 'issuer', 'issuer certificate', ctx);
         const valid = await guardAsync('Cannot verify the signature', () => verifyCertificateSignature(cert, issuer, { requireAlgorithmMatch: input.requireAlgorithmMatch, allowSha1: input.allowSha1 }), UNCHECKABLE_SIGNATURE_REMEDIES);
         signature = { checked: 'issuer', valid, issuerSubject: dn(issuer.subject) };
     } else if (input.checkSelfSignature) {

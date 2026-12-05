@@ -48,7 +48,7 @@ lower-case drive-letter cwd, so run vitest and the gate from PowerShell.
 |---|---|
 | `src/cli.ts`, `src/http.ts`, `src/auth.ts`, `src/server.ts` | Entry, transports, boot-time knobs; handlers, the cache gate, `SERVER_INSTRUCTIONS`, prompts, resources |
 | `src/tools/` | One file per tool (JSON Schema, Zod twin, handler, `defineTool`); `_registry.ts` + `_group-*.ts` hold the catalogue in `tools/list` order |
-| `src/*.ts` | Shared fragments: `pki-input`, `parse-context`, `limits`, `signer`, `trust`, `projection`, `output`, `secrets`, `key-views`, `sandbox`, `caps` |
+| `src/*.ts` | Shared: `pki-input`, `parse-context`, `limits`, `signer`, `trust`, `projection`, `output`, `secrets`, `key-views`, `sandbox`, `caps`, `certificates`, `cms`, `ocsp`, `pem-labels`, `attribute-certificates`, `asn1-tags` |
 | `src/pki-errors.ts`, `src/wrapper-codes.ts` | Every code with its remedy (`src/tools/describe-engine.ts`: the doctrine and the unexposed exports) |
 | `scripts/`, `fuzz/` | gate, samples and baseline, the OpenSSL corpus and validator, tool-shape, build-surface, verify-docs, release-prepare; the fuzz targets |
 | `tests/`, `examples/` | vitest suites, `_`-prefixed helpers, `fixtures/pki/` (TEST-ONLY), `_fixtures/` (pinned shapes, baseline), `interop/`, `tools/`; executable examples |
@@ -84,7 +84,7 @@ Adding or changing a tool touches ALL of these (`verify:docs` fails on a missed 
 ## Counts and versions
 
 38 tools, 7 prompts, 21 wrapper codes, 58 `PKI_*` error codes, 43 `PKI_REASON_*` reasons, 111 `PKI_DIAG_*` diagnostics, 22 engine limits, 9 operator variables,
-99 examples, 2787 tests, 109 samples in the baseline, 23 + 5 corpus entries, 52 fixtures (42 made by OpenSSL, 10 copied from pkinative-cli 1.1.0).
+99 examples, 2789 tests, 109 samples in the baseline, 23 + 5 corpus entries, 52 fixtures (42 made by OpenSSL, 10 copied from pkinative-cli 1.1.0).
 `docs/assets/ecosystem.json` is the source of every count and version: a figure moves only with `npm run verify:docs` afterwards, the `pkinative` pin only with a release note.
 Coverage thresholds: `vitest.config.ts` (94 / 90 / 95 / 94), never lowered.
 Engine pkinative 1.1.0 (`^1.1.0`); Node.js `^22.22.2 || ^24.14.1 || ^25.8.2 || >=26.0.0`.

@@ -10,6 +10,7 @@
 import { addTimeStampToken, addUnsignedAttribute, parseSignedData, parseTimeStampResponse, parseTimeStampToken, verifyTimeStampToken } from 'pkinative';
 import { z } from 'zod';
 
+import { CMS_DER_EXTENSIONS, CMS_MIME_TYPE, CMS_OUTPUT_INPUT_PROPERTIES, CMS_PEM_LABEL, loadSignedData, signerAt } from '../cms.js';
 import { HexSchema, hexSchema } from '../content-input.js';
 import { DIAGNOSTICS_OUTPUT_PROPERTIES, type DiagnosticsReport } from '../diagnostics.js';
 import { ToolError } from '../errors.js';
@@ -22,8 +23,6 @@ import { reasonsView } from '../views.js';
 import { fromHex } from '../wire.js';
 import { defineTool, WRITES } from './_definition.js';
 import { AllowSha1Shape, parseInput, ParseShape, withDiagnostics } from './_shared.js';
-import { loadSignedData, signerAt } from './inspect-cms.js';
-import { CMS_DER_EXTENSIONS, CMS_MIME_TYPE, CMS_OUTPUT_INPUT_PROPERTIES, CMS_PEM_LABEL } from './sign-cms.js';
 
 export const AMEND_CMS_NAME = 'amend_cms';
 
