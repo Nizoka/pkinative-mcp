@@ -382,14 +382,29 @@ describe('requests in flight (the stdio drain at end of input, src/cli.ts)', () 
         await ensureEngineReady();
         expect(inFlightRequests()).toBe(0);
         await expect(whenIdle(10)).resolves.toBe(true);
-        const call = rpc('tools/call', { name: 'verify_certificate_chain', arguments: { leaf: fixtureInput('leaf.crt.pem'), trustAnchors: [fixtureInput('root.crt.pem')], candidates: [fixtureInput('inter.crt.pem')], at: AT } });
-        for (let i = 0; i < 200 && inFlightRequests() === 0; i++) await new Promise<void>((resolve) => setImmediate(resolve));
-        expect(inFlightRequests()).toBe(1);
-        await expect(whenIdle(0)).resolves.toBe(false);
-        const idle = whenIdle(10_000);
-        await call;
-        await expect(idle).resolves.toBe(true);
-        expect(inFlightRequests()).toBe(0);
+        // The test holds the handler open: the outcome never depends on how fast the host runs the engine
+        // (a fast runner finished the real call before whenIdle(0)'s timer fired: macOS, PR #30).
+        const def = toolDefinition('verify_certificate_chain') as { handler: (args: unknown) => Promise<Record<string, unknown>> };
+        const real = def.handler;
+        let release: () => void = () => undefined;
+        const held = new Promise<void>((resolve) => { release = resolve; });
+        const spy = vi.spyOn(def, 'handler').mockImplementation(async (args) => {
+            await held;
+            return real(args);
+        });
+        try {
+            const call = rpc('tools/call', { name: 'verify_certificate_chain', arguments: { leaf: fixtureInput('leaf.crt.pem'), trustAnchors: [fixtureInput('root.crt.pem')], candidates: [fixtureInput('inter.crt.pem')], at: AT } });
+            for (let i = 0; i < 200 && inFlightRequests() === 0; i++) await new Promise<void>((resolve) => setImmediate(resolve));
+            expect(inFlightRequests()).toBe(1);
+            await expect(whenIdle(0)).resolves.toBe(false);
+            const idle = whenIdle(10_000);
+            release();
+            await call;
+            await expect(idle).resolves.toBe(true);
+            expect(inFlightRequests()).toBe(0);
+        } finally {
+            spy.mockRestore();
+        }
     });
 });
 
