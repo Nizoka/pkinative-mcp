@@ -70,6 +70,10 @@ cp node_modules/pkinative/package.json "$manifest/package.json"
 # before it unpacks anything. The project's node_modules is then replaced by
 # the engine's: the bundles need nothing else from it, and the OSS-Fuzz
 # wrapper runs `<project>/node_modules/@jazzer.js/core/dist/cli.js`.
+# Its `overrides` pin a patched transitive package where the engine's own range
+# cannot reach one: tar 8.1.3 under cmake-js (every tar up to 8.0.1 has
+# high-severity advisories). cmake-js only builds the addon from source; the
+# addon ships prebuilt and --ignore-scripts runs no build, so it is never called.
 (cd .clusterfuzzlite/engine && npm ci --ignore-scripts)
 rm -rf node_modules
 mv .clusterfuzzlite/engine/node_modules node_modules

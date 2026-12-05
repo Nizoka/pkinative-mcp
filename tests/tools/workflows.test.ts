@@ -926,10 +926,12 @@ describe('fuzz.yml and .clusterfuzzlite/', () => {
     });
 
     it('keeps Jazzer.js out of the manifest: an isolated package with one exact version and its own lockfile, a base image pinned by digest', () => {
-        const engine = JSON.parse(readText('.clusterfuzzlite', 'engine', 'package.json')) as { private?: boolean; dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
+        const engine = JSON.parse(readText('.clusterfuzzlite', 'engine', 'package.json')) as { private?: boolean; dependencies?: Record<string, string>; devDependencies?: Record<string, string>; overrides?: Record<string, string> };
         expect(engine.private).toBe(true);
         expect(Object.entries(engine.dependencies ?? {})).toEqual([['@jazzer.js/core', expect.stringMatching(/^\d+\.\d+\.\d+$/)]]);
         expect(engine.devDependencies).toBeUndefined();
+        // An override (a patched transitive package, e.g. tar for dependency-review) names one exact version too.
+        for (const [name, version] of Object.entries(engine.overrides ?? {})) expect(version, name).toMatch(/^\d+\.\d+\.\d+$/);
         expect(existsSync(join(ROOT, '.clusterfuzzlite', 'engine', 'package-lock.json'))).toBe(true);
         const manifest = JSON.parse(readText('package.json')) as { dependencies: Record<string, string>; devDependencies?: Record<string, string> };
         for (const name of [...Object.keys(manifest.dependencies), ...Object.keys(manifest.devDependencies ?? {})]) {
