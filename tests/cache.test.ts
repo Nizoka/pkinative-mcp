@@ -1,7 +1,7 @@
 /**
  * Tests for the opt-in content-addressed cache (`src/cache.ts`).
  */
-import { mkdtempSync, rmSync, readdirSync, writeFileSync, statSync, utimesSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, readdirSync, writeFileSync, statSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -95,5 +95,80 @@ describe('cache', () => {
         }
         setCached('toolA', '1.0.0', { input: { certificate: { pem: '' } }, pinnedInstant: null }, { ok: true });
         expect(readdirSync(cacheDir)).toHaveLength(1);
+    });
+});
+
+describe('A3-005: atomic writes, LRU by last access, bounded sweep', () => {
+    const big = (tag: string): { tag: string; pad: string } => ({ tag, pad: 'p'.repeat(400) });
+    /** Write an entry and return its file — found by a directory diff, never by reading (a read moves the access time on NTFS). */
+    const write = (tool: string): string => {
+        const before = new Set(readdirSync(cacheDir));
+        setCached(tool, '1.0.0', { k: tool }, big(tool));
+        const added = readdirSync(cacheDir).filter((f) => !before.has(f));
+        if (added.length !== 1) throw new Error(`expected one new entry, got ${added.length}`);
+        return join(cacheDir, added[0] as string);
+    };
+    const lastUsed = (file: string, secondsAgo: number): void => {
+        utimesSync(file, new Date(Date.now() - secondsAgo * 1000), statSync(file).mtime);
+    };
+
+    it('A3-005: leaves no temporary file behind and writes a whole entry', () => {
+        setCached('toolA', '1.0.0', { n: 1 }, { ok: true });
+        const names = readdirSync(cacheDir);
+        expect(names).toHaveLength(1);
+        expect(names[0]).toMatch(/^[0-9a-f]{64}\.json$/);
+        expect(JSON.parse(readFileSync(join(cacheDir, names[0] as string), 'utf8'))).toMatchObject({ tool: 'toolA', value: { ok: true } });
+    });
+
+    it('A3-005: a hit stamps the access time and keeps the write time (TTL from the write)', () => {
+        setCached('toolA', '1.0.0', { n: 2 }, { ok: true });
+        const file = join(cacheDir, readdirSync(cacheDir)[0] as string);
+        const old = new Date(Date.now() - 600_000);
+        utimesSync(file, old, old);
+        expect(getCached('toolA', '1.0.0', { n: 2 })).toEqual({ ok: true });
+        const s = statSync(file);
+        expect(Math.abs(s.mtimeMs - old.getTime())).toBeLessThan(2_000);
+        expect(s.atimeMs).toBeGreaterThan(old.getTime() + 300_000);
+    });
+
+    it('A3-005: evicts the least recently USED entry first, not the oldest written', () => {
+        _resetForTests({ maxBytes: 1_200 });
+        const first = write('first');
+        const second = write('second');
+        // 'first' was written first but used last: 'second' is the one to go.
+        lastUsed(second, 300);
+        lastUsed(first, 10);
+        write('third');
+        expect(getCached('first', '1.0.0', { k: 'first' })).toEqual(big('first'));
+        expect(getCached('second', '1.0.0', { k: 'second' })).toBeNull();
+        expect(getCached('third', '1.0.0', { k: 'third' })).toEqual(big('third'));
+    });
+
+    it('A3-005: removes a stale temporary file left by a crash, and keeps a fresh one', () => {
+        const stale = join(cacheDir, `${'a'.repeat(64)}.1.deadbeef.tmp`);
+        const fresh = join(cacheDir, `${'b'.repeat(64)}.1.cafebabe.tmp`);
+        writeFileSync(stale, '{"half":');
+        writeFileSync(fresh, '{"half":');
+        const past = new Date(Date.now() - 2 * 3_600_000);
+        utimesSync(stale, past, past);
+        setCached('toolA', '1.0.0', { n: 3 }, { ok: true });
+        const names = readdirSync(cacheDir);
+        expect(names).toContain(`${'b'.repeat(64)}.1.cafebabe.tmp`);
+        expect(names).not.toContain(`${'a'.repeat(64)}.1.deadbeef.tmp`);
+        expect(names.filter((n) => n.endsWith('.json'))).toHaveLength(1);
+    });
+
+    it('A3-005: a secret is seen as deep as the server gate looks (depth 8)', () => {
+        const deep = { a: { b: { c: { d: { e: { f: { password: 'not-for-the-cache' } } } } } } };
+        setCached('toolA', '1.0.0', deep, { leaked: true });
+        expect(readdirSync(cacheDir)).toEqual([]);
+    });
+
+    it('A3-005: recreates the directory when it vanished between two writes', () => {
+        setCached('toolA', '1.0.0', { n: 4 }, { ok: true });
+        rmSync(cacheDir, { recursive: true, force: true });
+        setCached('toolA', '1.0.0', { n: 5 }, { ok: true });
+        setCached('toolA', '1.0.0', { n: 6 }, { ok: true });
+        expect(getCached('toolA', '1.0.0', { n: 6 })).toEqual({ ok: true });
     });
 });

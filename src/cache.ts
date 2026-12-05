@@ -9,11 +9,13 @@
  * Design:
  *   - Key = SHA-256 of canonical JSON `{ tool, apiVersion, input }`.
  *   - Stored entries are JSON files (`<key>.json`) of the form
- *     `{ tool, apiVersion, createdAt, value }` plus an `.lock` discipline
- *     of last-modified time (mtime) used by the LRU eviction sweep.
- *   - TTL: 1 hour (3600 s) per entry.
- *   - Cap: 256 MiB across all `<key>.json` files combined; LRU eviction
- *     by mtime runs whenever a `set` would push the dir past the cap.
+ *     `{ tool, apiVersion, createdAt, value }`, written to a temporary file
+ *     and renamed into place (a reader or a crash never sees half an entry).
+ *   - TTL: 1 hour (3600 s) per entry, counted from the write (mtime).
+ *   - Cap: 256 MiB across all `<key>.json` files combined; least recently
+ *     USED first: a hit stamps the entry's access time (atime), the sweep
+ *     evicts by it. The sweep runs when a running total of the writes passes
+ *     the cap (and every 256 writes, to re-measure), not on every write.
  *   - Outputs that write to the sandbox (outputMode='file') are NOT cached,
  *     because the produced filesystem side-effect is part of the contract.
  *   - The cache is purely local; no PII is hashed into the key besides the
@@ -22,8 +24,8 @@
  * Failure model: every IO error degrades to a transparent miss. The cache MUST
  * never throw an error visible to the MCP client.
  */
-import { createHash } from 'node:crypto';
-import { closeSync, fstatSync, mkdirSync, openSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { createHash, randomBytes } from 'node:crypto';
+import { closeSync, fstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { CACHE_MAX_BYTES, CACHE_TTL_SECONDS } from './caps.js';
@@ -31,7 +33,10 @@ import { carriesSecret } from './secrets.js';
 
 const ENV_VAR = 'PKINATIVE_MCP_CACHE_DIR';
 const TTL_SECONDS = CACHE_TTL_SECONDS;
-const MAX_BYTES = CACHE_MAX_BYTES;
+/** Writes between two full re-measurements of the directory (A3-005). */
+const RESCAN_EVERY_WRITES = 256;
+
+let maxBytes = CACHE_MAX_BYTES;
 
 interface CacheEntry<V> {
     readonly tool: string;
@@ -41,13 +46,19 @@ interface CacheEntry<V> {
 }
 
 let warned = false;
+/** The directory created once (A3-005): no mkdir per call while the env value is unchanged. */
+let ensuredDir: string | null = null;
+/** The running size of the cache directory since the last measurement. */
+let tally: { dir: string; bytes: number; writes: number } | null = null;
 
 function getCacheDir(): string | null {
     const raw = process.env[ENV_VAR];
     if (raw === undefined || raw === '') return null;
     const resolved = resolve(raw);
+    if (resolved === ensuredDir) return resolved;
     try {
         mkdirSync(resolved, { recursive: true }); // idempotent: no existence check before it
+        ensuredDir = resolved;
         return resolved;
         /* v8 ignore next 7 */
     } catch (err) {
@@ -80,7 +91,8 @@ function canonicalize(input: unknown): string {
  * key — a content address, not a password hash — can never be derived from one.
  */
 function holdsSecret(value: unknown, depth = 0): boolean {
-    if (depth > 4 || value === null || typeof value !== 'object') return false;
+    // Depth 8, as deep as the gate of src/server.ts looks (isPathInput, hasVolatileValue).
+    if (depth > 8 || value === null || typeof value !== 'object') return false;
     if (Array.isArray(value)) return value.some((v) => holdsSecret(v, depth + 1));
     if (carriesSecret(value)) return true;
     return Object.values(value as Record<string, unknown>).some((v) => holdsSecret(v, depth + 1));
@@ -109,12 +121,16 @@ export function getCached<V>(tool: string, apiVersion: string, input: unknown): 
     }
     let expired = false;
     try {
-        const ageSeconds = (Date.now() - fstatSync(fd).mtimeMs) / 1000;
+        const written = fstatSync(fd).mtime;
+        const ageSeconds = (Date.now() - written.getTime()) / 1000;
         if (ageSeconds > TTL_SECONDS) {
             expired = true;
             return null;
         }
         const parsed = JSON.parse(readFileSync(fd, 'utf8')) as CacheEntry<V>;
+        // LRU (A3-005): the access time records the hit, the write time (TTL) is kept.
+        // By path: a handle opened for reading may not set times on Windows.
+        try { utimesSync(file, new Date(), written); } catch { /* a read-only cache still serves */ }
         return parsed.value;
         /* v8 ignore next 3 */
     } catch {
@@ -134,29 +150,55 @@ export function setCached<V>(tool: string, apiVersion: string, input: unknown, v
     const key = computeKey(tool, apiVersion, input);
     const file = join(dir, `${key}.json`);
     const entry: CacheEntry<V> = { tool, apiVersion, createdAt: Date.now(), value };
+    const body = JSON.stringify(entry);
+    // Atomic (A3-005): a temporary name, then one rename onto the entry.
+    const temp = join(dir, `${key}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`);
     try {
-        writeFileSync(file, JSON.stringify(entry), 'utf8');
-        enforceCapacity(dir);
-        /* v8 ignore next 3 */
+        writeFileSync(temp, body, { encoding: 'utf8', flag: 'wx' });
+        renameSync(temp, file);
+        noteWrite(dir, Buffer.byteLength(body));
+        /* v8 ignore next 4 -- a vanished directory or a file held open on Windows: a miss, nothing left behind. */
     } catch {
-        // swallow
+        try { unlinkSync(temp); } catch { /* not written */ }
+        ensuredDir = null;
     }
 }
 
-/** Evict oldest entries (by mtime) until total dir size <= MAX_BYTES. */
-function enforceCapacity(dir: string): void {
+/** Count a write; sweep when the running total passes the cap or the count asks for a re-measurement. */
+function noteWrite(dir: string, bytes: number): void {
+    if (tally === null || tally.dir !== dir || tally.writes >= RESCAN_EVERY_WRITES) {
+        tally = { dir, bytes: enforceCapacity(dir), writes: 0 };
+        return;
+    }
+    tally.bytes += bytes;
+    tally.writes += 1;
+    if (tally.bytes > maxBytes) tally = { dir, bytes: enforceCapacity(dir), writes: 0 };
+}
+
+/** Evict least recently used entries (by atime) until the directory holds at most the cap; returns what is left. Stale temporary files go too. */
+function enforceCapacity(dir: string): number {
+    let total = 0;
     try {
-        const files = readdirSync(dir)
-            .filter((f) => f.endsWith('.json'))
-            .map((f) => {
-                const full = join(dir, f);
+        const now = Date.now();
+        const entries: Array<{ full: string; size: number; used: number }> = [];
+        for (const name of readdirSync(dir)) {
+            const full = join(dir, name);
+            try {
                 const s = statSync(full);
-                return { full, size: s.size, mtime: s.mtimeMs };
-            })
-            .sort((a, b) => a.mtime - b.mtime);
-        let total = files.reduce((sum, e) => sum + e.size, 0);
-        for (const entry of files) {
-            if (total <= MAX_BYTES) break;
+                if (name.endsWith('.tmp')) {
+                    if ((now - s.mtimeMs) / 1000 > TTL_SECONDS) unlinkSync(full);
+                } else if (name.endsWith('.json')) {
+                    entries.push({ full, size: s.size, used: s.atimeMs });
+                }
+                /* v8 ignore next 3 -- an entry racing another process's eviction. */
+            } catch {
+                // gone already
+            }
+        }
+        entries.sort((a, b) => a.used - b.used);
+        total = entries.reduce((sum, e) => sum + e.size, 0);
+        for (const entry of entries) {
+            if (total <= maxBytes) break;
             try {
                 unlinkSync(entry.full);
                 total -= entry.size;
@@ -169,9 +211,13 @@ function enforceCapacity(dir: string): void {
     } catch {
         // ignore
     }
+    return total;
 }
 
-/** Test-only: reset the warned flag so test suites can re-trigger the warning path. */
-export function _resetForTests(): void {
+/** Test-only: reset the module state (warning, memoised directory, running total) and, optionally, lower the cap. */
+export function _resetForTests(opts?: { readonly maxBytes?: number }): void {
     warned = false;
+    ensuredDir = null;
+    tally = null;
+    maxBytes = opts?.maxBytes ?? CACHE_MAX_BYTES;
 }
