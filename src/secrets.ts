@@ -11,7 +11,9 @@
  * The value is never written to stdout, stderr, a message, `ToolError.data`,
  * a cache key or a log. As a last line of defence, every error result is
  * scrubbed at the boundary (`callToolDirect`) with `redactDeep` over the
- * secrets of the call (`secretsIn`): its message, its text and its data.
+ * password inputs of the call (`secretsIn`): its message, its text and its
+ * data. The operator password is NOT scrubbed: no code path puts it in a
+ * message, and a `[REDACTED]` mark over known text would reveal it.
  */
 import { z } from 'zod';
 
@@ -74,24 +76,18 @@ export function redact(text: string, secrets: readonly (string | undefined)[]): 
 }
 
 /**
- * The operator password, when set: the same channel {@link resolvePassword}
- * reads on each call, so the error boundary scrubs what the handler could use.
+ * The password inputs of one call: `password` (top level or inside `signer`).
+ * Empty values are dropped. The operator's `PKINATIVE_MCP_PASSWORD` is left out
+ * on purpose: it never reaches a message, and scrubbing it would be an oracle.
  */
-export function operatorPassword(env: NodeJS.ProcessEnv = process.env): string | undefined {
-    const value = env[PASSWORD_ENV];
-    return value === undefined || value === '' ? undefined : value;
-}
-
-/**
- * The secrets in scope for one call: the `password` input (top level or inside
- * `signer`), plus the operator password when the caller passes it (only for a
- * tool that can use it: an unrelated error is never rewritten). Empty values are dropped.
- */
-export function secretsIn(input: unknown, operatorSecret?: string): string[] {
+export function secretsIn(input: unknown): string[] {
     const raw = isRecord(input) ? input : {};
     const signer = isRecord(raw['signer']) ? raw['signer'] : {};
-    return [raw['password'], signer['password'], operatorSecret].filter((s): s is string => typeof s === 'string' && s.length > 0);
+    return [raw['password'], signer['password']].filter((s): s is string => typeof s === 'string' && s.length > 0);
 }
+
+/** Error-data fields that hold a word of a closed vocabulary (a code, a class): never rewritten, a password cannot hide in them. */
+const CODE_FIELDS: ReadonlySet<string> = new Set(['code', 'errorClass', 'engineError']);
 
 /** Depth of the walk of {@link redactDeep}: the error data the server builds is shallow. */
 const REDACT_DEPTH = 8;
@@ -110,7 +106,7 @@ export function redactDeep<T>(value: T, secrets: readonly string[], depth = 0): 
     if (Array.isArray(value)) return value.map((v: unknown) => redactDeep(v, secrets, depth + 1)) as T;
     const proto = Object.getPrototypeOf(value) as unknown;
     if (proto !== Object.prototype && proto !== null) return value;
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, redactDeep(v, secrets, depth + 1)])) as T;
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, CODE_FIELDS.has(k) ? v : redactDeep(v, secrets, depth + 1)])) as T;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

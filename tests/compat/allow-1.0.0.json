@@ -292,6 +292,22 @@
       "tests": [
         "inspect_pkcs12 definition is a read-only, cacheable read tool with two examples"
       ]
+    },
+    {
+      "pattern": "tests/compute-fingerprint.test.ts",
+      "kind": "behaviour",
+      "reason": "Audit round 4, final verifier: compute_fingerprint and convert_pem accept any PEM, a private key included, so they are no longer cacheable (a hash or a PEM decode is cheaper than a cache read); declared in release-notes/v1.1.0.md (Security).",
+      "tests": [
+        "compute_fingerprint definition is read-only, cacheable, with two validating examples"
+      ]
+    },
+    {
+      "pattern": "tests/convert-pem.test.ts",
+      "kind": "behaviour",
+      "reason": "Audit round 4, final verifier: compute_fingerprint and convert_pem accept any PEM, a private key included, so they are no longer cacheable (a hash or a PEM decode is cheaper than a cache read); declared in release-notes/v1.1.0.md (Security).",
+      "tests": [
+        "convert_pem definition is a read tool with an artefact attachment, WRITES annotations, cacheable, two examples"
+      ]
     }
   ]
 }

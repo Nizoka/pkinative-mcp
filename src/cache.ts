@@ -93,8 +93,10 @@ function canonicalize(input: unknown): string {
  * True when a secret (a `password`, a `signer`) sits anywhere in the cache
  * input, at any depth the server wraps it (`{ input, pinnedInstant }`). The
  * cache gate of src/server.ts (`isCacheable`) already refuses such a call;
- * this is the local invariant of the key: a secret is never hashed, so the
- * key — a content address, not a password hash — can never be derived from one.
+ * this is the local invariant of the key: a password or a signer is never
+ * hashed, so the key — a content address, not a password hash — can never be
+ * derived from one. A tool whose input can BE key material (a key, a PKCS#12,
+ * any PEM) is `cacheable: false`, so its input never reaches this module.
  */
 function holdsSecret(value: unknown): boolean {
     // As deep as the gate of src/server.ts looks (isPathInput, hasVolatileValue): one walk, src/walk.ts.

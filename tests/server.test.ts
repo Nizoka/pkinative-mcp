@@ -413,26 +413,25 @@ describe('audit round 4, finding 2: the error boundary scrubs the secrets of the
         assertResultClean(r);
     });
 
-    it('redacts the signer password and PKINATIVE_MCP_PASSWORD from an escaped error (ENGINE_ERROR)', async () => {
+    it('redacts the signer password from an escaped error (ENGINE_ERROR)', async () => {
         failWith('sign_cms', new Error(`boom ${PASSWORD}`));
         const signed = await callToolDirect('sign_cms', { signer: { password: PASSWORD } });
         expect((signed._meta?.['error'] as { code: string }).code).toBe('ENGINE_ERROR');
         assertResultClean(signed);
-        vi.stubEnv(PASSWORD_ENV, PASSWORD);
-        failWith('inspect_pkcs12', new Error(`boom ${PASSWORD}`));
-        const opened = await callToolDirect('inspect_pkcs12', { pkcs12: fixtureInput('leaf.p12') });
-        expect((opened._meta?.['error'] as { code: string }).code).toBe('ENGINE_ERROR');
-        assertResultClean(opened);
     });
 
-    it('never rewrites the error of a tool that takes no password, and finds the stack remedy on the raw message', async () => {
-        vi.stubEnv(PASSWORD_ENV, 'stack');
-        failWith('decode_asn1', new RangeError('Maximum call stack size exceeded'));
-        const unrelated = await callToolDirect('decode_asn1', { input: { derBase64: 'MAA=' } });
-        expect((unrelated._meta?.['error'] as { message: string }).message).toBe('Maximum call stack size exceeded');
+    it('never scrubs the operator password: a [REDACTED] mark over known text would reveal it', async () => {
+        vi.stubEnv(PASSWORD_ENV, 'password');
+        failWith('inspect_private_key', new ToolError('PKI_CRYPTO_DECRYPTION_FAILED', 'check the password', { errorClass: 'crypto', remedy: 'check the password' }));
+        const r = await callToolDirect('inspect_private_key', { key: fixtureInput('leaf.key.enc.pem'), tryImport: true, keyType: 'ec-p256' });
+        expect(JSON.stringify(r)).not.toContain('[REDACTED]');
+        expect((r._meta?.['error'] as { data: { remedy: string } }).data.remedy).toBe('check the password');
+    });
+
+    it('finds the call-stack remedy on the raw message, before any redaction', async () => {
         failWith('inspect_private_key', new RangeError('Maximum call stack size exceeded'));
-        const keyed = await callToolDirect('inspect_private_key', { key: fixtureInput('leaf.key.pem') });
-        const error = keyed._meta?.['error'] as { message: string; data: { remedy?: string } };
+        const r = await callToolDirect('inspect_private_key', { key: fixtureInput('leaf.key.pem'), password: 'stack' });
+        const error = r._meta?.['error'] as { message: string; data: { remedy?: string } };
         expect(error.message).toBe('Maximum call [REDACTED] size exceeded');
         expect(error.data.remedy).toMatch(/limits\.maxDepth/);
     });

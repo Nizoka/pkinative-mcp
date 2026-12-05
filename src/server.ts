@@ -33,7 +33,7 @@ import type { OutputResult } from './output.js';
 import { isPathInput } from './pki-input.js';
 import { readFields, readVerbosity, selectFields } from './projection.js';
 import { listResources, listResourceTemplates, readResource, resourceLinkForPath } from './resources.js';
-import { carriesSecret, operatorPassword, PASSWORD_ENV, redact, redactDeep, secretsIn } from './secrets.js';
+import { carriesSecret, PASSWORD_ENV, redact, redactDeep, secretsIn } from './secrets.js';
 import { isClockDependent, readPinnedInstant } from './time.js';
 import { someNode } from './walk.js';
 import { PKINATIVE_MCP_VERSION, TOOL_API_VERSION } from './version.js';
@@ -473,7 +473,7 @@ export async function callToolDirect(name: string, args: unknown): Promise<CallT
         }
         return dispatchOutput(output, tool, input);
     } catch (err) {
-        return buildErrorResult(err, name, secretsIn(args, acceptsPassword(tool) ? operatorPassword() : undefined));
+        return buildErrorResult(err, name, secretsIn(args));
     }
 }
 

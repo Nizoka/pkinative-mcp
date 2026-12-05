@@ -137,7 +137,7 @@ export const COMPUTE_FINGERPRINT_TOOL = defineTool<ComputeFingerprintResult>({
     rawOutputSchema: COMPUTE_FINGERPRINT_OUTPUT_SCHEMA,
     outputSchema: projectableOutputSchema(COMPUTE_FINGERPRINT_OUTPUT_SCHEMA, COMPUTE_FINGERPRINT_SUMMARY_PROPERTIES, `The digest, formatted and as hex.${PROJECTION_NOTE}`),
     annotations: READ_ONLY,
-    cacheable: true,
+    cacheable: false, // any PEM is accepted, a private key included (round 4): never hashed into a cache key; a hash is cheaper than a cache read
     examples: [
         { title: 'SHA-256 fingerprint of a certificate in the sandbox', input: { input: { path: 'fixtures/leaf.crt.pem' } } },
         { title: 'The RFC 5280 key identifier of a CSR public key', input: { input: { path: 'fixtures/leaf.csr.pem' }, mode: 'key-id', fields: ['formatted', 'from'] } },

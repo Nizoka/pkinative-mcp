@@ -256,4 +256,17 @@ describe('audit round 4, finding 1: key material never reaches the cache', () =>
         }
         expect(cachedFiles()).toHaveLength(0);
     });
+
+    it('the tools that take any PEM (compute_fingerprint, convert_pem) are never cacheable: a PRIVATE KEY given to them writes no entry', async () => {
+        for (const name of ['compute_fingerprint', 'convert_pem']) expect(toolDefinition(name)?.cacheable, name).toBe(false);
+        for (const [tool, args] of [
+            ['compute_fingerprint', { input: fixtureInput('leaf.key.pem') }],
+            ['convert_pem', { mode: 'decode', input: fixtureInput('leaf.key.pem') }],
+        ] as const) {
+            const r = await callToolDirect(tool, args);
+            assertResultClean(r);
+            expect(cachedFlag(await callToolDirect(tool, args)), tool).toBeUndefined();
+        }
+        expect(cachedFiles()).toHaveLength(0);
+    });
 });

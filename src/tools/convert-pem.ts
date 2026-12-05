@@ -243,7 +243,7 @@ export const CONVERT_PEM_TOOL = defineTool<ConvertPemResult>({
     rawOutputSchema: CONVERT_PEM_OUTPUT_SCHEMA,
     outputSchema: projectableOutputSchema(CONVERT_PEM_OUTPUT_SCHEMA, CONVERT_PEM_SUMMARY_PROPERTIES, `The blocks of a PEM text (decode) or the PEM artefact facts (encode).${PROJECTION_NOTE}`),
     annotations: WRITES,
-    cacheable: true,
+    cacheable: false, // any PEM is accepted, a private key included (round 4): never hashed into a cache key; decoding is cheaper than a cache read
     examples: [
         { title: 'The blocks of a PEM file in the sandbox', input: { mode: 'decode', input: { path: 'fixtures/inter.crt.pem' }, verbosity: 'summary' } },
         { title: 'Wrap a DER certificate into PEM', input: { mode: 'encode', input: { path: 'fixtures/leaf.crt.der' }, label: 'CERTIFICATE' } },

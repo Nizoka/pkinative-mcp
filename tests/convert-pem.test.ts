@@ -272,10 +272,10 @@ describe('convert_pem', () => {
     });
 
     describe('definition', () => {
-        it('is a read tool with an artefact attachment, WRITES annotations, cacheable, two examples', () => {
+        it('is a read tool with an artefact attachment, WRITES annotations, never cacheable (any PEM, a private key included), two examples', () => {
             expect(CONVERT_PEM_TOOL.kind).toBe('read');
             expect(CONVERT_PEM_TOOL.annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });
-            expect(CONVERT_PEM_TOOL.cacheable).toBe(true);
+            expect(CONVERT_PEM_TOOL.cacheable).toBe(false);
             expect(CONVERT_PEM_TOOL.examples?.length).toBe(2);
         });
     });

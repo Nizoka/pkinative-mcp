@@ -86,7 +86,8 @@ a wrong one is `PKI_CRYPTO_DECRYPTION_FAILED` on an encrypted key or SafeContent
 nothing decrypted. The value is never echoed, logged, written to a cache key or a cache file
 (a call carrying a password is never cached, nor any password-accepting tool while the
 variable is set; `inspect_private_key`, `inspect_pkcs12` and `open_pkcs12` are never cached at
-all, since an unencrypted key is a secret without a password). A tool that does not open a key does not accept a `password` at all.
+all, since an unencrypted key is a secret without a password, nor are `compute_fingerprint`
+and `convert_pem`, which accept a private key PEM). A tool that does not open a key does not accept a `password` at all.
 
 ## Doctrine: what is refused, and the remedy
 

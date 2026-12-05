@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { MAX_PASSWORD_BYTES } from '../src/caps.js';
 import { ToolError } from '../src/errors.js';
-import { carriesSecret, PASSWORD_ENV, PASSWORD_INPUT_PROPERTY, PasswordSchema, operatorPassword, redact, redactDeep, resolvePassword, secretRequired, secretsIn } from '../src/secrets.js';
+import { carriesSecret, PASSWORD_ENV, PASSWORD_INPUT_PROPERTY, PasswordSchema, redact, redactDeep, resolvePassword, secretRequired, secretsIn } from '../src/secrets.js';
 import { PASSWORD } from './_pki-fixtures.js';
 
 function thrown(fn: () => unknown): ToolError {
@@ -90,18 +90,17 @@ describe('redact', () => {
 });
 
 describe('secretsIn / redactDeep (the error boundary of callToolDirect)', () => {
-    it('collects the password input, the signer password and the operator password it is given, and nothing else', () => {
+    it('collects the password input and the signer password, and nothing else', () => {
         expect(secretsIn({ password: 'a1', signer: { password: 'b2' } })).toEqual(['a1', 'b2']);
-        expect(secretsIn({ password: '' }, 'c3')).toEqual(['c3']);
+        expect(secretsIn({ password: '' })).toEqual([]);
         expect(secretsIn({ nested: { password: 'x' }, signer: 'y', password: 1 })).toEqual([]);
         expect(secretsIn(null)).toEqual([]);
-        expect(secretsIn('password', '')).toEqual([]);
+        expect(secretsIn('password')).toEqual([]);
     });
 
-    it('operatorPassword reads PKINATIVE_MCP_PASSWORD, empty meaning unset', () => {
-        expect(operatorPassword({ [PASSWORD_ENV]: 'c3' })).toBe('c3');
-        expect(operatorPassword({ [PASSWORD_ENV]: '' })).toBeUndefined();
-        expect(operatorPassword({})).toBeUndefined();
+    it('never rewrites a code field (code, errorClass, engineError): a closed vocabulary hides no password', () => {
+        expect(redactDeep({ errorClass: 'internal', engineError: 'internal', code: 'internal', remedy: 'internal x' }, ['internal']))
+            .toEqual({ errorClass: 'internal', engineError: 'internal', code: 'internal', remedy: '[REDACTED] x' });
     });
 
     it('scrubs every string of plain data, and returns the very value when no secret is in scope', () => {
