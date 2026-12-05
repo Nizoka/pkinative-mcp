@@ -24,7 +24,7 @@ bumps. ROADMAP items delivered: the whole "v1.1.0" entry.
 
 Counts (`docs/assets/ecosystem.json`): 34 → 38 tools, 7 prompts, 21 wrapper codes, 9 operator variables unchanged;
 examples 89 → 95; samples in the baseline 98 → 105; conformance corpus 23 + 5 entries unchanged; fixtures 42 → 52;
-tests 2381 → 2781 across 111 → 123 files.
+tests 2381 → 2796 across 111 → 124 files.
 
 ## What changed
 
@@ -70,14 +70,14 @@ What actually ran on the release branch (Windows 11, Node.js 22.23.2, OpenSSL 4.
 | Command | Result |
 |---|---|
 | `npx tsx scripts/gate.ts --ci --require-all` | 16 steps passed, 0 skipped, 0 failed (typecheck:all, lint, code-tables, build, dist-check, dist-probe, smoke, verify:tool-shape, server-json, test:generate, test:coverage, verify:docs, verify:samples, corpus:pki, validate:pki, interop), with `PKINATIVE_INTEROP_REQUIRED=1` |
-| `npm run test:coverage` — tests | 2781 tests across 123 files (16 skipped: the nine documentation-only examples, the CI-only build guards, the two read-buffer boundary cases and the certificate linters of the publish profile) |
-| `npm run test:coverage` — coverage | 97.85 % statements / 91.44 % branches / 98.52 % functions / 98.44 % lines (thresholds 94 / 90 / 95 / 94) |
+| `npm run test:coverage` — tests | 2796 tests across 124 files (16 skipped: the nine documentation-only examples, the CI-only build guards, the two read-buffer boundary cases and the certificate linters of the publish profile) |
+| `npm run test:coverage` — coverage | 97.8 % statements on the final run (round 4); every threshold met (94 / 90 / 95 / 94) |
 | `npm run build && npm run test:generate && npm run verify:samples` | 109 samples match the baseline (13 byte-exact, 2 tbs, 94 semantic) |
 | `npm run corpus:pki && npm run validate:pki` | 23 PASS, 5 REFUSED, 0 FAIL, 0 XPASS, 0 SKIP (57 engine checks, 30 OpenSSL checks) — OpenSSL 4.0.0 |
 | `npm run test:interop` | 59 passed — OpenSSL 4.0.0 |
 | `npx tsx scripts/tool-shape.ts --check` | tools/list 440,850 bytes, instructions 6,161 bytes, matches the pinned shape |
 | `npm run verify:docs` | 31 rules over 39 documents, 0 errors |
-| `npm run compat:previous` | the 1.0.0 suite against the current sources: 95 files, 1889 passed, 73 excluded; every exclusion named with its reason in `tests/compat/allow-1.0.0.json` |
+| `npm run compat:previous` | the 1.0.0 suite against the current sources: 95 files, 1876 passed, 94 skipped (round 4 included); every exclusion named with its reason in `tests/compat/allow-1.0.0.json` |
 | `npm audit --audit-level=high` | found 0 vulnerabilities (after the lockfile bump of `cross-spawn`, development-only through `eslint`) |
 | Built server (`node dist/cli.js`) | stdio and Streamable HTTP, MCP 2026-07-28 and the legacy `initialize`: 38 tools, version 1.1.0, the four new tools, `strict`, a hex artefact, `describe_engine`, 401 without the token, 403 on a foreign origin, stdout carrying JSON-RPC frames only |
 | The repository launcher (`.mcp.json` → `scripts/mcp-dev.mjs`) | `initialize` and `tools/list` answered: 38 tools, 440,850 bytes |
@@ -90,6 +90,26 @@ Independent audit: two independent auditors with a fresh context (A: security, h
 - Minors and nits fixed: the `security-events` sentence, the macOS `harden-runner` sentences, the sponsorship line of ROADMAP.md, remedies for a structure handed to the wrong reader, the Node.js version in the cache namespace, a test for `PKI_DIAG_OCSP_NONCE_LENGTH`, the audit skill's figures and recipe, `llms.txt`, the instructions' artefact sentence.
 - Left open, on the roadmap: `.claude/hooks/guard.mjs` does not catch every spelling of a push, a tag or a publication (unchanged since 1.0.0; `node -e *` stays allow-listed and is the maintainer's call); the stdio server does not drain in-flight calls when stdin closes (unchanged since 1.0.0); twelve of the fourteen new diagnostics are reached by no fixture (declared one by one in `tests/diagnostics-inventory.test.ts`). The keyword `zero-dependency` is kept as the family convention: it describes the engine.
 - Not verifiable on this host: a positive ML-DSA verdict (Node.js 22 here; `ci (26)` and Node.js 24.7+ cover it), the remote-only checks (zizmor, actionlint, `reuse lint`, `dependency-review`, the fuzzing image).
+
+Audit round 4 (2026-12-05): an outside audit (GO, 2 Low, 1 Info), then a Clean Code pass, then an independent verifier with a fresh context who ran three passes (NO-GO, NO-GO, GO) until every claim matched the code.
+
+- Finding 1, confirmed and widened: a private key could enter the SHA-256 that names a cache file (never a key byte in the file). `inspect_private_key`, `inspect_pkcs12`, `compute_fingerprint` and `convert_pem` are no longer cacheable. `src/cache.ts` refuses any inline input that holds private-key material (a PEM bundle with a key block, a key in DER, base64 or hex, in any slot). An input nested deeper than the walk of the gates is never cached (fail closed).
+- Finding 2, confirmed: `redact` ran in `parseInput` only. Every error result is now scrubbed of the call's password inputs in its message, its text and `_meta.error.data`, with the code fields untouched. The operator password is never scrubbed: a `[REDACTED]` mark over known text revealed a weak one (found by the verifier).
+- Found by the verifier, present since 1.0.0: `encode_asn1` echoed a key wrapped in a SEQUENCE or an OCTET STRING, and `encode_x509_structure` checked nothing. Both now refuse key material anywhere in what they produce (`SECURITY_VIOLATION`).
+- Finding 3 (Info, `limits.maxDepth` without an operator ceiling): by design. A stack overflow is `ENGINE_ERROR` with the remedy (A2-044).
+- Clean Code tier A, with no change to any response, message or schema:
+  - tool modules no longer import each other: 34 import lines before, 0 after, held by `tests/architecture.test.ts`;
+  - helpers are shared through domain modules;
+  - one bounded walker serves the cache gates;
+  - `loadCertificate` replaces 19 load-then-parse pairs;
+  - repeated bounds are named constants;
+  - an ESLint ratchet caps depth 4, params 5, complexity 27 and 119 lines.
+- Tier B is on ROADMAP Next. Kept by design: the JSON Schema / Zod twins, the codes at the boundary, the deliberate silent `catch`, the audit ids in comments.
+- `/code-review` (medium) on the round: 6 findings, 5 fixed. The sixth, reading the operator password on each call, is kept, as `resolvePassword` does.
+- `compat:previous` declares 10 more 1.0.0 tests:
+  - 6 import a moved internal helper (kind `tree`): the package exports `.` only, and `dist/index.d.ts` is unchanged;
+  - 4 assert a cacheable flag that moved (kind `behaviour`).
+- Left as a nit, on the roadmap: `create_certificate` and `create_csr` still embed the caller's own bytes from `extensions.raw` and the SKI / AKI hex, even when those bytes are a key. Neither tool is cacheable, and no key the server holds is exposed.
 
 ## API stability
 
