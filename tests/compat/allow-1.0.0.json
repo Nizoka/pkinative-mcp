@@ -242,6 +242,56 @@
         "committed baseline names an example for every entry, and a sidecar entry for every executable example"
       ],
       "reason": "Holds the archived v1.0.0 sample baseline to the examples directory, which is the current one (95 examples, six of them new, one re-pointed at the Ed25519 test root): a test of the repository tree. The current suite holds the current baseline to the same examples."
+    },
+    {
+      "pattern": "tests/build-certificate-path.test.ts",
+      "kind": "tree",
+      "reason": "Audit round 4 (Clean Code, the dependency rule): the 1.0.0 test imports an internal helper or constant from the tool module that held it; it now lives in a shared module (src/certificates.ts, src/asn1-tags.ts, src/ocsp.ts). The package exports \".\" only and dist/index.d.ts is unchanged: no public surface moved, and the current suite covers the same behaviour.",
+      "tests": [
+        "build_certificate_path discovery finds leaf → intermediate → root without checking a signature",
+        "build_certificate_path discovery reports the leaf alone with PKI_REASON_NO_TRUST_ANCHOR when no candidate links to an anchor",
+        "build_certificate_path projection and wire summary keeps the scalars only"
+      ]
+    },
+    {
+      "pattern": "tests/decode-asn1.test.ts",
+      "kind": "tree",
+      "reason": "Audit round 4 (Clean Code, the dependency rule): the 1.0.0 test imports an internal helper or constant from the tool module that held it; it now lives in a shared module (src/certificates.ts, src/asn1-tags.ts, src/ocsp.ts). The package exports \".\" only and dist/index.d.ts is unchanged: no public surface moved, and the current suite covers the same behaviour.",
+      "tests": [
+        "decode_asn1 tree names every tag class and unknown universal tags"
+      ]
+    },
+    {
+      "pattern": "tests/validate-certificate-path.test.ts",
+      "kind": "tree",
+      "reason": "Audit round 4 (Clean Code, the dependency rule): the 1.0.0 test imports an internal helper or constant from the tool module that held it; it now lives in a shared module (src/certificates.ts, src/asn1-tags.ts, src/ocsp.ts). The package exports \".\" only and dist/index.d.ts is unchanged: no public surface moved, and the current suite covers the same behaviour.",
+      "tests": [
+        "validate_certificate_path verdicts checkSignatures:false is a structural verdict that says so"
+      ]
+    },
+    {
+      "pattern": "tests/verify-certificate-chain.test.ts",
+      "kind": "tree",
+      "reason": "Audit round 4 (Clean Code, the dependency rule): the 1.0.0 test imports an internal helper or constant from the tool module that held it; it now lives in a shared module (src/certificates.ts, src/asn1-tags.ts, src/ocsp.ts). The package exports \".\" only and dist/index.d.ts is unchanged: no public surface moved, and the current suite covers the same behaviour.",
+      "tests": [
+        "verify_certificate_chain inputs serverIdentity and nonceBytes helpers"
+      ]
+    },
+    {
+      "pattern": "tests/inspect-private-key.test.ts",
+      "kind": "behaviour",
+      "reason": "Audit round 4, finding 1: inspect_private_key and inspect_pkcs12 are no longer cacheable (their input is key material, encrypted or not); declared in release-notes/v1.1.0.md (Security).",
+      "tests": [
+        "inspect_private_key definition is a read-only, cacheable read tool with two examples"
+      ]
+    },
+    {
+      "pattern": "tests/inspect-pkcs12.test.ts",
+      "kind": "behaviour",
+      "reason": "Audit round 4, finding 1: inspect_private_key and inspect_pkcs12 are no longer cacheable (their input is key material, encrypted or not); declared in release-notes/v1.1.0.md (Security).",
+      "tests": [
+        "inspect_pkcs12 definition is a read-only, cacheable read tool with two examples"
+      ]
     }
   ]
 }
