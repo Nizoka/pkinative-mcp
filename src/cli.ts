@@ -21,7 +21,8 @@
  *           Requests are POST /mcp (2026-07-28 clients send `Mcp-Method` / `Mcp-Name`
  *           headers and the `_meta` envelope; 2025-era clients use `initialize`).
  *           GET/DELETE answer 405 (stateless serving; no SSE resumability).
- *           Bound to 127.0.0.1 only; foreign Host/Origin headers are rejected (403).
+ *           Bound to the loopback only (127.0.0.1, and [::1] where the host has it); foreign
+ *           Host/Origin headers are rejected (403) before any body byte is read.
  *
  * @example Claude Desktop config (stdio)
  * ```json
@@ -82,9 +83,9 @@ async function main(): Promise<void> {
     if (port !== null) {
         // --- HTTP / Streamable HTTP transport ---
         const { createMcpHandler } = await import('@modelcontextprotocol/server');
-        const { guardLoopback, sendWebResponse, toWebRequest, RequestTooLargeError, MAX_REQUEST_BODY_BYTES } = await import('./http.js');
+        const { closeHttpServers, createMcpRequestListener, hardenHttpServer, MAX_REQUEST_BODY_BYTES, SHUTDOWN_GRACE_MS } = await import('./http.js');
         const { createServer: createHttpServer } = await import('node:http');
-        const { guardBearer, readHttpToken } = await import('./auth.js');
+        const { readHttpToken } = await import('./auth.js');
         // Opt-in bearer token (PKINATIVE_MCP_HTTP_TOKEN); a weak value throws before we listen.
         const httpToken = readHttpToken();
 
@@ -93,39 +94,42 @@ async function main(): Promise<void> {
         // A2-045: the SDK's own body bound (4 MiB by default) is raised to the documented 256 MiB envelope.
         const handler = createMcpHandler(factory, { legacy: 'stateless', onerror, maxRequestBodySize: MAX_REQUEST_BODY_BYTES });
         const origin = `http://127.0.0.1:${port}`;
+        // One listener for both loopback addresses: guards before the body, bounded bodies (src/http.ts).
+        const listener = createMcpRequestListener({ handler, origin, httpToken, onerror });
+        const listenOn = (host: string, ipv6Only: boolean): Promise<ReturnType<typeof createHttpServer>> => {
+            const server = createHttpServer(listener);
+            hardenHttpServer(server);
+            return new Promise((resolve, reject) => {
+                server.once('error', reject);
+                server.listen({ port, host, ipv6Only }, () => {
+                    server.off('error', reject);
+                    resolve(server);
+                });
+            });
+        };
 
-        const httpServer = createHttpServer((req, res) => {
-            void (async () => {
-                try {
-                    const path = new URL(req.url ?? '/', origin).pathname;
-                    if (path !== '/mcp') {
-                        res.writeHead(404, { 'Content-Type': 'text/plain' });
-                        res.end('Not Found. MCP endpoint is POST /mcp');
-                        return;
-                    }
-                    const request = await toWebRequest(req, origin, res);
-                    const response = guardLoopback(request) ?? guardBearer(request, httpToken) ?? (await handler.fetch(request));
-                    await sendWebResponse(res, response);
-                } catch (err) {
-                    if (err instanceof RequestTooLargeError) {
-                        if (!res.headersSent) res.writeHead(413, { 'Content-Type': 'text/plain' });
-                        res.end('Payload Too Large');
-                        return;
-                    }
-                    onerror(err instanceof Error ? err : new Error(String(err)));
-                    if (!res.headersSent) {
-                        res.writeHead(500, { 'Content-Type': 'text/plain' });
-                    }
-                    res.end();
-                }
-            })();
-        });
+        const servers = [await listenOn('127.0.0.1', false)];
+        // `localhost` resolves to ::1 first on many hosts: listen there too, best effort (IPv4 stays the contract).
+        try {
+            servers.push(await listenOn('::1', true));
+        } catch (err) {
+            const code = (err as NodeJS.ErrnoException).code ?? 'unknown';
+            log(code === 'EADDRINUSE'
+                ? `[::1]:${port} is held by another process: http://localhost:${port} may reach it — use ${origin}/mcp`
+                : `IPv6 loopback unavailable (${code}): serving ${origin}/mcp only`);
+        }
 
+        let stopping = false;
         const shutdown = async (signal: string): Promise<void> => {
-            log(`received ${signal}, shutting down...`);
+            if (stopping) {
+                log(`received ${signal} again, exiting now`);
+                process.exit(1);
+            }
+            stopping = true;
+            log(`received ${signal}, shutting down (requests in flight get ${SHUTDOWN_GRACE_MS / 1000} s)...`);
             try {
+                await closeHttpServers(servers);
                 await handler.close();
-                httpServer.close();
             } finally {
                 process.exit(0);
             }
@@ -133,13 +137,8 @@ async function main(): Promise<void> {
         process.on('SIGINT', () => void shutdown('SIGINT'));
         process.on('SIGTERM', () => void shutdown('SIGTERM'));
 
-        await new Promise<void>((resolve, reject) => {
-            httpServer.listen(port, '127.0.0.1', () => {
-                log(`ready (HTTP transport, MCP 2026-07-28 + legacy) on ${origin}/mcp${httpToken !== null ? ' — bearer token required' : ' — no authentication (loopback only)'}`);
-                resolve();
-            });
-            httpServer.once('error', reject);
-        });
+        const where = servers.length > 1 ? `${origin}/mcp and http://[::1]:${port}/mcp` : `${origin}/mcp`;
+        log(`ready (HTTP transport, MCP 2026-07-28 + legacy) on ${where}${httpToken !== null ? ' — bearer token required' : ' — no authentication (loopback only)'}`);
     } else {
         // --- stdio transport (default) ---
         const { serveStdio, StdioServerTransport } = await import('@modelcontextprotocol/server/stdio');
