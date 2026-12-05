@@ -180,7 +180,7 @@ with `PKI_REASON_PKCS12_MAC_MISMATCH` on `open_pkcs12`) and the value is never e
 that does not open a key does not accept a `password` (its presence is `VALIDATION_ERROR`).
 The value never reaches stdout, stderr, a message, `_meta.error.data`, a cache key or a
 log; the needle tests hold it. As a last line of defence, every error result is scrubbed of
-the secrets of its call (the `password` inputs and `PKINATIVE_MCP_PASSWORD`) at the boundary.
+the secrets of its call (the `password` inputs, and `PKINATIVE_MCP_PASSWORD` for a tool that takes a password) at the boundary.
 
 ## 9. Conformant does not mean safe
 

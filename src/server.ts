@@ -33,7 +33,7 @@ import type { OutputResult } from './output.js';
 import { isPathInput } from './pki-input.js';
 import { readFields, readVerbosity, selectFields } from './projection.js';
 import { listResources, listResourceTemplates, readResource, resourceLinkForPath } from './resources.js';
-import { carriesSecret, PASSWORD_ENV, redact, redactDeep, secretsIn } from './secrets.js';
+import { carriesSecret, operatorPassword, PASSWORD_ENV, redact, redactDeep, secretsIn } from './secrets.js';
 import { isClockDependent, readPinnedInstant } from './time.js';
 import { someNode } from './walk.js';
 import { PKINATIVE_MCP_VERSION, TOOL_API_VERSION } from './version.js';
@@ -275,8 +275,9 @@ function buildErrorResult(err: unknown, toolName: string, secrets: readonly stri
     }
     // A2-044: nothing leaves the boundary uncoded — an escaped throw is ENGINE_ERROR with its class and, for an
     // exhausted call stack (a raised limits.maxDepth on a deeply nested input), the remedy.
-    const message = redact(err instanceof Error ? err.message : String(err), secrets);
-    const stack = err instanceof RangeError && /call stack/i.test(message);
+    const raw = err instanceof Error ? err.message : String(err);
+    const stack = err instanceof RangeError && /call stack/i.test(raw);
+    const message = redact(raw, secrets);
     const data = { errorClass: 'internal', ...(stack ? { remedy: 'lower limits.maxDepth (the input nests deeper than this process can walk)' } : {}) };
     return {
         content: [{ type: 'text', text: `${toolName} failed [ENGINE_ERROR]: ${message}` }],
@@ -472,7 +473,7 @@ export async function callToolDirect(name: string, args: unknown): Promise<CallT
         }
         return dispatchOutput(output, tool, input);
     } catch (err) {
-        return buildErrorResult(err, name, secretsIn(args));
+        return buildErrorResult(err, name, secretsIn(args, acceptsPassword(tool) ? operatorPassword() : undefined));
     }
 }
 

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { MAX_PASSWORD_BYTES } from '../src/caps.js';
 import { ToolError } from '../src/errors.js';
-import { carriesSecret, PASSWORD_ENV, PASSWORD_INPUT_PROPERTY, PasswordSchema, redact, redactDeep, resolvePassword, secretRequired, secretsIn } from '../src/secrets.js';
+import { carriesSecret, PASSWORD_ENV, PASSWORD_INPUT_PROPERTY, PasswordSchema, operatorPassword, redact, redactDeep, resolvePassword, secretRequired, secretsIn } from '../src/secrets.js';
 import { PASSWORD } from './_pki-fixtures.js';
 
 function thrown(fn: () => unknown): ToolError {
@@ -90,12 +90,18 @@ describe('redact', () => {
 });
 
 describe('secretsIn / redactDeep (the error boundary of callToolDirect)', () => {
-    it('collects the password input, the signer password and the operator variable, and nothing else', () => {
-        expect(secretsIn({ password: 'a1', signer: { password: 'b2' } }, {})).toEqual(['a1', 'b2']);
-        expect(secretsIn({ password: '' }, { [PASSWORD_ENV]: 'c3' })).toEqual(['c3']);
-        expect(secretsIn({ nested: { password: 'x' }, signer: 'y', password: 1 }, {})).toEqual([]);
-        expect(secretsIn(null, {})).toEqual([]);
-        expect(secretsIn('password', { [PASSWORD_ENV]: '' })).toEqual([]);
+    it('collects the password input, the signer password and the operator password it is given, and nothing else', () => {
+        expect(secretsIn({ password: 'a1', signer: { password: 'b2' } })).toEqual(['a1', 'b2']);
+        expect(secretsIn({ password: '' }, 'c3')).toEqual(['c3']);
+        expect(secretsIn({ nested: { password: 'x' }, signer: 'y', password: 1 })).toEqual([]);
+        expect(secretsIn(null)).toEqual([]);
+        expect(secretsIn('password', '')).toEqual([]);
+    });
+
+    it('operatorPassword reads PKINATIVE_MCP_PASSWORD, empty meaning unset', () => {
+        expect(operatorPassword({ [PASSWORD_ENV]: 'c3' })).toBe('c3');
+        expect(operatorPassword({ [PASSWORD_ENV]: '' })).toBeUndefined();
+        expect(operatorPassword({})).toBeUndefined();
     });
 
     it('scrubs every string of plain data, and returns the very value when no secret is in scope', () => {
@@ -107,10 +113,12 @@ describe('secretsIn / redactDeep (the error boundary of callToolDirect)', () => 
         // Class instances (bytes, dates) are not plain data: kept as they are.
         const bytes = new Uint8Array([1, 2]);
         expect(redactDeep({ bytes }, [PASSWORD]).bytes).toBe(bytes);
-        // Bounded depth: a value nested past the bound is kept as it is, never walked forever.
+        // Bounded depth: past the bound an object is replaced whole, never kept unread (nor walked forever).
         let deep: unknown = PASSWORD;
         for (let i = 0; i < 10; i++) deep = [deep];
-        expect(JSON.stringify(redactDeep(deep, [PASSWORD]))).toContain(PASSWORD);
+        const scrubbed = JSON.stringify(redactDeep(deep, [PASSWORD]));
+        expect(scrubbed).not.toContain(PASSWORD);
+        expect(scrubbed).toContain('[REDACTED]');
     });
 });
 

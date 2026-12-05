@@ -396,7 +396,7 @@ describe('requests in flight (the stdio drain at end of input, src/cli.ts)', () 
 describe('audit round 4, finding 2: the error boundary scrubs the secrets of the call', () => {
     afterEach(() => {
         vi.restoreAllMocks();
-        delete process.env[PASSWORD_ENV];
+        vi.unstubAllEnvs();
     });
 
     function failWith(tool: string, err: unknown): void {
@@ -418,10 +418,22 @@ describe('audit round 4, finding 2: the error boundary scrubs the secrets of the
         const signed = await callToolDirect('sign_cms', { signer: { password: PASSWORD } });
         expect((signed._meta?.['error'] as { code: string }).code).toBe('ENGINE_ERROR');
         assertResultClean(signed);
-        process.env[PASSWORD_ENV] = PASSWORD;
+        vi.stubEnv(PASSWORD_ENV, PASSWORD);
         failWith('inspect_pkcs12', new Error(`boom ${PASSWORD}`));
         const opened = await callToolDirect('inspect_pkcs12', { pkcs12: fixtureInput('leaf.p12') });
         expect((opened._meta?.['error'] as { code: string }).code).toBe('ENGINE_ERROR');
         assertResultClean(opened);
+    });
+
+    it('never rewrites the error of a tool that takes no password, and finds the stack remedy on the raw message', async () => {
+        vi.stubEnv(PASSWORD_ENV, 'stack');
+        failWith('decode_asn1', new RangeError('Maximum call stack size exceeded'));
+        const unrelated = await callToolDirect('decode_asn1', { input: { derBase64: 'MAA=' } });
+        expect((unrelated._meta?.['error'] as { message: string }).message).toBe('Maximum call stack size exceeded');
+        failWith('inspect_private_key', new RangeError('Maximum call stack size exceeded'));
+        const keyed = await callToolDirect('inspect_private_key', { key: fixtureInput('leaf.key.pem') });
+        const error = keyed._meta?.['error'] as { message: string; data: { remedy?: string } };
+        expect(error.message).toBe('Maximum call [REDACTED] size exceeded');
+        expect(error.data.remedy).toMatch(/limits\.maxDepth/);
     });
 });

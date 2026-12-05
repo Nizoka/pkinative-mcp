@@ -74,13 +74,23 @@ export function redact(text: string, secrets: readonly (string | undefined)[]): 
 }
 
 /**
- * The secrets in scope for one call: the `password` input (top level or inside
- * `signer`) and the operator's `PKINATIVE_MCP_PASSWORD`. Empty values are dropped.
+ * The operator password, when set: the same channel {@link resolvePassword}
+ * reads on each call, so the error boundary scrubs what the handler could use.
  */
-export function secretsIn(input: unknown, env: NodeJS.ProcessEnv = process.env): string[] {
+export function operatorPassword(env: NodeJS.ProcessEnv = process.env): string | undefined {
+    const value = env[PASSWORD_ENV];
+    return value === undefined || value === '' ? undefined : value;
+}
+
+/**
+ * The secrets in scope for one call: the `password` input (top level or inside
+ * `signer`), plus the operator password when the caller passes it (only for a
+ * tool that can use it: an unrelated error is never rewritten). Empty values are dropped.
+ */
+export function secretsIn(input: unknown, operatorSecret?: string): string[] {
     const raw = isRecord(input) ? input : {};
     const signer = isRecord(raw['signer']) ? raw['signer'] : {};
-    return [raw['password'], signer['password'], env[PASSWORD_ENV]].filter((s): s is string => typeof s === 'string' && s.length > 0);
+    return [raw['password'], signer['password'], operatorSecret].filter((s): s is string => typeof s === 'string' && s.length > 0);
 }
 
 /** Depth of the walk of {@link redactDeep}: the error data the server builds is shallow. */
@@ -88,13 +98,15 @@ const REDACT_DEPTH = 8;
 
 /**
  * {@link redact} over every string of a plain JSON-like value (arrays and plain
- * objects, bounded depth). With no secret in scope the value is returned as it
- * is, so an error result without a secret leaves byte-identical.
+ * objects). Past {@link REDACT_DEPTH} an object is replaced whole, never kept
+ * unread. With no secret in scope the value is returned as it is, so an error
+ * result without a secret leaves byte-identical.
  */
 export function redactDeep<T>(value: T, secrets: readonly string[], depth = 0): T {
     if (secrets.length === 0) return value;
     if (typeof value === 'string') return redact(value, secrets) as T;
-    if (depth >= REDACT_DEPTH || value === null || typeof value !== 'object') return value;
+    if (value === null || typeof value !== 'object') return value;
+    if (depth >= REDACT_DEPTH) return '[REDACTED]' as T;
     if (Array.isArray(value)) return value.map((v: unknown) => redactDeep(v, secrets, depth + 1)) as T;
     const proto = Object.getPrototypeOf(value) as unknown;
     if (proto !== Object.prototype && proto !== null) return value;

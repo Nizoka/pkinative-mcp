@@ -199,7 +199,7 @@ function noteWrite(dir: string, bytes: number): void {
     if (tally.bytes > maxBytes) tally = { dir, bytes: enforceCapacity(dir), writes: 0, at: now };
 }
 
-/** Evict least recently used entries (by atime) until the directory holds at most the cap; returns what is left. Stale temporary files go too. */
+/** A cache entry as the capacity count sees it: its path, its size and its last use (atime). */
 interface CacheFile { readonly full: string; readonly size: number; readonly used: number }
 
 /**
@@ -219,6 +219,7 @@ function cacheFileFor(dir: string, name: string, now: number): CacheFile | null 
     return null;
 }
 
+/** Evict least recently used entries (by atime) until the directory holds at most the cap; returns what is left. Stale temporary files go too. */
 function enforceCapacity(dir: string): number {
     let total = 0;
     try {
