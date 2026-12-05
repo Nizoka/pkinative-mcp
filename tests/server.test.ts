@@ -4,7 +4,7 @@ import path from 'node:path';
 import { promises as fs } from 'node:fs';
 
 import { PKINATIVE_VERSION } from '../src/engine.js';
-import { callToolDirect, createServer, ensureEngineReady, toolDefinition, toolNames, __serverMetadata, __serverInstructions, __prompts, SERVER_CACHE_HINTS } from '../src/server.js';
+import { callToolDirect, createServer, ensureEngineReady, inFlightRequests, toolDefinition, toolNames, whenIdle, __serverMetadata, __serverInstructions, __prompts, SERVER_CACHE_HINTS } from '../src/server.js';
 import { TOOL_API_VERSION, PKINATIVE_MCP_VERSION } from '../src/version.js';
 import { connectLegacy, McpRpcError } from './_mcp-harness.js';
 import { AT, fixtureInput, fixtureText } from './_pki-fixtures.js';
@@ -368,5 +368,21 @@ describe('token-frugal projection (verbosity / fields) over the wire', () => {
         expect(res.structuredContent).toEqual({});
         expect(res._meta).toMatchObject({ unmatchedFields: ['serialnumber'] });
         expect((res._meta as { availableFields: string[] }).availableFields).toContain('serialNumber');
+    });
+});
+
+describe('requests in flight (the stdio drain at end of input, src/cli.ts)', () => {
+    it('whenIdle resolves true at once when nothing runs, false when a request outlives the bound, true once it ends', async () => {
+        await ensureEngineReady();
+        expect(inFlightRequests()).toBe(0);
+        await expect(whenIdle(10)).resolves.toBe(true);
+        const call = rpc('tools/call', { name: 'verify_certificate_chain', arguments: { leaf: fixtureInput('leaf.crt.pem'), trustAnchors: [fixtureInput('root.crt.pem')], candidates: [fixtureInput('inter.crt.pem')], at: AT } });
+        for (let i = 0; i < 200 && inFlightRequests() === 0; i++) await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(inFlightRequests()).toBe(1);
+        await expect(whenIdle(0)).resolves.toBe(false);
+        const idle = whenIdle(10_000);
+        await call;
+        await expect(idle).resolves.toBe(true);
+        expect(inFlightRequests()).toBe(0);
     });
 });

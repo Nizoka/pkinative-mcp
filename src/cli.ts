@@ -47,8 +47,13 @@ import { isAbsolute } from 'node:path';
 
 import { getCeilings, MAX_INPUT_BYTES_ENV, MAX_KDF_ITERATIONS_ENV, MAX_PATHS_EXPLORED_ENV, STDIO_MAX_FRAME_BYTES } from './caps.js';
 import { PASSWORD_ENV } from './secrets.js';
-import { createServer, ensureEngineReady } from './server.js';
+import { createServer, ensureEngineReady, inFlightRequests, whenIdle } from './server.js';
 import { AT_ENV, formatInstant, readPinnedInstant } from './time.js';
+
+/** How long the stdio server keeps answering requests in flight after its input ended. */
+const STDIO_DRAIN_MS = 60_000;
+/** The same bound after SIGINT / SIGTERM. */
+const STDIO_SIGNAL_GRACE_MS = 5_000;
 
 function log(line: string): void {
     process.stderr.write(`[pkinative-mcp] ${line}\n`);
@@ -147,15 +152,44 @@ async function main(): Promise<void> {
         // transport (exiting the server) on overflow. Our tools legitimately
         // accept far larger inputs (multi-MiB PEM bundles and CMS messages), so
         // raise the cap to the server's own envelope (see STDIO_MAX_FRAME_BYTES).
-        const transport = new StdioServerTransport(process.stdin, process.stdout, { maxBufferSize: STDIO_MAX_FRAME_BYTES });
+        // The transport reads a pass-through, not stdin itself: when the input ends, the
+        // requests already accepted are answered before the transport sees the end
+        // (`node dist/cli.js < requests.jsonl` gets every answer), within a bound.
+        const { PassThrough } = await import('node:stream');
+        const input = new PassThrough();
+        process.stdin.pipe(input, { end: false });
+        const drain = async (boundMs: number): Promise<void> => {
+            const deadline = Date.now() + boundMs;
+            // A request still in the pipe is dispatched within a turn of the event loop:
+            // let it start before asking whether anything is running.
+            do {
+                await new Promise<void>((resolve) => setImmediate(resolve));
+                await whenIdle(Math.max(0, deadline - Date.now()));
+                await new Promise<void>((resolve) => setImmediate(resolve));
+            } while (inFlightRequests() > 0 && Date.now() < deadline);
+            if (inFlightRequests() > 0) log(`${inFlightRequests()} request(s) still running after ${boundMs / 1000} s: closing without their answers`);
+        };
+        process.stdin.once('end', () => {
+            void drain(STDIO_DRAIN_MS).then(() => input.end());
+        });
+        const transport = new StdioServerTransport(input, process.stdout, { maxBufferSize: STDIO_MAX_FRAME_BYTES });
 
         // The opening exchange pins the protocol era for this process
         // (`server/discover` probe → 2026-07-28, `initialize` → legacy).
         const handle = serveStdio(factory, { legacy: 'serve', onerror, transport });
 
+        let stopping = false;
         const shutdown = async (signal: string): Promise<void> => {
+            if (stopping) {
+                log(`received ${signal} again, exiting now`);
+                process.exit(1);
+            }
+            stopping = true;
             log(`received ${signal}, shutting down...`);
             try {
+                // Stop reading; answer what is running (a short bound: a signal asks for a prompt exit).
+                process.stdin.unpipe(input);
+                await drain(STDIO_SIGNAL_GRACE_MS);
                 await handle.close();
             } finally {
                 process.exit(0);

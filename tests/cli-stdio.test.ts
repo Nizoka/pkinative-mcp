@@ -204,6 +204,44 @@ describe.skipIf(!hasDist)('dist/cli.js over stdio', () => {
         expect(session.stdoutLines.join('\n')).not.toContain(fixtureText('ed25519.key.pem').split('\n')[1]);
     });
 
+    it('answers every request of a piped input before it exits at the end of that input (`node dist/cli.js < requests.jsonl`)', async () => {
+        const leaf = { pem: fixtureText('leaf.crt.pem') };
+        const anchors = [{ pem: fixtureText('root.crt.pem') }];
+        const candidates = [{ pem: fixtureText('inter.crt.pem') }];
+        const calls = Array.from({ length: 6 }, (_, i) => ({
+            jsonrpc: '2.0',
+            id: 10 + i,
+            method: 'tools/call',
+            params: { name: 'verify_certificate_chain', arguments: { leaf, trustAnchors: anchors, candidates, at: '2027-01-01T00:00:00Z', verbosity: 'summary' } },
+        }));
+        const messages = [
+            { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'pipe', version: '0' } } },
+            { jsonrpc: '2.0', method: 'notifications/initialized' },
+            ...calls,
+        ];
+        const result = await new Promise<{ ids: number[]; code: number | null; stderr: string }>((resolve, reject) => {
+            const child = spawn(process.execPath, [CLI], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, PKINATIVE_MCP_PORT: '' } });
+            let out = '';
+            let stderr = '';
+            const timer = setTimeout(() => {
+                child.kill('SIGKILL');
+                reject(new Error(`piped session did not exit; stderr: ${stderr}`));
+            }, 30_000);
+            child.stdout.on('data', (c: Buffer) => (out += c.toString('utf8')));
+            child.stderr.on('data', (c: Buffer) => (stderr += c.toString('utf8')));
+            child.on('error', reject);
+            child.on('exit', (code) => {
+                clearTimeout(timer);
+                const ids = out.split('\n').filter((l) => l.trim() !== '').map((l) => (JSON.parse(l) as Frame).id).filter((id): id is number => typeof id === 'number');
+                resolve({ ids, code, stderr });
+            });
+            // The whole input at once, then its end — as a shell redirection delivers it.
+            child.stdin.end(messages.map((m) => `${JSON.stringify(m)}\n`).join(''));
+        });
+        expect(result.ids.sort((a, b) => a - b), result.stderr).toEqual([1, ...calls.map((c) => c.id)]);
+        expect(result.code, result.stderr).toBe(0);
+    }, 40_000);
+
     it('exits cleanly on SIGTERM once the session is done', async () => {
         const session = await runStdioSession(
             [{ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'smoke', version: '0' } } }],

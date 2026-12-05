@@ -463,6 +463,45 @@ export async function callToolDirect(name: string, args: unknown): Promise<CallT
 }
 
 /**
+ * Requests whose handler is still running (tools/call, resources/list,
+ * resources/read): the stdio entry point answers them before it closes at
+ * the end of its input, the HTTP one before it stops (src/cli.ts).
+ */
+let inFlight = 0;
+const idleWaiters = new Set<() => void>();
+
+async function tracked<T>(work: () => Promise<T>): Promise<T> {
+    inFlight += 1;
+    try {
+        return await work();
+    } finally {
+        inFlight -= 1;
+        if (inFlight === 0) for (const wake of [...idleWaiters]) wake();
+    }
+}
+
+/** How many requests are being handled right now. */
+export function inFlightRequests(): number {
+    return inFlight;
+}
+
+/** Resolve `true` once no request is in flight, `false` when `timeoutMs` passes first. */
+export function whenIdle(timeoutMs: number): Promise<boolean> {
+    if (inFlight === 0) return Promise.resolve(true);
+    return new Promise((resolve) => {
+        const finish = (idle: boolean): void => {
+            clearTimeout(timer);
+            idleWaiters.delete(wake);
+            resolve(idle);
+        };
+        const wake = (): void => finish(true);
+        const timer = setTimeout(() => finish(false), timeoutMs);
+        timer.unref();
+        idleWaiters.add(wake);
+    });
+}
+
+/**
  * Build a fresh, connection-less `Server`. Cheap and side-effect free, so the
  * HTTP entry point can call it once per request (MCP 2026-07-28 is stateless)
  * while stdio pins a single instance per process.
@@ -480,7 +519,7 @@ export function createServer(): Server {
     // Native MCP resources: expose sandbox files as re-referenceable
     // pkinative://output/… URIs (empty when the sandbox is disabled).
     server.setRequestHandler('resources/list', async () => ({
-        resources: (await listResources()).map((r) => ({
+        resources: (await tracked(() => listResources())).map((r) => ({
             uri: r.uri,
             name: r.name,
             title: r.title,
@@ -497,7 +536,7 @@ export function createServer(): Server {
     server.setRequestHandler('resources/read', async (request) => {
         const uri = request.params.uri;
         try {
-            const contents = await readResource(uri);
+            const contents = await tracked(() => readResource(uri));
             return { contents: [contents.text !== undefined ? { uri: contents.uri, mimeType: contents.mimeType, text: contents.text } : { uri: contents.uri, mimeType: contents.mimeType, blob: contents.blob ?? '' }] };
         } catch (err) {
             // Spec 2026-07-28: resource-not-found is -32602 (Invalid params) on every revision.
@@ -534,7 +573,7 @@ export function createServer(): Server {
             // error (-32602), not an `isError` execution result.
             throw new ProtocolError(ProtocolErrorCode.InvalidParams, `[UNKNOWN_TOOL] Unknown tool: ${name}`);
         }
-        const result = await callToolDirect(name, args);
+        const result = await tracked(() => callToolDirect(name, args));
         // Identity for object-shaped structuredContent; keeps the wire projection the
         // SDK expects for the negotiated protocol revision.
         return server.projectCallToolResult(result, tool.outputSchema as Record<string, unknown> | undefined);
