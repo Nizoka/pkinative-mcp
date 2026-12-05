@@ -24,7 +24,7 @@
     }
   },
   "declared": {
-    "tests": 2729,
+    "tests": 2730,
     "coverageStatements": 94,
     "coverageBranches": 90,
     "coverageFunctions": 95,

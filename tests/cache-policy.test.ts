@@ -15,6 +15,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { __resetCeilingsForTests } from '../src/caps.js';
 import { PKINATIVE_VERSION } from '../src/engine.js';
 import { callToolDirect, ensureEngineReady } from '../src/server.js';
 import { TOOL_API_VERSION, PKINATIVE_MCP_VERSION } from '../src/version.js';
@@ -121,7 +122,31 @@ describe('response cache policy', () => {
         const entry = JSON.parse(readFileSync(join(cacheDir, file!), 'utf8')) as { apiVersion: string; tool: string };
         expect(entry.tool).toBe('inspect_certificate');
         // The runtime is part of the namespace: a verdict that depends on the host's Web Crypto (ML-DSA, Ed448) is never served to another Node.js.
-        expect(entry.apiVersion).toBe(`${TOOL_API_VERSION}/${PKINATIVE_MCP_VERSION}/${PKINATIVE_VERSION}/${process.version}`);
+        // A-015: so are the three operator ceilings (defaults here).
+        expect(entry.apiVersion).toBe(`${TOOL_API_VERSION}/${PKINATIVE_MCP_VERSION}/${PKINATIVE_VERSION}/${process.version}/67108864-10000000-1000`);
+    });
+
+    it('A-015: an answer cached under a looser operator ceiling is never served under a tighter one', async () => {
+        const args = { certificate: fixtureInput('mldsa44.crt.der'), verbosity: 'summary' };
+        try {
+            await callToolDirect('inspect_certificate', args);
+            expect(cachedFlag(await callToolDirect('inspect_certificate', args))).toBe(true);
+            process.env['PKINATIVE_MCP_MAX_INPUT_BYTES'] = '2048';
+            __resetCeilingsForTests();
+            const tight = await callToolDirect('inspect_certificate', args);
+            expect(cachedFlag(tight)).toBeUndefined();
+            expect((tight._meta?.['error'] as { code: string } | undefined)?.code).toBe('INPUT_TOO_LARGE');
+            for (const [env, value] of [['PKINATIVE_MCP_MAX_KDF_ITERATIONS', '5000'], ['PKINATIVE_MCP_MAX_PATHS_EXPLORED', '7']] as const) {
+                delete process.env['PKINATIVE_MCP_MAX_INPUT_BYTES'];
+                process.env[env] = value;
+                __resetCeilingsForTests();
+                expect(cachedFlag(await callToolDirect('inspect_certificate', args)), env).toBeUndefined();
+                delete process.env[env];
+            }
+        } finally {
+            for (const env of ['PKINATIVE_MCP_MAX_INPUT_BYTES', 'PKINATIVE_MCP_MAX_KDF_ITERATIONS', 'PKINATIVE_MCP_MAX_PATHS_EXPLORED']) delete process.env[env];
+            __resetCeilingsForTests();
+        }
     });
 
     it('caches a verdict only when its instant is pinned (input or PKINATIVE_MCP_AT), never the wall clock', async () => {

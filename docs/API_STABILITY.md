@@ -14,7 +14,7 @@ Current value: **`1.1.0`** (stable; `TOOL_API_VERSION` in `src/version.ts`). It 
 The tool API version is **independent of the npm release version**.
 Server releases that ship only documentation, refactoring, or non-breaking ergonomic improvements (richer descriptions, additional `_meta.examples`, new optional output fields) **do not** bump `_meta.apiVersion`.
 
-A bump of `_meta.apiVersion` happens **only** in the cases listed in §3 — and whenever a cached response would become unsafe to serve: the response-cache key is namespaced by `TOOL_API_VERSION`, the package version, the engine version and the Node.js version, so a bump invalidates every entry and a verdict that depends on the host's Web Crypto is never served to another runtime.
+A bump of `_meta.apiVersion` happens **only** in the cases listed in §3 — and whenever a cached response would become unsafe to serve: the response-cache key is namespaced by `TOOL_API_VERSION`, the package version, the engine version, the Node.js version and the three operator ceilings, so a bump invalidates every entry, a verdict that depends on the host's Web Crypto is never served to another runtime, and an answer computed under a looser ceiling is never served under a tighter one.
 
 > **MCP protocol alignment.** The tool API version above is orthogonal to the MCP
 > wire-protocol revision. The server runs on the MCP TypeScript SDK v2

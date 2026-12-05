@@ -1088,7 +1088,7 @@
     },
     {
       "id": "M9",
-      "summary": "**Cache**: the key namespace carries the Node.js version."
+      "summary": "**Cache**: the key namespace carries the Node.js version and the three operator ceilings."
     },
     {
       "id": "M10",

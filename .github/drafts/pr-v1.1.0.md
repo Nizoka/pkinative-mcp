@@ -24,7 +24,7 @@ bumps. ROADMAP items delivered: the whole "v1.1.0" entry.
 
 Counts (`docs/assets/ecosystem.json`): 34 → 38 tools, 7 prompts, 21 wrapper codes, 9 operator variables unchanged;
 examples 89 → 95; samples in the baseline 98 → 105; conformance corpus 23 + 5 entries unchanged; fixtures 42 → 52;
-tests 2381 → 2729 across 111 → 123 files.
+tests 2381 → 2730 across 111 → 123 files.
 
 ## What changed
 
@@ -68,7 +68,7 @@ What actually ran on the release branch (Windows 11, Node.js 22.23.2, OpenSSL 4.
 | Command | Result |
 |---|---|
 | `npx tsx scripts/gate.ts --ci --require-all` | 16 steps passed, 0 skipped, 0 failed (typecheck:all, lint, code-tables, build, dist-check, dist-probe, smoke, verify:tool-shape, server-json, test:generate, test:coverage, verify:docs, verify:samples, corpus:pki, validate:pki, interop), with `PKINATIVE_INTEROP_REQUIRED=1` |
-| `npm run test:coverage` — tests | 2729 tests across 123 files (15 skipped: the eight documentation-only examples, the CI-only build guards, the two read-buffer boundary cases and the certificate linters of the publish profile) |
+| `npm run test:coverage` — tests | 2730 tests across 123 files (15 skipped: the eight documentation-only examples, the CI-only build guards, the two read-buffer boundary cases and the certificate linters of the publish profile) |
 | `npm run test:coverage` — coverage | 97.85 % statements / 91.44 % branches / 98.52 % functions / 98.44 % lines (thresholds 94 / 90 / 95 / 94) |
 | `npm run build && npm run test:generate && npm run verify:samples` | 105 samples match the baseline (12 byte-exact, 2 tbs, 91 semantic) |
 | `npm run corpus:pki && npm run validate:pki` | 23 PASS, 5 REFUSED, 0 FAIL, 0 XPASS, 0 SKIP (57 engine checks, 30 OpenSSL checks) — OpenSSL 4.0.0 |

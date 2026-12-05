@@ -23,6 +23,7 @@ import {
 } from '@modelcontextprotocol/server';
 
 import { getCached, setCached } from './cache.js';
+import { getCeilings } from './caps.js';
 import { ensureEngineReady, PKINATIVE_VERSION } from './engine.js';
 import { ToolError } from './errors.js';
 import { DRAFT_ISSUE_WORKFLOW, GOVERNANCE_CONTRACT_SUMMARY } from './governance.js';
@@ -75,9 +76,15 @@ export const SERVER_CACHE_HINTS = {
  * Cache key namespace: the tool API version, the package version, the engine
  * version and the Node.js version, so an engine upgrade can never serve bytes
  * written by the previous engine, and a verdict that depends on the host's Web
- * Crypto (ML-DSA, Ed448) is never served to another runtime.
+ * Crypto (ML-DSA, Ed448) is never served to another runtime — and the three
+ * operator ceilings (A-015): a ceiling decides what a call may read, derive or
+ * explore, so an answer computed under a looser one is never served under a
+ * tighter one (the uncached call would be refused).
  */
-const CACHE_API_VERSION = `${TOOL_API_VERSION}/${PKINATIVE_MCP_VERSION}/${PKINATIVE_VERSION}/${process.version}`;
+export function cacheNamespace(): string {
+    const c = getCeilings();
+    return `${TOOL_API_VERSION}/${PKINATIVE_MCP_VERSION}/${PKINATIVE_VERSION}/${process.version}/${c.maxInputBytes}-${c.maxKdfIterations}-${c.maxPathsExplored}`;
+}
 
 /** True when the call's input requests a file-mode output (filesystem side-effect). */
 function isFileOutput(input: unknown): boolean {
@@ -439,7 +446,7 @@ export async function callToolDirect(name: string, args: unknown): Promise<CallT
         // `at` resolves to PKINATIVE_MCP_AT, and a verdict cached under one pin must miss under another.
         const cacheInput = tool.instantInputs !== undefined ? { input, pinnedInstant: readPinnedInstant() } : input;
         if (cacheable) {
-            const hit = getCached<Record<string, unknown>>(name, CACHE_API_VERSION, cacheInput);
+            const hit = getCached<Record<string, unknown>>(name, cacheNamespace(), cacheInput);
             if (hit !== null) {
                 const result = dispatchOutput(hit, tool, input);
                 return { ...result, _meta: { ...(result._meta ?? {}), cached: true } };
@@ -447,7 +454,7 @@ export async function callToolDirect(name: string, args: unknown): Promise<CallT
         }
         const output = await tool.handler(input);
         if (cacheable) {
-            setCached(name, CACHE_API_VERSION, cacheInput, output);
+            setCached(name, cacheNamespace(), cacheInput, output);
         }
         return dispatchOutput(output, tool, input);
     } catch (err) {
