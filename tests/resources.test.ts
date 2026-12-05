@@ -65,6 +65,13 @@ describe('without a sandbox', () => {
         const err = await rejectionOf(readResource(`${RESOURCE_URI_PREFIX}x.crt`));
         expect(err.code).toBe('SECURITY_VIOLATION');
     });
+
+    it('A3-003: a malformed percent-encoding is UNKNOWN_RESOURCE, not a URIError', async () => {
+        for (const tail of ['%E0%A4%A', '%', 'a%zz.crt']) {
+            const err = await rejectionOf(readResource(`${RESOURCE_URI_PREFIX}${tail}`));
+            expect(err.code, tail).toBe('UNKNOWN_RESOURCE');
+        }
+    });
 });
 
 describe('helpers', () => {
@@ -145,6 +152,19 @@ describe('listResources', () => {
         expect(resources[4]?.mimeType).toBe('text/markdown');
         expect(JSON.stringify(resources)).not.toMatch(/secret\.|bundle\.PFX/i);
         assertNoSecret(JSON.stringify(resources));
+    });
+
+    it('A3-006: sizes come from the sniffed handle, empty and over-sniff-size files included, in sorted order', async () => {
+        sandbox = await makeSandbox();
+        await fs.writeFile(path.join(sandbox, 'empty.crt'), '');
+        await fs.writeFile(path.join(sandbox, 'big.bin'), Buffer.alloc(4 * 1024 * 1024 + 1, 0x41));
+        await Promise.all(Array.from({ length: 20 }, (_, i) => fs.writeFile(path.join(sandbox as string, `n${String(i).padStart(2, '0')}.txt`), 'y'.repeat(i))));
+        await fs.copyFile(fixture('leaf.key.pem'), path.join(sandbox, 'k07.txt'));
+        const resources = await listResources();
+        expect(resources.map((r) => r.name)).toEqual(['big.bin', 'empty.crt', ...Array.from({ length: 20 }, (_, i) => `n${String(i).padStart(2, '0')}.txt`)]);
+        expect(resources.find((r) => r.name === 'big.bin')?.size).toBe(4 * 1024 * 1024 + 1);
+        expect(resources.find((r) => r.name === 'empty.crt')?.size).toBe(0);
+        expect(resources.find((r) => r.name === 'n13.txt')?.size).toBe(13);
     });
 
     it('stops at MAX_RESOURCE_WALK_DEPTH and MAX_LISTED_RESOURCES', async () => {

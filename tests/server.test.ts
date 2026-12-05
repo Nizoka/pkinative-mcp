@@ -318,6 +318,8 @@ describe('server', () => {
         const templates = await rpc<{ resourceTemplates: unknown[] }>('resources/templates/list');
         expect(templates.resourceTemplates).toEqual([]);
         await expect(rpc('resources/read', { uri: 'pkinative://output/nope.crt' })).rejects.toMatchObject({ code: -32602 });
+        // A3-003: a malformed percent-encoding is -32602 too, never an internal error (-32603).
+        await expect(rpc('resources/read', { uri: 'pkinative://output/%E0%A4%A' })).rejects.toMatchObject({ code: -32602 });
     });
 
     it('lists tools in a deterministic order and constructs with valid cache hints', async () => {
