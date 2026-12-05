@@ -6,7 +6,7 @@
 header:
   schema-version: 2.0.0
   last-updated: '2026-12-05'
-  last-reviewed: '2026-12-03'
+  last-reviewed: '2026-12-05'
   url: https://raw.githubusercontent.com/Nizoka/pkinative-mcp/main/.github/SECURITY-INSIGHTS.yml
   comment: >-
     Every statement here can be read in the repository: SECURITY.md,

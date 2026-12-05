@@ -3,7 +3,7 @@
 > **Branch:** `release/v1.1.0` → `main`
 > **Type:** Minor release (additive, fully backward-compatible with v1.0.0)
 > **pkinative pin:** `^1.0.0` → `^1.1.0`
-> **Prepared:** 2026-12-03 — release note: `release-notes/v1.1.0.md`
+> **Prepared:** 2026-12-05 — release note: `release-notes/v1.1.0.md`
 
 ## Summary
 

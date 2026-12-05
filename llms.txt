@@ -2,7 +2,7 @@
 
 > The official Model Context Protocol server of pkinative, the zero-dependency TypeScript PKI engine: 38 tools to inspect and verify X.509 certificates, PKCS#10 requests, CRLs, OCSP requests and responses, CMS SignedData and RFC 3161 time-stamps; build and validate certification paths with offline revocation; create certificates, requests, CMS signatures, OCSP and time-stamp requests; read RFC 5755 attribute certificates; open PKCS#8 and PKCS#12 without ever returning a key byte; decode and encode ASN.1, PEM and OIDs. Stdio and loopback Streamable HTTP. Run it with `npx -y pkinative-mcp`. Node.js ^22.22.2 || ^24.14.1 || ^25.8.2 || >=26.0.0.
 
-Current release: 1.1.0, on pkinative 1.1.0 (^1.1.0); three runtime dependencies. Verified on 2026-12-03.
+Current release: 1.1.0, on pkinative 1.1.0 (^1.1.0); three runtime dependencies. Verified on 2026-12-05.
 
 The server has no network code path: it never fetches a CRL, an OCSP answer, a time-stamp or an intermediate; evidence is an input, a request is bytes the caller sends. A failure is `isError` with `[CODE]` and `_meta.error`; a negative verdict is `valid: false` with `reasons[]`, never `isError`. RSA signing needs `rsaScheme`, SHA-1 needs `allowSha1`, time is `at`. Call `describe_engine` first and `explain_code` for any code; shrink results with `verbosity: 'summary'` or `fields`.
 

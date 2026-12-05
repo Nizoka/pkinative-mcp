@@ -4,7 +4,7 @@
 > and human contributors. Captures the full context needed to understand, extend, and debug
 > pkinative-mcp **v1.1.0** without reading every source file.
 >
-> Verified on 2026-12-03 against pkinative-mcp 1.1.0 and pkinative 1.1.0: 38 tools, 7 prompts, 21 wrapper codes,
+> Verified on 2026-12-05 against pkinative-mcp 1.1.0 and pkinative 1.1.0: 38 tools, 7 prompts, 21 wrapper codes,
 > 58 `PKI_*` engine codes, 43 `PKI_REASON_*` reasons, 111 `PKI_DIAG_*` diagnostics, 9 operator variables.
 > Every count and version quoted here comes from [`assets/ecosystem.json`](assets/ecosystem.json)
 > and is held to it by `npm run verify:docs`.

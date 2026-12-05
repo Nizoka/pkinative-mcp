@@ -7,7 +7,7 @@ stable anchors — tests, prompts and other documents cite them.
 
 Agents **contributing** to this repository read [AGENTS.md](../AGENTS.md) instead.
 
-Verified on 2026-12-03 against pkinative-mcp 1.1.0 and pkinative 1.1.0.
+Verified on 2026-12-05 against pkinative-mcp 1.1.0 and pkinative 1.1.0.
 
 The server also returns the §2 decision tree in `serverInfo.instructions`. Deeper
 references: [AI_GUIDE.md](AI_GUIDE.md) (pitfalls + recipes),

@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.1.0] – 2026-12-03
+## [1.1.0] – 2026-12-05
 
 The engine alignment release: the MCP server for
 [pkinative v1.1.0](https://github.com/Nizoka/pkinative/blob/main/release-notes/v1.1.0.md).
