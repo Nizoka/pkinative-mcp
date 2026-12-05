@@ -39,6 +39,8 @@ tests 2381 → 2781 across 111 → 123 files.
 ### Server (`src/server.ts`, transports, prompts, resources)
 - Registry of 38 tools, `SERVER_INSTRUCTIONS` (6,161 bytes), the prompts `open_keys_safely` (#27), `verify_before_trust` (#28) and `governance_contract` (#23).
 - `TOOL_API_VERSION` and the package version 1.1.0; `PKINATIVE_NODE_FLOOR` is the `engines.node` range, held by a test.
+- Audit round 3 (A3-001…A3-007): the HTTP guards run on the headers before any body byte is read, a 512 MiB in-flight budget (503), explicit timeouts, 400 on a malformed target, graceful shutdown, `[::1]`; one HTTP listener shared by `src/cli.ts` and the test fixture; no prototype key after a comma in `fields`; `-32602` on a malformed resource URI; an atomic, least-recently-used cache; parallel `resources/list` sniffing; the stdio server answers what it accepted before it exits at the end of its input.
+- From the 1.2.0 list: the `ni:` content address as the inline resource `uri` (one copy of the bytes), `create_timestamp_request dataHex`, `inspect_timestamp_request imprintAlgorithm`, the `INVALID_EXTENSION` encoding remedy, no password in `tools/list`, one secret-needle derivation (every base64 alignment, the expanded ML-DSA key), three examples.
 
 ### Tooling (`scripts/`)
 - `build-surface.ts` and `lib/mcp-surface.ts` (`docs/assets/surface.json`, rule `surface-sync`); `run-compat.ts` (`npm run compat:previous`); `build-demo-gif.ts` with `lib/chromium.ts` and `lib/assets.ts`; `lib/funding.ts` and `lib/bech32.ts` (rule `funding`); `mcp-dev.mjs` (the launcher of `.mcp.json`, #16).
@@ -103,6 +105,8 @@ Independent audit: two independent auditors with a fresh context (A: security, h
 - Default artefacts of existing tools: byte-identical.
 - Bytes inherited from the engine: none changes.
 - `tests/_fixtures/samples.sha256.json`: 7 new entries, 4 re-anchored at 1.1.0 with `npx tsx scripts/verify-samples.ts --update` (`create-certificate-issue-leaf` report and certificate, `describe-engine`, `draft-governance-issue`), 94 unchanged — reason in the manifest's `provenance` note.
+- Audit round 3: four samples added (`create-timestamp-request-counter-signature` report and request, `verify-timestamp-strict`, `describe-engine-limit-guards`) and `inspect-timestamp-request` re-anchored (`imprintAlgorithm`); the `ni:` resource `uri` moves no sample. 109 samples in all.
+- `compat-previous`: ten more 1.0.0 assertions named in `tests/compat/allow-1.0.0.json`, each with its reason (the `ni:` uri, `dataHex` in the frozen shape, the examples without a password, `data.remedy`, the listen call).
 - Every item above is declared in the Upgrade section of `release-notes/v1.1.0.md`.
 
 ## Security alerts
