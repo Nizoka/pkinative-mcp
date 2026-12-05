@@ -88,7 +88,7 @@ and [`../data/diagnostics.json`](../data/diagnostics.json).
 | Listener exhaustion on keep-alive HTTP connections | disconnect detection is attached per response, not per socket | CWE-400 |
 | Diagnostics corrupting the stdio wire | the engine's `console.warn` fallback is never reached: a diagnostic sink is installed on every engine call (the verify and check compositions take it directly since pkinative 1.1.0; `build_certificate_path` and `validate_certificate_path`, whose engine entry points have no `onDiagnostic` option, parse every certificate through one first) and the rows travel in the result | — |
 | Information leakage in errors | absolute sandbox paths, the HTTP token, passwords, key bytes and errno details beyond the code never appear in `_meta.error` or on stderr | CWE-209 |
-| A clock-dependent verdict served from the cache | the cache gate refuses an unpinned `at` / `notBefore` / `signingTime`, a `'now'`, a `'random'`, a `path`, a secret, file output, `describe_engine`, `draft_governance_issue` the key tools (`inspect_private_key`, `inspect_pkcs12`, `open_pkcs12`) and the any-PEM tools (`compute_fingerprint`, `convert_pem`); the key namespace carries the tool API, package and engine versions | — |
+| A clock-dependent verdict served from the cache | the cache gate refuses an unpinned `at` / `notBefore` / `signingTime`, a `'now'`, a `'random'`, a `path`, a secret, file output, `describe_engine`, `draft_governance_issue` the key tools (`inspect_private_key`, `inspect_pkcs12`, `open_pkcs12`) the any-PEM tools (`compute_fingerprint`, `convert_pem`) and any inline input holding private-key material; the key namespace carries the tool API, package and engine versions | — |
 
 ## 5. Limits and ceilings — the fragment every engine tool accepts
 

@@ -31,6 +31,7 @@ import { join, resolve } from 'node:path';
 
 import { CACHE_MAX_BYTES, CACHE_TTL_SECONDS } from './caps.js';
 import { carriesSecret } from './secrets.js';
+import { isSecretMaterial } from './pki-input.js';
 import { someNode } from './walk.js';
 
 const ENV_VAR = 'PKINATIVE_MCP_CACHE_DIR';
@@ -90,7 +91,7 @@ function canonicalize(input: unknown): string {
 }
 
 /**
- * True when a secret (a `password`, a `signer`) sits anywhere in the cache
+ * True when a secret (a `password`, a `signer`, private-key material) sits anywhere in the cache
  * input, at any depth the server wraps it (`{ input, pinnedInstant }`). The
  * cache gate of src/server.ts (`isCacheable`) already refuses such a call;
  * this is the local invariant of the key: a password or a signer is never
@@ -100,7 +101,27 @@ function canonicalize(input: unknown): string {
  */
 function holdsSecret(value: unknown): boolean {
     // As deep as the gate of src/server.ts looks (isPathInput, hasVolatileValue): one walk, src/walk.ts.
-    return someNode(value, carriesSecret);
+    return someNode(value, carriesSecret) || someNode(value, (node) => Object.values(node).some(isKeyMaterialText));
+}
+
+/** Hex digits of a hex input (`0x`, separators and blanks dropped), or null when the text is not hex. */
+function hexDigits(text: string): string | null {
+    const digits = text.replace(/^0x/i, '').replace(/[\s:.-]/g, '');
+    return digits.length >= 2 && digits.length % 2 === 0 && /^[0-9a-f]+$/i.test(digits) ? digits : null;
+}
+
+/**
+ * True when an inline string of the input carries private-key material, by the
+ * probe that guards the sandbox and the content inputs (`isSecretMaterial`: a
+ * private-key PEM label, a key in an armoured body, in DER or in a base64 run),
+ * or as hex. A PEM bundle that holds a key next to a certificate is refused too:
+ * the tool reads the certificate, but the key would be hashed into the cache key.
+ */
+function isKeyMaterialText(value: unknown): boolean {
+    if (typeof value !== 'string' || value.length === 0) return false;
+    if (isSecretMaterial(Buffer.from(value, 'utf8'))) return true;
+    const hex = hexDigits(value);
+    return hex !== null && isSecretMaterial(Buffer.from(hex, 'hex'));
 }
 
 /** The content address of a call: SHA-256 of the canonical JSON of `{ tool, apiVersion, input }` — never computed over a secret. */

@@ -20,7 +20,7 @@ import { PKINATIVE_VERSION } from '../src/engine.js';
 import { callToolDirect, ensureEngineReady, toolDefinition, toolNames } from '../src/server.js';
 import { TOOL_API_VERSION, PKINATIVE_MCP_VERSION } from '../src/version.js';
 import { assertResultClean } from './_pki-assert.js';
-import { AT, fixture, fixtureInput, PASSWORD } from './_pki-fixtures.js';
+import { AT, fixture, fixtureBase64, fixtureInput, fixtureText, PASSWORD } from './_pki-fixtures.js';
 
 let cacheDir: string;
 
@@ -268,5 +268,25 @@ describe('audit round 4, finding 1: key material never reaches the cache', () =>
             expect(cachedFlag(await callToolDirect(tool, args)), tool).toBeUndefined();
         }
         expect(cachedFiles()).toHaveLength(0);
+    });
+
+    it('final verifier: private-key material anywhere in an inline input is never hashed into a cache key (PEM bundle, DER in another slot, hex)', async () => {
+        const bundle = { pem: `${fixtureText('leaf.crt.pem')}\n${fixtureText('leaf.key.pem')}` };
+        const keyHex = Buffer.from(fixtureBase64('leaf.key.der'), 'base64').toString('hex');
+        for (const [tool, args] of [
+            ['inspect_certificate', { certificate: bundle }],
+            ['check_certificate_name', { certificate: bundle, host: 'a.wild.example.test' }],
+            ['verify_certificate_chain', { ...CHAIN, crls: [{ derBase64: fixtureBase64('leaf.key.der') }] }],
+            ['create_timestamp_request', { dataHex: keyHex }],
+        ] as const) {
+            const r = await callToolDirect(tool, args);
+            expect(r.isError, tool).not.toBe(true);
+            assertResultClean(r);
+            expect(cachedFlag(await callToolDirect(tool, args)), tool).toBeUndefined();
+        }
+        expect(cachedFiles()).toHaveLength(0);
+        // The control: the same certificate alone is cached.
+        await callToolDirect('inspect_certificate', { certificate: fixtureInput('leaf.crt.pem') });
+        expect(cachedFiles()).toHaveLength(1);
     });
 });
