@@ -88,7 +88,7 @@ and [`../data/diagnostics.json`](../data/diagnostics.json).
 | Listener exhaustion on keep-alive HTTP connections | disconnect detection is attached per response, not per socket | CWE-400 |
 | Diagnostics corrupting the stdio wire | the engine's `console.warn` fallback is never reached: a diagnostic sink is installed on every engine call (the verify and check compositions take it directly since pkinative 1.1.0; `build_certificate_path` and `validate_certificate_path`, whose engine entry points have no `onDiagnostic` option, parse every certificate through one first) and the rows travel in the result | — |
 | Information leakage in errors | absolute sandbox paths, the HTTP token, passwords, key bytes and errno details beyond the code never appear in `_meta.error` or on stderr | CWE-209 |
-| A clock-dependent verdict served from the cache | the cache gate refuses an unpinned `at` / `notBefore` / `signingTime`, a `'now'`, a `'random'`, a `path`, a secret, file output, `describe_engine` and `draft_governance_issue`; the key namespace carries the tool API, package and engine versions | — |
+| A clock-dependent verdict served from the cache | the cache gate refuses an unpinned `at` / `notBefore` / `signingTime`, a `'now'`, a `'random'`, a `path`, a secret, file output, `describe_engine`, `draft_governance_issue` and the key tools (`inspect_private_key`, `inspect_pkcs12`, `open_pkcs12`); the key namespace carries the tool API, package and engine versions | — |
 
 ## 5. Limits and ceilings — the fragment every engine tool accepts
 
@@ -179,7 +179,8 @@ Both at once is `VALIDATION_ERROR` ("give the password once"); neither when one 
 with `PKI_REASON_PKCS12_MAC_MISMATCH` on `open_pkcs12`) and the value is never echoed. A tool
 that does not open a key does not accept a `password` (its presence is `VALIDATION_ERROR`).
 The value never reaches stdout, stderr, a message, `_meta.error.data`, a cache key or a
-log; the needle tests hold it.
+log; the needle tests hold it. As a last line of defence, every error result is scrubbed of
+the secrets of its call (the `password` inputs and `PKINATIVE_MCP_PASSWORD`) at the boundary.
 
 ## 9. Conformant does not mean safe
 

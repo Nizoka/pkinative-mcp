@@ -236,10 +236,10 @@ describe('inspect_private_key', () => {
     });
 
     describe('definition', () => {
-        it('is a read-only, cacheable read tool with two examples', () => {
+        it('is a read-only read tool with two examples, never cacheable (its input is key material)', () => {
             expect(INSPECT_PRIVATE_KEY_TOOL.kind).toBe('read');
             expect(INSPECT_PRIVATE_KEY_TOOL.annotations.readOnlyHint).toBe(true);
-            expect(INSPECT_PRIVATE_KEY_TOOL.cacheable).toBe(true);
+            expect(INSPECT_PRIVATE_KEY_TOOL.cacheable).toBe(false);
             expect(INSPECT_PRIVATE_KEY_TOOL.examples?.length).toBe(2);
         });
     });

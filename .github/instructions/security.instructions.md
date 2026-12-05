@@ -6,7 +6,7 @@ applyTo: "src/secrets.ts,src/key-views.ts,src/signer.ts,src/sandbox.ts,src/outpu
 
 ## Secrets
 
-- A password comes from the per-call `password` or the operator's `PKINATIVE_MCP_PASSWORD` (`src/secrets.ts`: one source per call, both at once is `VALIDATION_ERROR`; ≤ 4096 bytes). It is never logged, echoed in an error, cached (`carriesSecret`), served as a resource or returned; `redact` scrubs every outgoing text.
+- A password comes from the per-call `password` or the operator's `PKINATIVE_MCP_PASSWORD` (`src/secrets.ts`: one source per call, both at once is `VALIDATION_ERROR`; ≤ 4096 bytes). It is never logged, echoed in an error, cached (`carriesSecret`; the key tools are `cacheable: false`), served as a resource or returned; `redactDeep` scrubs the message, the text and the data of every error result at the boundary (`callToolDirect`, over `secretsIn`).
 - Key material never leaves pkinative's non-extractable Web Crypto keys. `PrivateKeyInfo.der`, keyBag and secretBag values and `authenticatedSafe` hold plaintext: reports over them are ALLOW-LIST views built field by field in `src/key-views.ts`. The signer (`src/signer.ts`) returns `SIGNING_KEY_VIEW_SCHEMA` facts only.
 - `assertResultClean` (`tests/_pki-assert.ts`, needles from `tests/_secrets.ts`) proves it on every key- or password-bearing result, on stderr, in cache files and in the stdio transcript; the gate's `dist-probe` step refuses a build that carries a needle.
 - Decryption failures are the engine's `PKI_CRYPTO_DECRYPTION_FAILED`. `convert_pem`, `decode_asn1` and `encode_asn1` refuse private-key material (`SECURITY_VIOLATION`).

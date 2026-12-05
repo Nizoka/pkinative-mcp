@@ -220,10 +220,10 @@ describe('inspect_pkcs12', () => {
     });
 
     describe('definition', () => {
-        it('is a read-only, cacheable read tool with two examples', () => {
+        it('is a read-only read tool with two examples, never cacheable (its input is key material)', () => {
             expect(INSPECT_PKCS12_TOOL.kind).toBe('read');
             expect(INSPECT_PKCS12_TOOL.annotations.readOnlyHint).toBe(true);
-            expect(INSPECT_PKCS12_TOOL.cacheable).toBe(true);
+            expect(INSPECT_PKCS12_TOOL.cacheable).toBe(false);
             expect(INSPECT_PKCS12_TOOL.examples?.length).toBe(2);
         });
     });

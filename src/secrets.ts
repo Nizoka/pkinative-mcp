@@ -9,8 +9,9 @@
  * Both at once is a `VALIDATION_ERROR` (as pkinative-cli refuses two sources).
  *
  * The value is never written to stdout, stderr, a message, `ToolError.data`,
- * a cache key or a log; `redact()` is applied to every error message that
- * leaves a handler which held a secret, as a last line of defence.
+ * a cache key or a log. As a last line of defence, every error result is
+ * scrubbed at the boundary (`callToolDirect`) with `redactDeep` over the
+ * secrets of the call (`secretsIn`): its message, its text and its data.
  */
 import { z } from 'zod';
 
@@ -73,9 +74,43 @@ export function redact(text: string, secrets: readonly (string | undefined)[]): 
 }
 
 /**
+ * The secrets in scope for one call: the `password` input (top level or inside
+ * `signer`) and the operator's `PKINATIVE_MCP_PASSWORD`. Empty values are dropped.
+ */
+export function secretsIn(input: unknown, env: NodeJS.ProcessEnv = process.env): string[] {
+    const raw = isRecord(input) ? input : {};
+    const signer = isRecord(raw['signer']) ? raw['signer'] : {};
+    return [raw['password'], signer['password'], env[PASSWORD_ENV]].filter((s): s is string => typeof s === 'string' && s.length > 0);
+}
+
+/** Depth of the walk of {@link redactDeep}: the error data the server builds is shallow. */
+const REDACT_DEPTH = 8;
+
+/**
+ * {@link redact} over every string of a plain JSON-like value (arrays and plain
+ * objects, bounded depth). With no secret in scope the value is returned as it
+ * is, so an error result without a secret leaves byte-identical.
+ */
+export function redactDeep<T>(value: T, secrets: readonly string[], depth = 0): T {
+    if (secrets.length === 0) return value;
+    if (typeof value === 'string') return redact(value, secrets) as T;
+    if (depth >= REDACT_DEPTH || value === null || typeof value !== 'object') return value;
+    if (Array.isArray(value)) return value.map((v: unknown) => redactDeep(v, secrets, depth + 1)) as T;
+    const proto = Object.getPrototypeOf(value) as unknown;
+    if (proto !== Object.prototype && proto !== null) return value;
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, redactDeep(v, secrets, depth + 1)])) as T;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return value !== null && typeof value === 'object';
+}
+
+/**
  * True when a raw input object carries a secret: a `password` (top level or
- * inside `signer`), or a `signer` at all — a plain PKCS#8 key given inline is
- * a secret even without a password, and such a call must never reach the cache.
+ * inside `signer`), or a `signer` at all: a signer's plain PKCS#8 key is a
+ * secret even without a password, and such a call must never reach the cache.
+ * The key tools (`inspect_private_key`, `inspect_pkcs12`, `open_pkcs12`) are
+ * never cacheable at all (`cacheable: false`): their input IS key material.
  */
 export function carriesSecret(input: unknown): boolean {
     if (input === null || typeof input !== 'object') return false;

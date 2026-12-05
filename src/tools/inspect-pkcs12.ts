@@ -213,7 +213,7 @@ export const INSPECT_PKCS12_TOOL = defineTool<InspectPkcs12Result>({
     rawOutputSchema: INSPECT_PKCS12_OUTPUT_SCHEMA,
     outputSchema: projectableOutputSchema(INSPECT_PKCS12_OUTPUT_SCHEMA, INSPECT_PKCS12_SUMMARY_PROPERTIES, `PKCS#12 description (allow-list views, never a key byte).${PROJECTION_NOTE}`),
     annotations: READ_ONLY,
-    cacheable: true,
+    cacheable: false, // a PKCS#12 may hold an unencrypted keyBag: never hashed into a cache key
     examples: [
         { title: 'What is in this .p12 and how is it protected? (no password)', input: { pkcs12: { path: 'fixtures/leaf.p12' } } },
         { title: 'Verify the MAC and list every bag — password from PKINATIVE_MCP_PASSWORD', input: { pkcs12: { path: 'fixtures/leaf.p12' }, fields: ['macVerified', 'opened.path', 'opened.bags.kind', 'opened.bags.certificate.subject'] } },

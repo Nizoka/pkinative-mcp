@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { afterEach, describe, it, expect, beforeAll, vi } from 'vitest';
 import os from 'node:os';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
@@ -7,7 +7,10 @@ import { PKINATIVE_VERSION } from '../src/engine.js';
 import { callToolDirect, createServer, ensureEngineReady, inFlightRequests, namedInformationUri, toolDefinition, toolNames, whenIdle, __serverMetadata, __serverInstructions, __prompts, SERVER_CACHE_HINTS } from '../src/server.js';
 import { TOOL_API_VERSION, PKINATIVE_MCP_VERSION } from '../src/version.js';
 import { connectLegacy, McpRpcError } from './_mcp-harness.js';
-import { AT, fixtureInput, fixtureText } from './_pki-fixtures.js';
+import { AT, fixtureInput, fixtureText, PASSWORD } from './_pki-fixtures.js';
+import { assertResultClean } from './_pki-assert.js';
+import { ToolError } from '../src/errors.js';
+import { PASSWORD_ENV } from '../src/secrets.js';
 
 /** One-shot JSON-RPC request through the in-memory transport (legacy era). */
 async function rpc<T = Record<string, unknown>>(method: string, params: Record<string, unknown> = {}): Promise<T> {
@@ -387,5 +390,38 @@ describe('requests in flight (the stdio drain at end of input, src/cli.ts)', () 
         await call;
         await expect(idle).resolves.toBe(true);
         expect(inFlightRequests()).toBe(0);
+    });
+});
+
+describe('audit round 4, finding 2: the error boundary scrubs the secrets of the call', () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+        delete process.env[PASSWORD_ENV];
+    });
+
+    function failWith(tool: string, err: unknown): void {
+        const def = toolDefinition(tool) as { handler: (args: unknown) => Promise<Record<string, unknown>> };
+        vi.spyOn(def, 'handler').mockRejectedValue(err);
+    }
+
+    it('redacts the password input from a ToolError message, text and data, and keeps the code', async () => {
+        failWith('inspect_private_key', new ToolError('VALIDATION_ERROR', `failed with ${PASSWORD}`, { remedy: `not ${PASSWORD}`, issues: [PASSWORD] }));
+        const r = await callToolDirect('inspect_private_key', { key: fixtureInput('leaf.key.enc.pem'), password: PASSWORD });
+        expect(r.isError).toBe(true);
+        expect((r._meta?.['error'] as { code: string }).code).toBe('VALIDATION_ERROR');
+        expect(JSON.stringify(r)).toContain('[REDACTED]');
+        assertResultClean(r);
+    });
+
+    it('redacts the signer password and PKINATIVE_MCP_PASSWORD from an escaped error (ENGINE_ERROR)', async () => {
+        failWith('sign_cms', new Error(`boom ${PASSWORD}`));
+        const signed = await callToolDirect('sign_cms', { signer: { password: PASSWORD } });
+        expect((signed._meta?.['error'] as { code: string }).code).toBe('ENGINE_ERROR');
+        assertResultClean(signed);
+        process.env[PASSWORD_ENV] = PASSWORD;
+        failWith('inspect_pkcs12', new Error(`boom ${PASSWORD}`));
+        const opened = await callToolDirect('inspect_pkcs12', { pkcs12: fixtureInput('leaf.p12') });
+        expect((opened._meta?.['error'] as { code: string }).code).toBe('ENGINE_ERROR');
+        assertResultClean(opened);
     });
 });

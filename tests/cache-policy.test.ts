@@ -17,7 +17,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { __resetCeilingsForTests } from '../src/caps.js';
 import { PKINATIVE_VERSION } from '../src/engine.js';
-import { callToolDirect, ensureEngineReady } from '../src/server.js';
+import { callToolDirect, ensureEngineReady, toolDefinition, toolNames } from '../src/server.js';
 import { TOOL_API_VERSION, PKINATIVE_MCP_VERSION } from '../src/version.js';
 import { assertResultClean } from './_pki-assert.js';
 import { AT, fixture, fixtureInput, PASSWORD } from './_pki-fixtures.js';
@@ -233,5 +233,27 @@ describe('response cache policy', () => {
         const b = await callToolDirect('inspect_certificate', args);
         expect(b.isError).toBe(true);
         expect(cachedFlag(b)).toBeUndefined();
+    });
+});
+
+describe('audit round 4, finding 1: key material never reaches the cache', () => {
+    it('every tool whose input takes a top-level password (a key tool) is declared non-cacheable', () => {
+        const keyTools = toolNames().filter((n) => 'password' in ((toolDefinition(n)?.inputSchema['properties'] ?? {}) as Record<string, unknown>));
+        expect(keyTools.sort()).toEqual(['inspect_pkcs12', 'inspect_private_key', 'open_pkcs12']);
+        for (const name of keyTools) expect(toolDefinition(name)?.cacheable, name).toBe(false);
+    });
+
+    it('an unencrypted key or PKCS#12 given inline, without a password, writes no cache entry and is never served from one', async () => {
+        for (const [tool, args] of [
+            ['inspect_private_key', { key: fixtureInput('leaf.key.pem') }],
+            ['inspect_pkcs12', { pkcs12: fixtureInput('plain-keybag.p12') }],
+        ] as const) {
+            const first = await callToolDirect(tool, args);
+            expect(first.isError, tool).not.toBe(true);
+            assertResultClean(first);
+            const second = await callToolDirect(tool, args);
+            expect(cachedFlag(second), tool).toBeUndefined();
+        }
+        expect(cachedFiles()).toHaveLength(0);
     });
 });

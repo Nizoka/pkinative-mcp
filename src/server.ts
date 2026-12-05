@@ -33,7 +33,7 @@ import type { OutputResult } from './output.js';
 import { isPathInput } from './pki-input.js';
 import { readFields, readVerbosity, selectFields } from './projection.js';
 import { listResources, listResourceTemplates, readResource, resourceLinkForPath } from './resources.js';
-import { carriesSecret, PASSWORD_ENV } from './secrets.js';
+import { carriesSecret, PASSWORD_ENV, redact, redactDeep, secretsIn } from './secrets.js';
 import { isClockDependent, readPinnedInstant } from './time.js';
 import { PKINATIVE_MCP_VERSION, TOOL_API_VERSION } from './version.js';
 import type { ToolDefinition } from './tools/_definition.js';
@@ -264,17 +264,22 @@ function dispatchOutput(output: Record<string, unknown>, tool: ToolDefinition, i
     }
 }
 
-function buildErrorResult(err: unknown, toolName: string): CallToolResult {
+/**
+ * The `isError` result of a failed call. `secrets` are the call's secrets (`secretsIn`): the message, the text and
+ * the data are scrubbed of them, as the last line of defence; the code is never touched.
+ */
+function buildErrorResult(err: unknown, toolName: string, secrets: readonly string[] = []): CallToolResult {
     if (err instanceof ToolError) {
+        const message = redact(err.message, secrets);
         return {
-            content: [{ type: 'text', text: `${toolName} failed [${err.code}]: ${err.message}` }],
+            content: [{ type: 'text', text: `${toolName} failed [${err.code}]: ${message}` }],
             isError: true,
-            _meta: { error: { code: err.code, message: err.message, ...(err.data !== undefined ? { data: err.data } : {}) } },
+            _meta: { error: { code: err.code, message, ...(err.data !== undefined ? { data: redactDeep(err.data, secrets) } : {}) } },
         };
     }
     // A2-044: nothing leaves the boundary uncoded — an escaped throw is ENGINE_ERROR with its class and, for an
     // exhausted call stack (a raised limits.maxDepth on a deeply nested input), the remedy.
-    const message = err instanceof Error ? err.message : String(err);
+    const message = redact(err instanceof Error ? err.message : String(err), secrets);
     const stack = err instanceof RangeError && /call stack/i.test(message);
     const data = { errorClass: 'internal', ...(stack ? { remedy: 'lower limits.maxDepth (the input nests deeper than this process can walk)' } : {}) };
     return {
@@ -471,7 +476,7 @@ export async function callToolDirect(name: string, args: unknown): Promise<CallT
         }
         return dispatchOutput(output, tool, input);
     } catch (err) {
-        return buildErrorResult(err, name);
+        return buildErrorResult(err, name, secretsIn(args));
     }
 }
 

@@ -196,7 +196,7 @@ export const INSPECT_PRIVATE_KEY_TOOL = defineTool<InspectPrivateKeyResult>({
     rawOutputSchema: INSPECT_PRIVATE_KEY_OUTPUT_SCHEMA,
     outputSchema: projectableOutputSchema(INSPECT_PRIVATE_KEY_OUTPUT_SCHEMA, INSPECT_PRIVATE_KEY_SUMMARY_PROPERTIES, `Private key description (allow-list view, never a key byte).${PROJECTION_NOTE}`),
     annotations: READ_ONLY,
-    cacheable: true,
+    cacheable: false, // the key itself is a secret, encrypted or not: never hashed into a cache key
     examples: [
         { title: 'What is this key protected with? (no password)', input: { key: { path: 'fixtures/leaf.key.enc.pem' }, verbosity: 'summary' } },
         { title: 'Prove an encrypted EC key is usable (non-extractable import) — password from PKINATIVE_MCP_PASSWORD', input: { key: { path: 'fixtures/leaf.key.enc.pem' }, tryImport: true, keyType: 'ec-p256', fields: ['imported', 'encryption.scheme'] } },
